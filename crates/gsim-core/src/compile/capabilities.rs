@@ -172,6 +172,23 @@ fn param_from_field(field: &FieldSpec, out: &mut Vec<ParamCapability>) {
             required: *required,
             form: ParamForm::Scalar,
         }),
+        // Both of these are optional by construction: one is omitted when the user says
+        // nothing, the other falls back to a literal. Reported all the same -- a front end
+        // offering a field needs to know the card reads it, and this manifest is the only
+        // place that says so. That is the whole of omni-schematics#283: a parameter offered
+        // and read by nothing is a field a user fills in for nothing.
+        FieldSpec::ParamUnless { field, param, .. } => out.push(ParamCapability {
+            param: (*param).to_string(),
+            field: (*field).to_string(),
+            required: false,
+            form: ParamForm::Scalar,
+        }),
+        FieldSpec::ParamOr { field, param, .. } => out.push(ParamCapability {
+            param: (*param).to_string(),
+            field: (*field).to_string(),
+            required: false,
+            form: ParamForm::Scalar,
+        }),
         FieldSpec::ParamList {
             field,
             param,
@@ -370,6 +387,13 @@ fn params_of(spec: &TypeSpec) -> Vec<ParamCapability> {
         }),
         // A model token names a `.MODEL` card; the parameters live on the `kind=` card below.
         ElementTail::Model(_) | ElementTail::None => {}
+    }
+
+    // Trailing element fields (`C1 p n 1u ic=400`) are parameters a card reads just as much
+    // as a `kind=` card's fields are, and a manifest that left them out would describe the
+    // capacitor's `IC` as read by nothing -- which is what it was until #283.
+    for field in spec.element_fields {
+        param_from_field(field, &mut params);
     }
 
     if let Some(kind) = spec.kind {

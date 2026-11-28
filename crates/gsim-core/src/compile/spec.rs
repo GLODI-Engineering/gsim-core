@@ -219,6 +219,38 @@ pub enum FieldSpec {
         param: &'static str,
         required: bool,
     },
+    /// `field=<the block's param value>`, **omitted** when the parameter is absent or
+    /// numerically equal to `means_nothing`.
+    ///
+    /// For a field whose catalogue default is not a value but a statement that the user said
+    /// nothing. A capacitor's `IC` defaults to `0`, and `ic=0` is not the same netlist as no
+    /// `ic` at all: `general-mna`'s `initial_state` returns early when there are **no** initial
+    /// conditions, so writing `ic=0` on every capacitor would give every existing sheet a
+    /// declared starting vector it never had -- and a capacitor directly across a voltage
+    /// source would start being refused as `InconsistentWithCircuit`, a topology that works
+    /// today. So the value is carried when the user declares one and omitted when they leave
+    /// the field alone.
+    ///
+    /// The comparison is **numeric**, not textual, because `0`, `0.0` and `0e0` are the same
+    /// statement and a document may carry any of them -- see GLODI-Engineering/omni-schematics#268
+    /// for why both spellings really do occur.
+    ParamUnless {
+        field: &'static str,
+        param: &'static str,
+        means_nothing: f64,
+    },
+    /// `field=<the block's param value>`, or `fallback` when the parameter is absent.
+    ///
+    /// For a field the target **requires** and whose absence has a documented meaning. The
+    /// integrator's clamps are the case: `general-mna`'s `kind=pid` reads `clamp_lo`/`clamp_hi`
+    /// unconditionally, so they cannot simply be left out, and a sheet that does not carry the
+    /// catalogue's `lo`/`hi` must still compile to the "effectively unbounded" pair it compiled
+    /// to before those parameters were read at all.
+    ParamOr {
+        field: &'static str,
+        param: &'static str,
+        fallback: &'static str,
+    },
     /// `field=<the block's array param, comma-joined, with no brackets>` — `signs=1,-1,1`.
     ///
     /// **Not** the same rendering as [`Self::Param`], and the difference is load-bearing:
@@ -364,6 +396,16 @@ pub struct TypeSpec {
     /// `Some` => this is a **composite**: it has no single element card of its own and is
     /// emitted as several, inline. Mutually exclusive with [`Self::device_letter`].
     pub expansion: Option<&'static [SubElement]>,
+    /// Trailing `key=value` fields on this type's element card, after its value and before its
+    /// ratings -- SPICE's own `C1 p n 1u ic=400`.
+    ///
+    /// Rendered by the very same `emit_field` a `kind=` card's fields go through, so a trailing
+    /// field can be anything a block field can be, including guarded. It exists because a
+    /// capacitor's and an inductor's initial condition are **element** parameters in SPICE and
+    /// in `general-mna` (`accepted_fields` lists `ic` for `C` and `L`), with nowhere to live on
+    /// a card that had only positional nodes and a value -- which is why they were offered by
+    /// an inspector and read by nothing (GLODI-Engineering/omni-schematics#283).
+    pub element_fields: &'static [FieldSpec],
 }
 
 impl TypeSpec {
@@ -462,6 +504,7 @@ impl TypeSpec {
             vector_output: false,
             structural: false,
             expansion: None,
+            element_fields: &[],
         }
     }
 
@@ -606,6 +649,26 @@ pub struct SubElement {
     pub nodes: &'static [SubNode],
     pub tail: SubTail,
 }
+
+/// A parameter a catalogue once offered that no card reads, with the values the engine's
+/// behaviour actually matches.
+///
+/// `control.pid`'s `form` is the one entry. It offered `parallel` or `ideal` -- two different
+/// transfer functions -- and `general-mna`'s `kind=pid` implements exactly one of them: its
+/// fields are `kp ki kd n` and the parallel sum is what it builds. So the field was a choice
+/// that was made and then dropped, which #283 calls worse than not being offered.
+///
+/// Removing the declaration stops it being offered. It does **not** help the sheets that
+/// already carry `form: "ideal"`, and those are the ones that matter: their author chose a
+/// transfer function and would get the other one, silently, exactly as before. So a document
+/// that still asks for an unimplemented value is **refused** by name
+/// ([`super::CompileError::RetiredParam`]) rather than compiled into something else. An empty
+/// value, or the one the engine implements, passes -- there is nothing to warn anybody about.
+///
+/// An ideal-form PID is a real feature (`Kp(1 + 1/(Ti*s) + Td*s)`, which is a translation of
+/// the gains at emission time, not a new card), and it is gsim-core#127 rather than something
+/// invented here.
+pub const RETIRED_PARAMS: &[(&str, &str, &[&str])] = &[("control.pid", "form", &["parallel"])];
 
 macro_rules! rc {
     ($type_name:literal, $letter:literal, $ports:expr, $value:literal) => {
@@ -932,8 +995,26 @@ pub const REGISTRY: &[TypeSpec] = &[
     },
     // -- passives -----------------------------------------------------------
     rc!("passive.resistor", 'R', TWO_PIN, "R"),
-    rc!("passive.capacitor", 'C', TWO_PIN, "C"),
-    rc!("passive.inductor", 'L', TWO_PIN, "L"),
+    // `IC` is an element field in SPICE (`C1 p n 1u ic=400`) and in `general-mna`, whose
+    // `accepted_fields` lists `ic` for `C` and `L` and refuses any other key rather than
+    // dropping it. Omitted at its catalogue default of 0, which means "nothing declared" --
+    // see `FieldSpec::ParamUnless` for why `ic=0` is not the same netlist as no `ic`.
+    TypeSpec {
+        element_fields: &[FieldSpec::ParamUnless {
+            field: "ic",
+            param: "IC",
+            means_nothing: 0.0,
+        }],
+        ..rc!("passive.capacitor", 'C', TWO_PIN, "C")
+    },
+    TypeSpec {
+        element_fields: &[FieldSpec::ParamUnless {
+            field: "ic",
+            param: "IC",
+            means_nothing: 0.0,
+        }],
+        ..rc!("passive.inductor", 'L', TWO_PIN, "L")
+    },
     // -- independent sources ------------------------------------------------
     rc!("source.voltage.dc", 'V', SOURCE_PINS, "V"),
     rc!("source.current.dc", 'I', SOURCE_PINS, "I"),
@@ -1815,12 +1896,18 @@ pub const REGISTRY: &[TypeSpec] = &[
     // -- integrator / derivative ----------------------------------------------
     //
     // Neither has its own `kind=` in `general-mna` -- both are the `kind=pid` transfer function
-    // with two of its three gain terms zeroed and the anti-windup clamp pushed out to
-    // "effectively unbounded" (the same +/-1e30 sentinel `control.pid`'s own fixture uses), so
-    // the anti-windup logic never actually engages. `control.integrator`'s catalogue-documented
-    // `x0`/`lo`/`hi` params are not modelled: every instance in this codebase's own schematics
-    // leaves them at their catalogue defaults (0 / -1e30 / +1e30), so there is nothing yet to
-    // plumb through -- see the entries' own doc comments if that changes.
+    // with two of its three gain terms zeroed.
+    //
+    // The integrator's `x0`/`lo`/`hi` are read since #283. They were documented in the
+    // catalogue, offered by an inspector and modelled by nothing: the clamps were emitted as
+    // the fixed +/-1e30 "effectively unbounded" sentinel whatever the user typed, and the
+    // initial state was dropped. An integrator *with clamps* is how an anti-windup loop is
+    // built, so silently removing them changes a control loop's behaviour rather than its
+    // accuracy; and an initial state is how a loop starts in its steady state instead of
+    // winding up to it.
+    //
+    // `ic` is omitted at 0 and the clamps fall back to the old sentinels when a sheet does not
+    // carry them, so every existing document compiles to exactly the netlist it did before.
     signal_block!(
         "control.integrator",
         KindName::Fixed("pid"),
@@ -1841,13 +1928,24 @@ pub const REGISTRY: &[TypeSpec] = &[
                 field: "n",
                 value: "1"
             },
-            FieldSpec::Literal {
+            FieldSpec::ParamOr {
                 field: "clamp_lo",
-                value: "-1e30"
+                param: "lo",
+                fallback: "-1e30",
             },
-            FieldSpec::Literal {
+            FieldSpec::ParamOr {
                 field: "clamp_hi",
-                value: "1e30"
+                param: "hi",
+                fallback: "1e30",
+            },
+            // `kind=pid`'s own `ic` is the *output* at t = 0 (`settled_state`), which is what
+            // the catalogue's "Integrator state at t = 0" means for a pure integrator: with
+            // `kp = kd = 0` and `ki = 1` the output *is* the state. The solver refuses an `ic`
+            // on a PID with `ki = 0`; this one's `ki` is the literal 1 above.
+            FieldSpec::ParamUnless {
+                field: "ic",
+                param: "x0",
+                means_nothing: 0.0,
             },
             FieldSpec::Ref {
                 field: "in",

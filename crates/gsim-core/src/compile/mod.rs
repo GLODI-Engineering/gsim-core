@@ -99,6 +99,25 @@ pub enum CompileError {
         block: String,
         port: String,
     },
+    /// A document sets a parameter this engine once offered and no card reads, with a value
+    /// whose behaviour the engine does not implement.
+    ///
+    /// `control.pid`'s `form` is the case it was written for: the catalogue offered `parallel`
+    /// or `ideal`, two different transfer functions, and `general-mna`'s `kind=pid` builds the
+    /// parallel sum and only that. Removing the declaration stops the field being *offered*;
+    /// it does nothing for the sheets that already carry `form: "ideal"`, whose author chose a
+    /// transfer function and would go on getting the other one with nothing on screen to say
+    /// so. Those are refused by name instead.
+    ///
+    /// See [`spec::RETIRED_PARAMS`](super::spec::RETIRED_PARAMS), and
+    /// GLODI-Engineering/omni-schematics#283 for the family: *"a symbol offering a field the
+    /// compiler will not read is a field a user fills in for nothing."*
+    RetiredParam {
+        block: String,
+        param: String,
+        value: String,
+        supported: Vec<String>,
+    },
     /// An instance sets a parameter its definition does not declare.
     ///
     /// Fatal rather than dropped, and the reason is the same one `general-mna#63` gives for
@@ -284,6 +303,20 @@ impl std::fmt::Display for CompileError {
             CompileError::UnconnectedSubcktPort { block, port } => write!(
                 f,
                 "subckt instance '{block}' has nothing wired to its port '{port}' -- an X card's connections are positional and cannot have a hole"
+            ),
+            CompileError::RetiredParam {
+                block,
+                param,
+                value,
+                supported,
+            } => write!(
+                f,
+                "block '{block}' sets '{param}' to '{value}', which this engine does not implement -- it supports {} ({param} is no longer offered, and a value it cannot honour is refused rather than compiled into the other one)",
+                supported
+                    .iter()
+                    .map(|s| format!("'{s}'"))
+                    .collect::<Vec<_>>()
+                    .join(" or ")
             ),
             CompileError::UndeclaredSubcktParam {
                 block,

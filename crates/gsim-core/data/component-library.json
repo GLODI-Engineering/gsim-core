@@ -875,16 +875,6 @@
           "label": "Output clamp high",
           "name": "clamp_hi",
           "type": "number"
-        },
-        {
-          "choices": [
-            "parallel",
-            "ideal"
-          ],
-          "default": "parallel",
-          "label": "Form",
-          "name": "form",
-          "type": "enum"
         }
       ],
       "port_sigs": {

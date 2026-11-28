@@ -164,6 +164,9 @@ fn emit_scope(scope: &Scope<'_>, lines: &mut Vec<String>) -> Result<(), CompileE
                 type_name: block.r#type.clone(),
             });
         };
+        // Before anything is written: a value this engine cannot honour must not reach a card
+        // as though it had been honoured. See `spec::RETIRED_PARAMS`.
+        retired_params(block)?;
         if let Some(parts) = spec.expansion {
             // A composite contributes several ordinary element cards rather than one. They are
             // emitted together, under the parent block's comments, so a reader sees the whole
@@ -182,6 +185,35 @@ fn emit_scope(scope: &Scope<'_>, lines: &mut Vec<String>) -> Result<(), CompileE
     }
     lines.extend(elements);
     lines.extend(blocks);
+    Ok(())
+}
+
+/// Refuses a block that still sets a retired parameter to a value this engine does not
+/// implement.
+///
+/// Checked against the block's own `type` rather than its registry entry, because the point is
+/// to catch a *document* that predates the parameter's removal -- the registry entry no longer
+/// mentions it at all. An empty value is nothing to refuse: a sheet whose author never touched
+/// the field is not asking for anything.
+fn retired_params(block: &Block) -> Result<(), CompileError> {
+    for (type_name, param_name, supported) in spec::RETIRED_PARAMS {
+        if block.r#type != *type_name {
+            continue;
+        }
+        let Some(value) = param(block, param_name) else {
+            continue;
+        };
+        let rendered = spec::render_value(value);
+        if rendered.is_empty() || supported.contains(&rendered.as_str()) {
+            continue;
+        }
+        return Err(CompileError::RetiredParam {
+            block: block.id.clone(),
+            param: (*param_name).to_string(),
+            value: rendered,
+            supported: supported.iter().map(|s| (*s).to_string()).collect(),
+        });
+    }
     Ok(())
 }
 
@@ -601,6 +633,12 @@ fn emit_element(scope: &Scope<'_>, block: &Block, spec: &TypeSpec) -> Result<Str
         }
         ElementTail::None => {}
     }
+    // Trailing `key=value` fields, between the value and the ratings -- SPICE's own
+    // `C1 p n 1u ic=400 v_max=450`. The same renderer a `kind=` card's fields go through, so
+    // there is one answer about what a field of a given shape looks like.
+    for field_spec in spec.element_fields {
+        emit_field(scope, block, spec, field_spec, &mut tokens)?;
+    }
     tokens.extend(rating_tokens(block, spec)?);
     Ok(tokens.join(" "))
 }
@@ -833,6 +871,30 @@ fn emit_field(
                 })
             }
             None => {}
+        },
+        FieldSpec::ParamUnless {
+            field,
+            param: p,
+            means_nothing,
+        } => match param(block, p) {
+            // Absent, or the value that means the user said nothing. The comparison is
+            // numeric so that `0`, `0.0` and `0e0` are one answer; a non-numeric value is
+            // never "nothing", so it is carried.
+            None => {}
+            Some(v) if v.as_f64() == Some(*means_nothing) => {}
+            Some(serde_json::Value::String(s)) if s.is_empty() => {}
+            Some(v) => tokens.push(format!("{field}={}", spec::render_value(v))),
+        },
+        FieldSpec::ParamOr {
+            field,
+            param: p,
+            fallback,
+        } => match param(block, p) {
+            Some(serde_json::Value::String(s)) if s.is_empty() => {
+                tokens.push(format!("{field}={fallback}"))
+            }
+            Some(v) => tokens.push(format!("{field}={}", spec::render_value(v))),
+            None => tokens.push(format!("{field}={fallback}")),
         },
         FieldSpec::ParamList {
             field,
