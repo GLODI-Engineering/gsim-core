@@ -101,6 +101,7 @@ fn compile_err_to_py(e: CompileError) -> PyErr {
         CompileError::UnderivableDefine { .. } => "underivable-define",
         CompileError::BadCodeBuild { .. } => "bad-code-build",
         CompileError::BadParams(_) => "bad-params",
+        CompileError::BadPromotion(_) => "bad-promotion",
     };
     PyErr::new::<PyValueError, _>(format!("{keyword}: {e}"))
 }
@@ -286,7 +287,8 @@ struct CompileResult {
 /// `missing-param:`, `unknown-subckt-def:`, `unconnected-subckt-port:`,
 /// `undeclared-subckt-param:`, `retired-param:`, `unknown-variant:`, `vector-output-port:`,
 /// `indexed-ref-arity:`, `unresolved-from-tag:`, `ambiguous-from-tag:`, `cyclic-from-tag:`,
-/// `routing-kind-unsupported:`, `underivable-define:`, `bad-code-build:`, `bad-params:`),
+/// `routing-kind-unsupported:`, `underivable-define:`, `bad-code-build:`, `bad-params:`,
+/// `bad-promotion:`),
 /// with the real underlying message following unmodified.
 #[pyfunction]
 fn compile(model_json: &str, target: &str) -> PyResult<String> {
@@ -1280,6 +1282,28 @@ mod tests {
             !netlist.contains("form="),
             "`form` is not a field any card has: {netlist}"
         );
+    }
+
+    #[test]
+    fn compiling_a_promotion_that_cannot_be_honoured_raises_its_own_keyword() {
+        // Same contract as every other keyword, and the same blind spot: this match on
+        // `CompileError` is exhaustive, so `--exclude gsim-py` cannot see a missing arm.
+        //
+        // A composite promotes an inner device's value as its own parameter (gsim-core#112).
+        // A promotion naming a block that is not in the body would otherwise be a field a
+        // user sets on the outside that changes nothing on the inside -- so it is refused,
+        // and a front end has to be able to route on the refusal.
+        let model = new_model("m1", "M", 10).unwrap();
+        let def = r#"{"id":"d1","name":"D","ports":[],
+                      "promoted":[{"name":"R","block":"R9","param":"R"}],"blocks":[]}"#;
+        let model = {
+            let r: serde_json::Value =
+                serde_json::from_str(&add_subckt_def(&model, def).unwrap()).unwrap();
+            r["model"].to_string()
+        };
+        let msg = err_msg(compile(&model, "general-simulator").unwrap_err());
+        assert!(msg.starts_with("bad-promotion:"), "got: {msg}");
+        assert!(msg.contains("R9"), "got: {msg}");
     }
 
     #[test]

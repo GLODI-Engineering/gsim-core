@@ -83,6 +83,17 @@ pub enum CompileError {
     /// is an unexpected extra parameter about an expression the inspector had just shown them
     /// the value of.
     BadParams(crate::params::ParamError),
+    /// A definition promotes an inner value in a way that cannot be honoured — see
+    /// [`crate::promotion::PromotionError`].
+    ///
+    /// Fatal rather than dropped: a promotion that silently does nothing is a field a user sets
+    /// on the outside of a component that changes nothing on the inside, and the simulation
+    /// still runs. That is the composite's own version of the defect #283 was about.
+    /// Boxed: this enum is returned by every function in the compile pipeline, and
+    /// `PromotionError`'s largest variant (a name, a block, a parameter and the list of what
+    /// the block does have) is big enough to grow every one of those `Result`s. Clippy's
+    /// `result_large_err` catches it, and it is right to.
+    BadPromotion(Box<crate::promotion::PromotionError>),
     /// A build plan this crate cannot make sense of — see `compile::code_build` for the list.
     /// `at` names the step, block or define at fault, in the words the document uses for it.
     BadCodeBuild {
@@ -277,6 +288,7 @@ impl std::fmt::Display for CompileError {
                 write!(f, "this sheet's build plan: {at} {reason}")
             }
             CompileError::BadParams(e) => write!(f, "{e}"),
+            CompileError::BadPromotion(e) => write!(f, "{e}"),
             CompileError::BadRating {
                 block,
                 field,
@@ -889,6 +901,14 @@ pub fn compile_with(
     // evaluate. Resolved once here, substituted into a clone, and the document on disk keeps
     // the expression -- see `crate::params`' module doc for why substituting at load time would
     // delete the user's parameterisation on the next save.
+    // Promotion first, and before §5: it rewrites a promoted definition into an ordinary
+    // parameterised one -- the inner device reads `{<name>}` and the definition declares that
+    // formal -- so §5 substitution sees a reference whose formal is already declared and leaves
+    // it for the solver (#121) instead of reporting a parameter nothing declares. See
+    // `crate::promotion`.
+    let promoted =
+        crate::promotion::apply(model).map_err(|e| CompileError::BadPromotion(Box::new(e)))?;
+    let model = &promoted;
     let table = crate::params::resolve_table(model).map_err(CompileError::BadParams)?;
     let substituted = crate::params::substitute(model, &table).map_err(CompileError::BadParams)?;
     let model = &substituted;

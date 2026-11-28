@@ -71,6 +71,29 @@ pub const SUBCKT_PORT_KINDS: [&str; 5] = [
 /// — see [`SubcktDef::boundary_endpoint`].
 pub const SUBCKT_BOUNDARY_TYPE: &str = "spice-subckt.boundary";
 
+/// One **promoted** parameter: an inner device's value, offered as a parameter of the outer
+/// component under a name of its own.
+///
+/// This is what makes a composite component a component rather than a group of devices. A real
+/// resistor is a definition holding `R1`, `L1` and `C1`, promoting `R1.R`, `L1.L` and `C1.C` as
+/// `R`, `L` and `C` -- so an instance sets three independent values on the outside and the
+/// three devices inside read them. See [`crate::promotion`] for what the compiler does with
+/// this, and gsim-core#112 for why a composite exists at all.
+///
+/// The **default** is not stored here: it is the inner device's own current value, which is the
+/// value a user sees when they open the composite. Storing a second default beside it would
+/// create two answers to "what is this resistor's resistance" that nothing keeps in step, and
+/// the one on the inside is the one the user is looking at.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PromotedParam {
+    /// The outer parameter's name, as the `.subckt` card declares it and an instance sets it.
+    pub name: String,
+    /// The id of the block inside this definition's body whose parameter it drives.
+    pub block: String,
+    /// That block's own parameter name.
+    pub param: String,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum SubcktError {
     InvalidDefId(String),
@@ -181,6 +204,16 @@ pub struct SubcktDef {
     pub ports: Vec<SubcktPort>,
     #[serde(default)]
     pub params: Vec<ModelParam>,
+    /// Inner values this definition offers as its own parameters -- see [`PromotedParam`].
+    ///
+    /// Kept separate from [`Self::params`] rather than folded into it, because the two say
+    /// different things: a `params` entry is a formal with a default and nothing else, while a
+    /// promotion also names the device the value reaches. [`crate::promotion`] turns each
+    /// promotion into a `params` entry at compile time, so everything downstream sees one kind
+    /// of formal; the document keeps both, so the editor can still say which field drives which
+    /// device when a user opens the composite.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub promoted: Vec<PromotedParam>,
     #[serde(default)]
     pub blocks: Vec<Block>,
     #[serde(default)]
@@ -208,11 +241,17 @@ impl SubcktDef {
             name: name.into(),
             ports: Vec::new(),
             params: Vec::new(),
+            promoted: Vec::new(),
             blocks: Vec::new(),
             wires: Vec::new(),
             instances: Vec::new(),
             extra: Map::new(),
         })
+    }
+
+    pub fn with_promoted(mut self, promoted: impl IntoIterator<Item = PromotedParam>) -> Self {
+        self.promoted = promoted.into_iter().collect();
+        self
     }
 
     pub fn with_ports(mut self, ports: impl IntoIterator<Item = SubcktPort>) -> Self {
