@@ -86,6 +86,7 @@ fn compile_err_to_py(e: CompileError) -> PyErr {
         CompileError::UnknownSubcktDef { .. } => "unknown-subckt-def",
         CompileError::UnconnectedSubcktPort { .. } => "unconnected-subckt-port",
         CompileError::UndeclaredSubcktParam { .. } => "undeclared-subckt-param",
+        CompileError::RetiredParam { .. } => "retired-param",
         CompileError::UnknownVariant { .. } => "unknown-variant",
         CompileError::VectorOutputPort { .. } => "vector-output-port",
         CompileError::IndexedRefArity { .. } => "indexed-ref-arity",
@@ -283,7 +284,7 @@ struct CompileResult {
 /// `ValueError` whose message is keyword-prefixed the same way the builder errors are
 /// (`duplicate-name:`, `duplicate-net:`, `unknown-type:`, `unknown-target:`, `floating-port:`, `unconnected-ref:`,
 /// `missing-param:`, `unknown-subckt-def:`, `unconnected-subckt-port:`,
-/// `undeclared-subckt-param:`, `unknown-variant:`, `vector-output-port:`,
+/// `undeclared-subckt-param:`, `retired-param:`, `unknown-variant:`, `vector-output-port:`,
 /// `indexed-ref-arity:`, `unresolved-from-tag:`, `ambiguous-from-tag:`, `cyclic-from-tag:`,
 /// `routing-kind-unsupported:`, `underivable-define:`, `bad-code-build:`, `bad-params:`),
 /// with the real underlying message following unmodified.
@@ -1222,6 +1223,63 @@ mod tests {
         assert!(msg.starts_with("undeclared-subckt-param:"), "got: {msg}");
         assert!(msg.contains("Rw"), "got: {msg}");
         assert!(msg.contains("Rv"), "got: {msg}");
+    }
+
+    #[test]
+    fn compiling_a_pid_that_still_asks_for_the_ideal_form_raises_its_own_keyword() {
+        // The same contract, and the same blind spot: this match on `CompileError` is
+        // exhaustive, so `--exclude gsim-py` cannot see a missing arm and a new refusal would
+        // otherwise reach Python under no keyword at all.
+        //
+        // `form` was removed from the catalogue by omni-schematics#283 because
+        // `general-mna`'s `kind=pid` implements one transfer function, not two. A sheet saved
+        // before that still carries the value its author chose, and compiling it as the other
+        // form is the silent wrong answer the removal was meant to end -- so it is refused,
+        // by name.
+        let model = new_model("m1", "M", 10).unwrap();
+        let spec = r#"{"type":"control.pid","paradigm":"signal-flow","domain":"control","position":[0,0],"rotation":0,"id":"pid1","params":{"kp":1.0,"ki":1.0,"kd":0.0,"n":100.0,"form":"ideal"}}"#;
+        let added: Value = serde_json::from_str(&add_block(&model, spec).unwrap()).unwrap();
+        let model = added["model"].to_string();
+        let msg = err_msg(compile(&model, "general-simulator").unwrap_err());
+        assert!(msg.starts_with("retired-param:"), "got: {msg}");
+        assert!(msg.contains("form"), "got: {msg}");
+        assert!(msg.contains("ideal"), "got: {msg}");
+        assert!(msg.contains("parallel"), "got: {msg}");
+    }
+
+    #[test]
+    fn a_pid_asking_for_the_form_the_engine_does_implement_still_compiles() {
+        // The other half: the refusal must not be "any document that mentions `form`". A sheet
+        // carrying the catalogue's own former default asked for what it got.
+        //
+        // A PID needs its clamps (`control.pid` declares them required -- which is exactly why
+        // the *integrator*'s new clamp fields fall back to a literal instead) and something
+        // driving its `in`.
+        let model = new_model("m1", "M", 10).unwrap();
+        let step = r#"{"type":"signal.step","paradigm":"signal-flow","domain":"control","position":[0,0],"rotation":0,"id":"src1","params":{"t_step":0.001,"before":0.0,"after":1.0}}"#;
+        let added: Value = serde_json::from_str(&add_block(&model, step).unwrap()).unwrap();
+        let model = added["model"].to_string();
+        let spec = r#"{"type":"control.pid","paradigm":"signal-flow","domain":"control","position":[100,0],"rotation":0,"id":"pid1","params":{"kp":1.0,"ki":1.0,"kd":0.0,"n":100.0,"clamp_lo":-10.0,"clamp_hi":10.0,"form":"parallel"}}"#;
+        let added: Value = serde_json::from_str(&add_block(&model, spec).unwrap()).unwrap();
+        let model = added["model"].to_string();
+        let from = r#"{"block":"src1","port":"out"}"#;
+        let to = r#"{"block":"pid1","port":"in"}"#;
+        let conn: Value =
+            serde_json::from_str(&connect(&model, from, to, "signal", "{}", None).unwrap())
+                .unwrap();
+        let model = conn["model"].to_string();
+        let out = compile(&model, "general-simulator");
+        assert!(out.is_ok(), "got: {}", err_msg(out.unwrap_err()));
+        let netlist: Value = serde_json::from_str(&out.unwrap()).unwrap();
+        let netlist = netlist["netlist"].as_str().unwrap_or_default().to_string();
+        assert!(
+            netlist.contains("kind=pid"),
+            "the PID still reaches the netlist: {netlist}"
+        );
+        assert!(
+            !netlist.contains("form="),
+            "`form` is not a field any card has: {netlist}"
+        );
     }
 
     #[test]
