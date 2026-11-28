@@ -124,6 +124,11 @@ jobs:
           maturin build --release --manifest-path crates/gsim-py/Cargo.toml --out dist
           pip install --find-links dist gsim_py
 
+      # Asked before anything is run, because it is about the README rather than the
+      # engine: an example nobody documented is an example nobody finds.
+      - name: Every example has a section in the README
+        run: ./scripts/check-examples-documented.sh
+
       # Run from `examples/` and without `-I`: `h_bridge_3phase_driven.py` imports a sibling
       # module, and isolated mode drops the script's own directory from `sys.path`, which
       # fails the import and looks exactly like a broken example.

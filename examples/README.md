@@ -145,6 +145,63 @@ V(VOUT) settled 3.57143 V == 5 * 10k/14k, the exact divider through all four sec
 
 An open `STAGE` would leave `V(VOUT)` at 0, so the assertion is real.
 
+## `parameterised_rpart.py`
+
+One `.subckt` definition, two instances, two resistances — the half of #111 that the
+document stored and the emitter dropped. Until gsim-core 0.9.0 both instances compiled
+**byte-identically**, with `notes: []`, so nothing said a word about the values that
+went missing. It needs `general-simulator 0.11.0` or newer, which is the release that
+binds a definition's formals (general-mna#63); against an older solver the deck parses
+and stops with `missing value for symbol`.
+
+```
+general-simulator parameterised_rpart.cir --dt 1e-6
+V(MID) = 3.43750 V  (divider 220/320 of 5 V)
+I(Vin) = -0.0156250 A  (5 V over 320 ohm)
+```
+
+The script also asserts that 2.5 V and -2.5 mA — what two instances of the declared
+default would give — is *not* what came out.
+
+## `initial_conditions.py`
+
+Three initial conditions that used to be offered by an inspector and read by no card
+(omni-schematics#283): a capacitor's `IC`, an inductor's `IC`, and an integrator's
+initial state and clamps. Three independent experiments in one deck, each with a number
+that is wrong by a mile if its value is dropped.
+
+```
+general-simulator initial_conditions.cir --mode transient --dt 1e-6 --tfinal 1e-3
+V(A)  = 399.60040 V   (a 1 uF capacitor declared at 400 V, one BE step in)
+I(L1) = 1.980198 A    (1 mH declared at 2 A)
+int1  = 0.51000       (an integrator declared to start at 0.5)
+int1 peaks at 1.99000 (clamped at 2.0; unclamped it would reach 10.5)
+```
+
+**`--mode transient` is not optional here**, and the reason is worth knowing: the
+default mode prints a single `t = 0` row, and a single row at `t = 0` is exactly where
+an initial condition is invisible — the first transient row is `t = dt`. Dropped, all
+four of those read 0, and the script asserts they did not.
+
+## `real_resistor.py`
+
+The composite component (#112): `R` in series with `L`, `C` across the pair, all three
+values **promoted** so an instance sets them from outside. The document holds plain
+numbers and a promotion table — no braces anywhere — and the compiler turns each
+promotion into a formal whose default is the inner device's own value.
+
+```
+general-simulator real_resistor.cir --mode transient --dt 1e-7 --tfinal 1e-4
+settled current 15.6250 mA   (5 V over 100 + 220 ohm)
+settled V(MID)  3.43750 V
+at t = tau = 6.250 us the current is 9.9199 mA  (1 - 1/e of final)
+and at the first step 0.2711 mA, not the 15.6250 mA an inductanceless deck would start at
+```
+
+That last line is what proves the promoted **inductance** is in the circuit rather than
+merely on a card; the first two prove the promoted **resistances** reached the right
+devices in each instance.
+
 ## `floating_reference_bridge.py`
 
 `docs/specs/gsim-sch-format.md` §9's **reference-net fallback**, run for real rather than
