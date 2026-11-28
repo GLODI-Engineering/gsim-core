@@ -247,3 +247,24 @@ resolves here, and a value naming both is refused because there is no single sco
 refuses it when it binds (`general-mna#63`) and this crate refuses it when it emits, which is
 not duplication: the compiler can name the block as the *document* names it, before any `X` card
 exists to point at, and a front end gets the refusal without a solver in the loop.
+
+### The milestone closed, 2026-11-28
+
+`#112` landed in 0.10.0, and with it the whole of *Who owns the catalogue*: `#107`, `#109`,
+`#110`, `#111` and `#112` are closed, as are the three editor-side defects `#110`'s gate found
+(omni-schematics `#281`, `#282`, `#283`).
+
+**The composite needed no new mechanism, which is the strongest thing this decision can be
+judged by.** `SubcktDef.promoted` links an outer name to an inner device's value, and
+`promotion::apply` rewrites a promoted definition into an ordinary parameterised one *before
+anything else runs* — so the `.subckt` header, an instance's tail, §5 substitution and the
+solver's binding all apply unchanged. A real resistor is a definition holding `R1`, `L1` and
+`C1`, promoting their values as `R`, `L` and `C`, and two instances of it carry two different
+sets of numbers all the way into a run. The symbol and the double-click are the editor's, as
+this decision said they would be, and they landed there (omni-schematics `#275`).
+
+The ordering rule earned its keep twice more. `#283` carried a capacitor's `IC` to the card only
+because `general-mna`'s `accepted_fields` already lists `ic` for `C` and `L` — and refused a
+PID's `form`, under its own keyword, rather than emit a transfer function the solver does not
+implement. Both are the same sentence: **this crate does not emit what it cannot show the solver
+binds.**
