@@ -16,6 +16,9 @@
 //! - [`params`] — `.gsim_sch` §5: resolving a sheet's parameter table and substituting the
 //!   result at every §5.3 use site. **Not** [`expr`]: §5.2 is a different, numeric-only
 //!   grammar, and the two disagree about what a number is — see that module's doc.
+//! - [`promotion`] — a subcircuit definition declaring that an inner device's value is a
+//!   parameter of the outer component, under a name of its own: the compiler's half of the
+//!   composite component (#112).
 //! - [`layout`] — real autolayout (auto-spacing/collision avoidance), which existed nowhere in
 //!   the codebase before this crate (done — all three Phase 1 deliverables now complete).
 //!
@@ -31,6 +34,7 @@ pub mod layout;
 pub mod params;
 pub mod port;
 pub mod primitive;
+pub mod promotion;
 pub mod resolve;
 pub mod template;
 
