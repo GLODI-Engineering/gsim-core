@@ -233,18 +233,17 @@ fn the_exemption_list_names_only_components_that_still_disagree() {
 /// have it, the two orders emit the same card and the test proves nothing.
 fn vcvs_netlist() -> String {
     let mut b = ModelBuilder::new("m", "A dependent source writes its output pair first", 10);
-    let mut add =
-        |b: &mut ModelBuilder, id: &str, ty: &str, params: Map<String, serde_json::Value>| {
-            b.add_block(NewBlockSpec {
-                r#type: ty.to_string(),
-                paradigm: Paradigm::PhysicalNetwork,
-                domain: "electrical".to_string(),
-                id: Some(id.to_string()),
-                params,
-                ..Default::default()
-            })
-            .unwrap_or_else(|e| panic!("adding {id}: {e}"));
-        };
+    let add = |b: &mut ModelBuilder, id: &str, ty: &str, params: Map<String, serde_json::Value>| {
+        b.add_block(NewBlockSpec {
+            r#type: ty.to_string(),
+            paradigm: Paradigm::PhysicalNetwork,
+            domain: "electrical".to_string(),
+            id: Some(id.to_string()),
+            params,
+            ..Default::default()
+        })
+        .unwrap_or_else(|e| panic!("adding {id}: {e}"));
+    };
     let one = |k: &str, v: serde_json::Value| -> Map<String, serde_json::Value> {
         [(k.to_string(), v)].into_iter().collect()
     };
