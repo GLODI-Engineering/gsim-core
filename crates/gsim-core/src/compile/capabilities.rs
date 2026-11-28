@@ -28,7 +28,13 @@ use serde::Serialize;
 use super::spec::{self, ElementTail, FieldSpec, KindName, SubTail, TypeSpec, REGISTRY};
 
 /// The manifest's own version, so a consumer can refuse one it does not understand.
-pub const CAPABILITIES_SCHEMA_VERSION: u32 = 3;
+///
+/// 4 since GLODI-Engineering/omni-schematics#282: a composite's `emits` carries `cards`, the
+/// terminals each emitted card writes. An older consumer ignores the new field harmlessly, but
+/// a consumer that *checks* a composite's terminals cannot do it against a version 3 manifest
+/// at all -- there, the registry declared nothing about them -- and the point of a version is to
+/// let it say so instead of silently passing a component it never examined.
+pub const CAPABILITIES_SCHEMA_VERSION: u32 = 4;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Capabilities {
@@ -111,7 +117,19 @@ pub enum Emits {
     /// Several ordinary element cards, emitted inline -- a composite device such as an ideal
     /// transformer (an `E`/`F` pair) or coupled inductors (`L`, `L`, `K`). `letters` lists the
     /// device letters it expands into, in emission order.
-    Composite { letters: Vec<char> },
+    ///
+    /// `cards` is the terminals each of those cards writes, in its own positional order and in
+    /// the same order as `letters` -- which is what [`TypeCapability::node_ports`] cannot say
+    /// for a composite, because there is no single card to be positional about. A consumer
+    /// checking a composite's terminals against a catalogue compares the **union as a set**:
+    /// the ideal transformer's `E` card writes its secondary pair first, and that is a fact
+    /// about `E`, not a claim that the component's pins are secondary-then-primary. See
+    /// `TypeSpec::composite_terminals`, and GLODI-Engineering/omni-schematics#282 for the gap
+    /// this closes.
+    Composite {
+        letters: Vec<char>,
+        cards: Vec<Vec<String>>,
+    },
     /// Nothing: a ground only names a net, a subckt boundary only marks an interface.
     Nothing,
 }
@@ -393,6 +411,11 @@ fn emits_of(spec: &TypeSpec, kind: Option<&String>) -> Emits {
     if let Some(parts) = spec.expansion {
         return Emits::Composite {
             letters: parts.iter().map(|p| p.device_letter).collect(),
+            cards: spec
+                .composite_node_ports()
+                .into_iter()
+                .map(|card| card.into_iter().map(str::to_string).collect())
+                .collect(),
         };
     }
     match (spec.device_letter, kind) {

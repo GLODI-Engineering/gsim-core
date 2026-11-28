@@ -23,7 +23,7 @@ use std::collections::BTreeSet;
 
 use gsim_core::compile::compile;
 use gsim_core::compile::library::catalog;
-use gsim_core::compile::spec::{SubNode, TypeSpec, REGISTRY};
+use gsim_core::compile::spec::{TypeSpec, REGISTRY};
 use gsim_core::document::{ConnectOptions, Endpoint, ModelBuilder, NewBlockSpec, Paradigm};
 use serde_json::{json, Map};
 
@@ -68,25 +68,16 @@ fn catalogue_terminals(entry: &serde_json::Value) -> Vec<String> {
         .collect()
 }
 
-/// Every one of the parent block's own ports that a composite's expansion really wires, in
-/// first-use order.
+/// Every one of the parent block's own ports that a composite's expansion really wires.
 ///
-/// Derived from the expansion rather than declared beside it, which is the whole point: a
-/// hand-written list of a composite's terminals would be a third answer, free to drift from
-/// what the cards actually consume. An `Internal` node is private to the expansion and
-/// `Ground` is the global reference, so neither is a terminal of the component.
+/// `TypeSpec::composite_terminals` is the crate's own derivation of this, put there by
+/// omni-schematics#282 so the capabilities manifest can carry it. This test calls it rather
+/// than keeping a second copy, so what is asserted here is exactly what a consumer is told.
 fn consumed_ports(spec: &TypeSpec) -> Vec<String> {
-    let mut seen: Vec<String> = Vec::new();
-    for sub in spec.expansion.unwrap_or(&[]) {
-        for node in sub.nodes {
-            if let SubNode::Port(name) = node {
-                if !seen.iter().any(|s| s == name) {
-                    seen.push((*name).to_string());
-                }
-            }
-        }
-    }
-    seen
+    spec.composite_terminals()
+        .into_iter()
+        .map(str::to_string)
+        .collect()
 }
 
 #[test]

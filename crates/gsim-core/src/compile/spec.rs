@@ -392,6 +392,64 @@ impl TypeSpec {
             .collect()
     }
 
+    /// A composite's terminals, one list per emitted card, in the order that card writes them.
+    ///
+    /// Empty for anything that is not a composite — a type with a single element card declares
+    /// its own positional nodes in [`Self::node_ports`], and this would only be a second copy
+    /// of them.
+    ///
+    /// **Derived, never stored**, for the same reason [`Self::ratings`] is: a composite's
+    /// terminals are already written down in its expansion, where the emitter reads them, and a
+    /// hand-maintained list beside it would be a third answer free to drift from the two that
+    /// matter. A `SubNode::Internal` node is private to the expansion and `SubNode::Ground` is
+    /// the global reference, so neither is a terminal of the component; only `SubNode::Port`
+    /// names a pin the sheet wires.
+    ///
+    /// This exists for GLODI-Engineering/omni-schematics#282: the catalogue-agreement gate
+    /// compares a component's drawn terminals against what the card writes, and for a composite
+    /// the registry declared *nothing*, so the three components whose terminal order exchanges a
+    /// transformer's windings were checked by nothing at all. What a consumer must **not** do
+    /// with this is flatten it and compare positionally: see [`Self::composite_terminals`].
+    pub fn composite_node_ports(&self) -> Vec<Vec<&'static str>> {
+        self.expansion
+            .unwrap_or(&[])
+            .iter()
+            .map(|sub| {
+                sub.nodes
+                    .iter()
+                    .filter_map(|node| match node {
+                        SubNode::Port(name) => Some(*name),
+                        SubNode::Internal(_) | SubNode::Ground => None,
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// Every terminal a composite's expansion wires, de-duplicated, in first-use order.
+    ///
+    /// The order is **not** a claim about the component's pins and must not be compared
+    /// positionally against a catalogue's terminal list. The ideal transformer's `E` card lists
+    /// the secondary pair before the primary, because that is what `E` means; the component's
+    /// pins are still primary-then-secondary. A composite has no single positional card and so
+    /// has no positional terminal order to declare.
+    ///
+    /// What this list is good for is the **set**: a pin a catalogue draws and no card wires is a
+    /// terminal a user connects to nothing, and a port a card wires and no catalogue draws is a
+    /// node that appears in the netlist from nowhere. Both are silent, and both are now
+    /// checkable.
+    pub fn composite_terminals(&self) -> Vec<&'static str> {
+        let mut seen: Vec<&'static str> = Vec::new();
+        for card in self.composite_node_ports() {
+            for port in card {
+                if !seen.contains(&port) {
+                    seen.push(port);
+                }
+            }
+        }
+        seen
+    }
+
     pub const fn empty(type_name: &'static str) -> TypeSpec {
         TypeSpec {
             type_name,
