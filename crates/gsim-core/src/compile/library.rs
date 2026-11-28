@@ -15,6 +15,24 @@
 //! from the front end's metadata as a one-time migration and edited here afterwards: this is
 //! now the place a component's label or default is changed.
 //!
+//! # `ports.inputs` / `ports.outputs` address the two groups; they do not mean direction
+//!
+//! For an **electrical** terminal there is no direction to mean: current flows both ways, and
+//! the library already declares a two-terminal source's `p` under `inputs` and its `n` under
+//! `outputs`. The groups are how a `BlockMetadata` addresses two lists of ports, which is what
+//! the front end's own `subckt-metadata.ts` says in as many words.
+//!
+//! What the two lists *do* carry is an **order**. Flattened, `inputs` then `outputs`, they are
+//! a component's terminals in order — and for a component whose card is positional, that order
+//! has to be the card's. A SPICE `E`/`G` card is `Exxx n+ n- nc+ nc-`, so
+//! `source.dependent.vcvs` declares `p` under `inputs` and `n`, `cp`, `cn` under `outputs`:
+//! the output pair first and the controlling pair second, matching
+//! [`REGISTRY`](super::spec::REGISTRY)'s `node_ports` exactly. It was the other way round until
+//! #281, and the grouping is what made that look tidy — the controlling pair is "input-like",
+//! so it was declared first, and the catalogue then described an order the netlist does not
+//! use. `tests/the_two_answers_agree_about_a_components_terminals_281.rs` holds every
+//! component to the rule now, so a tidier-looking order fails the suite rather than the user.
+//!
 //! # A parameter's `type` says whether its value is real
 //!
 //! `number` means real-valued; `integer` means integral. The distinction is not decoration

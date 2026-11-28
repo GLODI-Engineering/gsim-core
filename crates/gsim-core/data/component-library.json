@@ -8728,6 +8728,26 @@
       "ports": {
         "inputs": [
           {
+            "id": "p",
+            "kind": {
+              "domain": "physical-electrical"
+            },
+            "label": "+",
+            "offset": 40,
+            "side": "left"
+          }
+        ],
+        "outputs": [
+          {
+            "id": "n",
+            "kind": {
+              "domain": "physical-electrical"
+            },
+            "label": "-",
+            "offset": 40,
+            "side": "right"
+          },
+          {
             "id": "cp",
             "kind": {
               "domain": "physical-electrical"
@@ -8744,26 +8764,6 @@
             "label": "C-",
             "offset": 90,
             "side": "bottom"
-          }
-        ],
-        "outputs": [
-          {
-            "id": "p",
-            "kind": {
-              "domain": "physical-electrical"
-            },
-            "label": "+",
-            "offset": 40,
-            "side": "left"
-          },
-          {
-            "id": "n",
-            "kind": {
-              "domain": "physical-electrical"
-            },
-            "label": "-",
-            "offset": 40,
-            "side": "right"
           }
         ]
       },
@@ -8849,6 +8849,26 @@
       "ports": {
         "inputs": [
           {
+            "id": "p",
+            "kind": {
+              "domain": "physical-electrical"
+            },
+            "label": "+",
+            "offset": 40,
+            "side": "left"
+          }
+        ],
+        "outputs": [
+          {
+            "id": "n",
+            "kind": {
+              "domain": "physical-electrical"
+            },
+            "label": "-",
+            "offset": 40,
+            "side": "right"
+          },
+          {
             "id": "cp",
             "kind": {
               "domain": "physical-electrical"
@@ -8865,26 +8885,6 @@
             "label": "C-",
             "offset": 90,
             "side": "bottom"
-          }
-        ],
-        "outputs": [
-          {
-            "id": "p",
-            "kind": {
-              "domain": "physical-electrical"
-            },
-            "label": "+",
-            "offset": 40,
-            "side": "left"
-          },
-          {
-            "id": "n",
-            "kind": {
-              "domain": "physical-electrical"
-            },
-            "label": "-",
-            "offset": 40,
-            "side": "right"
           }
         ]
       },
