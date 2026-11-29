@@ -87,6 +87,41 @@ impl NetlistTarget for GeneralSimulatorTarget {
             lines.extend(refs);
         }
 
+        // Initial conditions the sheet declares for a *node* (#133). A block's own went into
+        // its `ic=` before §5, so by here there is only this kind left -- and only a netlist
+        // target can spell it.
+        //
+        // Last, after every card and the DC references: `.IC` is a directive about the deck
+        // above it, and `general-mna` resolves it against elements it has already read.
+        let node_ics = crate::initial_conditions::node_entries(ctx.model)
+            .map_err(|e| CompileError::BadInitialCondition(Box::new(e)))?;
+        if !node_ics.is_empty() {
+            let known: std::collections::BTreeSet<&str> = ctx.top.nets.names().collect();
+            lines.push(String::new());
+            for ic in &node_ics {
+                // The *compiled* name, which is not always what the author typed: `sanitize`
+                // maps every non-alphanumeric character to `_`, so a user's `V-OUT` is emitted
+                // as `V_OUT` and an `.IC` naming the original would miss.
+                let net = super::nets::sanitize(&ic.net);
+                if !known.contains(net.as_str()) {
+                    // Refused, not dropped. A stale entry naming a net that no longer exists is
+                    // exactly the document this whole change is about: accepted, saved, shown
+                    // back, and silently without effect.
+                    return Err(CompileError::BadInitialCondition(Box::new(
+                        crate::initial_conditions::InitialConditionError::BadNodeEntry {
+                            index: 0,
+                            reason: format!(
+                                "names net '{}', which this sheet does not have. Its nets are: {}",
+                                ic.net,
+                                known.iter().copied().collect::<Vec<_>>().join(", ")
+                            ),
+                        },
+                    )));
+                }
+                lines.push(format!(".IC V({net})={}", spec::format_number(ic.value)));
+            }
+        }
+
         lines.push(String::new());
         Ok(CompileOutput {
             netlist: lines.join("\n"),

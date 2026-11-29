@@ -94,6 +94,12 @@ pub enum CompileError {
     /// the block does have) is big enough to grow every one of those `Result`s. Clippy's
     /// `result_large_err` catches it, and it is right to.
     BadPromotion(Box<crate::promotion::PromotionError>),
+    /// A sheet's `simulation.initial_conditions` could not be compiled (#133).
+    ///
+    /// Refused rather than dropped. An initial condition that is accepted, saved, shown back to
+    /// the user and then not applied leaves the run starting from rest with nothing to say so —
+    /// which is the one outcome an initial condition must never have.
+    BadInitialCondition(Box<crate::initial_conditions::InitialConditionError>),
     /// A build plan this crate cannot make sense of — see `compile::code_build` for the list.
     /// `at` names the step, block or define at fault, in the words the document uses for it.
     BadCodeBuild {
@@ -289,6 +295,7 @@ impl std::fmt::Display for CompileError {
             }
             CompileError::BadParams(e) => write!(f, "{e}"),
             CompileError::BadPromotion(e) => write!(f, "{e}"),
+            CompileError::BadInitialCondition(e) => write!(f, "{e}"),
             CompileError::BadRating {
                 block,
                 field,
@@ -908,7 +915,12 @@ pub fn compile_with(
     // `crate::promotion`.
     let promoted =
         crate::promotion::apply(model).map_err(|e| CompileError::BadPromotion(Box::new(e)))?;
-    let model = &promoted;
+    // Beside promotion and for the same reason: a `kind: "block"` initial condition becomes an
+    // ordinary `ic` entry on that block, so from here on exactly one mechanism carries an
+    // initial condition and §5 sees a model that has already settled what it holds (#133).
+    let with_ics = crate::initial_conditions::apply(&promoted)
+        .map_err(|e| CompileError::BadInitialCondition(Box::new(e)))?;
+    let model = &with_ics;
     let table = crate::params::resolve_table(model).map_err(CompileError::BadParams)?;
     let substituted = crate::params::substitute(model, &table).map_err(CompileError::BadParams)?;
     let model = &substituted;

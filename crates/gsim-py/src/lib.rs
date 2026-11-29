@@ -102,6 +102,7 @@ fn compile_err_to_py(e: CompileError) -> PyErr {
         CompileError::BadCodeBuild { .. } => "bad-code-build",
         CompileError::BadParams(_) => "bad-params",
         CompileError::BadPromotion(_) => "bad-promotion",
+        CompileError::BadInitialCondition(_) => "bad-initial-condition",
     };
     PyErr::new::<PyValueError, _>(format!("{keyword}: {e}"))
 }
