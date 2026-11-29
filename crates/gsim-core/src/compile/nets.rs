@@ -64,7 +64,11 @@ pub fn is_physical_kind(kind: &str) -> bool {
 }
 
 /// Maps a `Block` id (or port id) onto §9's net-name character set.
-fn sanitize(raw: &str) -> String {
+/// The emitted spelling of a name.
+///
+/// `pub(crate)` so a target can ask the same question this module answers when it names a net:
+/// an `.IC` naming the author's `V-OUT` would miss the node emitted as `V_OUT` (#133).
+pub(crate) fn sanitize(raw: &str) -> String {
     let mut out: String = raw
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })

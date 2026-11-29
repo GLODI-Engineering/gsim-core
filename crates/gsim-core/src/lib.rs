@@ -30,6 +30,7 @@ pub mod contract;
 pub mod document;
 pub mod expr;
 mod fmt;
+pub mod initial_conditions;
 pub mod layout;
 pub mod params;
 pub mod port;
