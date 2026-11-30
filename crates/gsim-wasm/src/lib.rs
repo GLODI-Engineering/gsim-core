@@ -237,6 +237,11 @@ fn compile_impl(model_json: &str, target: &str) -> Result<String, String> {
         // instead of evaluating the grammar itself -- which is how the inspector came to show a
         // confident number beside a field that could not compile.
         "params": out.params,
+        // The same, for a *block's* parameter (#106). `params` above is the model table, which
+        // is a different question: a sheet whose `rload.R` is `"{3 + 4}"` emitted the resolved
+        // `7` into the deck and reported it nowhere, so the inspector's own readout had to
+        // evaluate §5.2 a second time -- the asymmetry `#94` set out to end.
+        "block_params": out.block_params,
     }))
 }
 
@@ -244,7 +249,8 @@ fn compile_impl(model_json: &str, target: &str) -> Result<String, String> {
 ///
 /// **Shared JSON contract** (identical to `gsim-py`'s `compile`): returns
 /// `{"netlist": "<text>", "notes": [...], "provenance": {"elements": [...], "nets": [...]},
-/// "code_build": {"steps": [...]} | null, "params": {"<name>": <resolved value>}}`;
+/// "code_build": {"steps": [...]} | null, "params": {"<name>": <resolved value>},
+/// "block_params": {"<block id>": {"<name>": <resolved value>}}}`;
 /// throws a real JS `Error` carrying the compiler's own message on failure. See
 /// `gsim_core::compile::provenance` for the provenance shape and why it is carried rather than
 /// re-derived on the JS side.
