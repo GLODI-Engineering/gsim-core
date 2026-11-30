@@ -134,6 +134,7 @@ impl NetlistTarget for GeneralSimulatorTarget {
             code_build: None,
             // Likewise `compile`'s: §5 is a property of the document, not of this dialect.
             params: Default::default(),
+            block_params: Default::default(),
         })
     }
 }

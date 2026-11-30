@@ -477,6 +477,24 @@ pub struct CompileOutput {
     /// is how the inspector came to show a confident `14` beside a field that could not compile
     /// (`omni-schematics#199`).
     pub params: BTreeMap<String, serde_json::Value>,
+    /// What every **block** parameter resolved to, keyed by block id and then by parameter
+    /// name (#106).
+    ///
+    /// [`Self::params`] is the model table, which is a different question. A sheet whose
+    /// `rload.R` is written `"{3 + 4}"` emits `rload n_cout_p 0 7`, and until this field
+    /// existed that `7` was in the deck and nowhere a front end could read it — so the
+    /// inspector's resolved-value readout had to evaluate §5.2 itself, which is exactly the
+    /// second implementation `omni-schematics#199` was caused by and `#94` set out to remove.
+    ///
+    /// Taken from the same substituted model the netlist is emitted from, so a value here and
+    /// the number on the card cannot disagree; that is the point of reporting it rather than
+    /// offering a way to compute it.
+    ///
+    /// **Only the top-level sheet's blocks.** A `.subckt` definition's body is deliberately
+    /// absent: a reference to one of the definition's own declared parameters is bound by the
+    /// instance at expansion (`general-mna#63`), so a body parameter has one resolved value
+    /// *per instance* and no single value this map could honestly carry.
+    pub block_params: BTreeMap<String, BTreeMap<String, serde_json::Value>>,
 }
 
 /// A netlist backend. One implementation per simulator dialect; the pipeline above
@@ -952,5 +970,22 @@ pub fn compile_with(
     out.provenance = provenance;
     out.code_build = code_build;
     out.params = resolved_params;
+    // From `substituted`, not from the document: after `substitute` no §5.2 expression remains,
+    // so these are the numbers the cards above were emitted from.
+    out.block_params = model
+        .blocks
+        .iter()
+        .filter(|block| !block.params.is_empty())
+        .map(|block| {
+            (
+                block.id.clone(),
+                block
+                    .params
+                    .iter()
+                    .map(|(key, value)| (key.clone(), value.clone()))
+                    .collect(),
+            )
+        })
+        .collect();
     Ok(out)
 }

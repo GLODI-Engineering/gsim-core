@@ -270,6 +270,13 @@ struct CompileResult {
     /// should read a resolved value from rather than evaluating the grammar a second time.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     params: std::collections::BTreeMap<String, serde_json::Value>,
+    /// What every **block** parameter resolved to, keyed by block id then parameter name
+    /// (#106). `params` above is the model table, which answers a different question: the
+    /// resolved value of `rload.R` used to reach the deck and nothing else, so a front end
+    /// showing it had to evaluate §5.2 itself. Omitted when no block carries a parameter.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    block_params:
+        std::collections::BTreeMap<String, std::collections::BTreeMap<String, serde_json::Value>>,
 }
 
 /// Compiles a `Model` into netlist text for `target` (currently only `"general-simulator"`).
@@ -280,8 +287,10 @@ struct CompileResult {
 /// "element"|"block"|"element_and_block"|"part"|"instance", "suffix"?, "def"?}, ...],
 /// "nets": [{"net": "<node name>", "ports": [{"blocks": [...], "port": "<port id>"}, ...]},
 /// ...]}}`, plus `"code_build": {"steps": [...]}` when the document carries a build plan
-/// (`docs/decisions/0009`) and `"params": {"<name>": <resolved value>}` when the sheet declares
-/// any (`.gsim_sch` §5.2, evaluated here so a caller does not implement the grammar twice).
+/// (`docs/decisions/0009`), `"params": {"<name>": <resolved value>}` when the sheet declares
+/// any (`.gsim_sch` §5.2, evaluated here so a caller does not implement the grammar twice), and
+/// `"block_params": {"<block id>": {"<name>": <resolved value>}}` for the same question asked
+/// about a drawn block's own parameter.
 /// Raises a
 /// `ValueError` whose message is keyword-prefixed the same way the builder errors are
 /// (`duplicate-name:`, `duplicate-net:`, `unknown-type:`, `unknown-target:`, `floating-port:`, `unconnected-ref:`,
@@ -301,6 +310,7 @@ fn compile(model_json: &str, target: &str) -> PyResult<String> {
         provenance: out.provenance,
         code_build: out.code_build,
         params: out.params,
+        block_params: out.block_params,
     })
 }
 

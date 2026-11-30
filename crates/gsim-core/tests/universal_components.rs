@@ -313,7 +313,10 @@ impl NetlistTarget for NaiveTarget {
             notes: Vec::new(),
             provenance: Default::default(),
             code_build: None,
-            params: Default::default(),
+            // `..Default::default()` rather than a field per line: this is a stub target that
+            // exists to exercise the pipeline, and a field it does not care about should not
+            // make it fail to compile.
+            ..Default::default()
         })
     }
 }
