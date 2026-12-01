@@ -28,9 +28,10 @@ use gsim_core::compile;
 use gsim_core::contract::{self, ComponentContract, ContractRegistry};
 use gsim_core::document::{
     deserialize_comment, ConnectOptions, Endpoint, GsimSchDocument, Mirror, Model, ModelBuilder,
-    NewBlockSpec, NewSubcktInstanceSpec, Paradigm, SubcktDef,
+    ModelParam, NewBlockSpec, NewSubcktInstanceSpec, Paradigm, SubcktDef,
 };
 use gsim_core::layout::{self, Axis, LayoutInput, Rect};
+use gsim_core::params;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use wasm_bindgen::prelude::*;
@@ -135,6 +136,40 @@ fn validate_parameters_impl(contract_json: &str, params_json: &str) -> Result<St
 #[wasm_bindgen(js_name = validateParameters)]
 pub fn validate_parameters(contract_json: &str, params_json: &str) -> Result<String, JsValue> {
     validate_parameters_impl(contract_json, params_json).map_err(js_err)
+}
+
+fn resolve_params_impl(declarations_json: &str, values_json: &str) -> Result<String, String> {
+    let declarations: Vec<ModelParam> = parse_json(declarations_json, "declarations")?;
+    let values: Map<String, Value> = parse_json(values_json, "values")?;
+    respond_json(&params::readout(&declarations, &values).to_json())
+}
+
+/// What a draft's parameters resolve to: `declarations_json` is a model's `params` array and
+/// `values_json` a JSON object of written values — one block's parameters, say — resolved
+/// against it. Returns `{"params": {...}, "values": {...}}`, each entry one of
+/// `{"resolved": v}`, `{"asWritten": true}` or `{"refused": "<message>"}`. See
+/// [`gsim_core::params::readout`].
+///
+/// # Why a front end needs this and not only [`compile()`]
+///
+/// This is the binding that lets an editor delete its own §5.2 evaluator, and `#106` is the
+/// record of why [`compile()`] could not. `compile` reports what every block parameter resolved
+/// to, but only for a document that compiles whole; an inspector answers while the user is
+/// typing, on a sheet where one wire is usually still undrawn. Served from a compile, a single
+/// floating port anywhere blanked every resolved-value readout on the panel — so the editor
+/// kept a second implementation of the grammar for the one case it actually displayed, which is
+/// the asymmetry the engine resolving was supposed to end.
+///
+/// It takes exactly what a front end has in its hands, and only that: the declarations and the
+/// written values. No circuit, no ports, no analyses — nothing that can be incomplete, and
+/// nothing to construct a throwaway document out of in order to borrow an evaluator.
+///
+/// Errors are thrown only for malformed input JSON. A parameter that does not resolve is
+/// reported as `refused` in the reply, because on a draft that is an ordinary state and not a
+/// failure of the call.
+#[wasm_bindgen(js_name = resolveParams)]
+pub fn resolve_params(declarations_json: &str, values_json: &str) -> Result<String, JsValue> {
+    resolve_params_impl(declarations_json, values_json).map_err(js_err)
 }
 
 /// Returns a fresh, empty `Model` as JSON. Cannot fail.
@@ -1427,5 +1462,55 @@ mod tests {
             again["model"]["subckt_defs"][0]["body"],
             "E1 out 0 inp inn 1e5"
         );
+    }
+
+    // --- resolve_params ---
+
+    #[test]
+    fn resolve_params_reports_the_three_outcomes_under_their_own_keys() {
+        // One call, all three states, because a front end has all three on one panel: a
+        // resolved expression, a netlist-level name that §5.1 gives no meaning to, and a
+        // reference to nothing. A binding that collapsed any two of them would make the
+        // editor guess which it had.
+        let out: Value = serde_json::from_str(
+            &resolve_params_impl(
+                r#"[{"name": "Rload", "value": 1000}]"#,
+                r#"{"R": "{Rload / 2}", "ts": "variable", "W": "{Rnothing}"}"#,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+
+        assert_eq!(out["params"]["Rload"]["resolved"], json!(1000));
+        assert_eq!(out["values"]["R"]["resolved"], json!(500));
+        assert_eq!(out["values"]["ts"]["asWritten"], json!(true));
+        assert!(
+            out["values"]["W"]["refused"]
+                .as_str()
+                .expect("a refusal carries its message")
+                .contains("Rnothing"),
+            "got {:?}",
+            out["values"]["W"]
+        );
+    }
+
+    #[test]
+    fn resolve_params_needs_no_document_and_no_circuit() {
+        // The whole point of the binding: an empty declaration list and a bare expression is a
+        // complete, answerable question. `compile` cannot be asked it.
+        let out: Value =
+            serde_json::from_str(&resolve_params_impl("[]", r#"{"R": "{3 + 4}"}"#).unwrap())
+                .unwrap();
+        assert_eq!(out["values"]["R"]["resolved"], json!(7));
+    }
+
+    #[test]
+    fn resolve_params_throws_only_on_malformed_input() {
+        // A parameter that does not resolve is an ordinary answer; input that is not JSON is
+        // not an answer at all, and the message has to say which argument was wrong.
+        let err = resolve_params_impl("not json", "{}").unwrap_err();
+        assert!(err.contains("declarations"), "got {err}");
+        let err = resolve_params_impl("[]", "not json").unwrap_err();
+        assert!(err.contains("values"), "got {err}");
     }
 }

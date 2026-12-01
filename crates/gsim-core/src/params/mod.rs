@@ -182,7 +182,7 @@ fn classify(text: &str) -> Form {
 /// loop, not told that resolution gave up.
 pub fn resolve_table(model: &Model) -> Result<ResolvedParams, ParamError> {
     let mut out = ResolvedParams::default();
-    let mut pending: BTreeMap<&str, Option<Expr>> = BTreeMap::new();
+    let mut pending: BTreeMap<&str, Expr> = BTreeMap::new();
     let mut order: Vec<&str> = Vec::new();
 
     for ModelParam { name, value, .. } in &model.params {
@@ -205,11 +205,11 @@ pub fn resolve_table(model: &Model) -> Result<ResolvedParams, ParamError> {
                         text: text.clone(),
                         reason: e.message,
                     })?;
-                    pending.insert(name.as_str(), Some(expr));
+                    pending.insert(name.as_str(), expr);
                     order.push(name.as_str());
                 }
                 Form::Reference(target) => {
-                    pending.insert(name.as_str(), Some(Expr::Var(target)));
+                    pending.insert(name.as_str(), Expr::Var(target));
                     order.push(name.as_str());
                 }
                 Form::Literal => {
@@ -235,7 +235,7 @@ pub fn resolve_table(model: &Model) -> Result<ResolvedParams, ParamError> {
         let mut settled_any = false;
         let mut still: Vec<&str> = Vec::new();
         for name in remaining {
-            let expr = pending[name].as_ref().expect("pending holds every name");
+            let expr = &pending[name];
             let ready = expr.dependencies().iter().all(|dep| {
                 out.numbers.contains_key(dep.as_str()) || !pending.contains_key(dep.as_str())
             });
@@ -256,7 +256,7 @@ pub fn resolve_table(model: &Model) -> Result<ResolvedParams, ParamError> {
             let value =
                 grammar::eval(expr, &out.numbers).map_err(|e| ParamError::Unresolvable {
                     site: Site(format!("sheet parameter '{name}'")),
-                    text: original(model, name),
+                    text: original(&model.params, name),
                     reason: e.message,
                 })?;
             out.numbers.insert(name.to_string(), value);
@@ -273,9 +273,8 @@ pub fn resolve_table(model: &Model) -> Result<ResolvedParams, ParamError> {
     Ok(out)
 }
 
-fn original(model: &Model, name: &str) -> String {
-    model
-        .params
+fn original(declarations: &[ModelParam], name: &str) -> String {
+    declarations
         .iter()
         .find(|p| p.name == name)
         .map(|p| match &p.value {
@@ -288,13 +287,13 @@ fn original(model: &Model, name: &str) -> String {
 /// Walks the stuck set to find one actual loop, so the message prints `A -> B -> A` rather than
 /// every parameter that happens to be downstream of a cycle. A user shown the whole stuck set
 /// has to work out which edge to cut; a user shown the loop does not.
-fn shortest_cycle(pending: &BTreeMap<&str, Option<Expr>>, stuck: &[&str]) -> Vec<String> {
+fn shortest_cycle(pending: &BTreeMap<&str, Expr>, stuck: &[&str]) -> Vec<String> {
     for start in stuck {
         let mut path: Vec<String> = vec![(*start).to_string()];
         let mut seen: BTreeSet<String> = BTreeSet::new();
         seen.insert((*start).to_string());
         let mut current = *start;
-        while let Some(Some(expr)) = pending.get(current) {
+        while let Some(expr) = pending.get(current) {
             let next = expr
                 .dependencies()
                 .into_iter()
@@ -558,6 +557,300 @@ impl ResolvedParams {
     fn numbers(&self) -> &BTreeMap<String, f64> {
         &self.numbers
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// §5.2 on a draft
+// ---------------------------------------------------------------------------------------------
+
+/// What one §5.1 declaration or §5.3 use site resolves to — or why it does not.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Resolution {
+    /// It resolved. Carries the value the deck would carry — so a caller *showing* this number
+    /// and a caller *compiling* the same sheet are showing the same number by construction,
+    /// not by agreement.
+    To(Value),
+    /// There was nothing to resolve. A literal (`./ctrl.so`, `10u`, `variable`), a bare name
+    /// that is not a declared parameter, a half-typed `{3 +`: §5.1 gives none of them a
+    /// meaning, and [`substitute`] leaves all of them exactly as written. This is not an
+    /// error — most netlist-level fields are in this state, which is why the enum says so
+    /// rather than returning one.
+    AsWritten,
+    /// It *is* an expression or a reference, and it does not resolve. Carries the error
+    /// [`compile`](crate::compile::compile) would refuse the same sheet with.
+    Refused(ParamError),
+}
+
+impl Resolution {
+    /// The resolved value, if it resolved.
+    pub fn value(&self) -> Option<&Value> {
+        match self {
+            Resolution::To(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    /// Why it did not resolve, if it did not.
+    pub fn refusal(&self) -> Option<&ParamError> {
+        match self {
+            Resolution::Refused(error) => Some(error),
+            _ => None,
+        }
+    }
+
+    /// This resolution as JSON — one of `{"resolved": <value>}`, `{"asWritten": true}` or
+    /// `{"refused": "<message>"}`.
+    ///
+    /// The shape lives here rather than in each binding because `gsim-wasm` and `gsim-py` would
+    /// otherwise each invent one, and a front end and a Python caller reading "the same" readout
+    /// through different keys is the kind of drift this crate exists to stop. A tagged object
+    /// rather than a bare value, because the three outcomes are not interchangeable: a caller
+    /// must be able to tell "it resolved to nothing to show" from "it resolved to 0".
+    pub fn to_json(&self) -> Value {
+        match self {
+            Resolution::To(value) => serde_json::json!({"resolved": value}),
+            Resolution::AsWritten => serde_json::json!({"asWritten": true}),
+            Resolution::Refused(error) => serde_json::json!({"refused": error.to_string()}),
+        }
+    }
+}
+
+/// A reading of a **draft**: what a parameter table and a set of written values resolve to,
+/// with no model, no circuit and no compile.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Readout {
+    /// One entry per declaration handed in, by name.
+    pub params: BTreeMap<String, Resolution>,
+    /// One entry per written value handed in, under the key it was handed in under.
+    pub values: BTreeMap<String, Resolution>,
+}
+
+impl Readout {
+    /// The parameters that resolved, as a table — the `name -> value` map a front end shows
+    /// beside a field. Refused and as-written declarations are absent rather than null.
+    pub fn resolved_params(&self) -> Map<String, Value> {
+        let mut out = Map::new();
+        for (name, resolution) in &self.params {
+            if let Some(value) = resolution.value() {
+                out.insert(name.clone(), value.clone());
+            }
+        }
+        out
+    }
+
+    /// The whole reading as JSON: `{"params": {...}, "values": {...}}`, each entry a
+    /// [`Resolution::to_json`].
+    pub fn to_json(&self) -> Value {
+        let entries = |map: &BTreeMap<String, Resolution>| {
+            map.iter()
+                .map(|(name, resolution)| (name.clone(), resolution.to_json()))
+                .collect::<Map<String, Value>>()
+        };
+        serde_json::json!({"params": entries(&self.params), "values": entries(&self.values)})
+    }
+}
+
+/// Resolves a free-standing parameter table, and a set of written values against it — the
+/// question an editor asks while the user is still typing.
+///
+/// # Why this exists next to [`resolve_table`] and [`crate::compile::CompileOutput`]
+///
+/// `#94` gave this crate §5.2 so that a front end would not have to implement it, and
+/// `#137` reported what each block parameter resolved to. Neither was enough to delete the
+/// editor's own evaluator, and `#106` records why: `block_params` is a product of a
+/// **successful whole-document compile**. The inspector's readout answers on a sheet that is
+/// usually half-drawn, so one undrawn wire anywhere — a floating port on an unrelated block —
+/// blanked every readout on the panel. The editor kept a second §5.2 for the only case it
+/// actually displayed, which is the asymmetry #94 set out to end.
+///
+/// So this function is deliberately not a compile. It takes what a front end has in its hands —
+/// the sheet's `params` array and one block's written values — and answers in the same
+/// vocabulary the compiler would. No circuit, no ports, no analyses, nothing to be incomplete.
+///
+/// # Tolerant where [`resolve_table`] is strict, and why both are right
+///
+/// `resolve_table` serves a compile, and a compile must refuse a sheet whose table does not
+/// resolve: emitting a deck from a half-resolved table would be a silently different circuit.
+/// A readout serves a person mid-edit, where one broken declaration is the normal state of
+/// affairs and must not take the other twenty readouts down with it. Each declaration
+/// therefore refuses only itself, and anything that depends on it is told so by name.
+///
+/// Use-site resolution is not a second implementation: it runs the compile path's own
+/// `substitute_json` on a clone, so "the readout agrees with the netlist" is structural.
+pub fn readout(declarations: &[ModelParam], values: &Map<String, Value>) -> Readout {
+    let (table, params) = read_declarations(declarations);
+    let mut values_out = BTreeMap::new();
+    for (key, written) in values {
+        let site = Site(format!("parameter '{key}'"));
+        values_out.insert(key.clone(), read_use_site(written, &table, &site));
+    }
+    Readout {
+        params,
+        values: values_out,
+    }
+}
+
+/// One §5.3 use site against an already-resolved table.
+///
+/// The compile path's [`substitute_json`] decides this, on a clone so nothing is mutated —
+/// sharing the function rather than mirroring it is the whole point. Its three outcomes map
+/// onto [`Resolution`]'s: it substituted something, it deliberately left the value alone, or it
+/// refused.
+fn read_use_site(written: &Value, table: &ResolvedParams, site: &Site) -> Resolution {
+    let mut candidate = written.clone();
+    match substitute_json(&mut candidate, table, site, &BTreeSet::new()) {
+        Err(error) => Resolution::Refused(error),
+        // A value that is not a string was already a value: report it rather than calling it
+        // "as written", which would be true and useless.
+        Ok(()) if candidate != *written || !written.is_string() => Resolution::To(candidate),
+        Ok(()) => Resolution::AsWritten,
+    }
+}
+
+/// [`resolve_table`]'s Kahn loop, reporting per declaration instead of stopping at the first
+/// refusal. The readiness rule, the structured-constant rule and the cycle walk are the same
+/// ones; what differs is that a refusal is recorded and the round carries on.
+fn read_declarations(
+    declarations: &[ModelParam],
+) -> (ResolvedParams, BTreeMap<String, Resolution>) {
+    let mut table = ResolvedParams::default();
+    let mut out: BTreeMap<String, Resolution> = BTreeMap::new();
+    let mut pending: BTreeMap<&str, Expr> = BTreeMap::new();
+    let mut order: Vec<&str> = Vec::new();
+
+    for ModelParam { name, value, .. } in declarations {
+        let not_a_value = || {
+            Resolution::Refused(ParamError::NotAValue {
+                name: name.clone(),
+                value: value.clone(),
+            })
+        };
+        match value {
+            Value::Number(n) => {
+                let resolved = n.as_f64().unwrap_or_default();
+                table.numbers.insert(name.clone(), resolved);
+                out.insert(name.clone(), Resolution::To(number(resolved)));
+            }
+            Value::Bool(b) => {
+                let resolved = f64::from(*b);
+                table.numbers.insert(name.clone(), resolved);
+                out.insert(name.clone(), Resolution::To(number(resolved)));
+            }
+            Value::Array(_) => {
+                table.structured.insert(name.clone(), value.clone());
+                out.insert(name.clone(), Resolution::To(value.clone()));
+            }
+            Value::String(text) => match classify(text) {
+                Form::Expression(body) => match grammar::parse(&body) {
+                    Ok(expr) => {
+                        pending.insert(name.as_str(), expr);
+                        order.push(name.as_str());
+                    }
+                    Err(e) => {
+                        out.insert(
+                            name.clone(),
+                            Resolution::Refused(ParamError::Unresolvable {
+                                site: Site(format!("sheet parameter '{name}'")),
+                                text: text.clone(),
+                                reason: e.message,
+                            }),
+                        );
+                    }
+                },
+                Form::Reference(target) => {
+                    pending.insert(name.as_str(), Expr::Var(target));
+                    order.push(name.as_str());
+                }
+                Form::Literal => {
+                    out.insert(name.clone(), not_a_value());
+                }
+            },
+            _ => {
+                out.insert(name.clone(), not_a_value());
+            }
+        }
+    }
+
+    let mut remaining = order;
+    while !remaining.is_empty() {
+        let mut settled_any = false;
+        let mut still: Vec<&str> = Vec::new();
+        for name in remaining {
+            let expr = &pending[name];
+            let dependencies = expr.dependencies();
+
+            // A dependency that was itself refused will never arrive. Waiting for it would end
+            // in the cycle arm below, reported as a loop that does not exist; evaluating
+            // anyway would report `unknown identifier 'Rload'` for a parameter that *is*
+            // declared. Naming the cause is the only answer that helps.
+            let broken = dependencies
+                .iter()
+                .find(|dep| matches!(out.get(dep.as_str()), Some(Resolution::Refused(_))));
+            if let Some(dep) = broken {
+                out.insert(
+                    name.to_string(),
+                    Resolution::Refused(ParamError::Unresolvable {
+                        site: Site(format!("sheet parameter '{name}'")),
+                        text: original(declarations, name),
+                        reason: format!("depends on '{dep}', which does not resolve"),
+                    }),
+                );
+                settled_any = true;
+                continue;
+            }
+
+            let ready = dependencies.iter().all(|dep| {
+                table.numbers.contains_key(dep.as_str()) || !pending.contains_key(dep.as_str())
+            });
+            if !ready {
+                still.push(name);
+                continue;
+            }
+            if let Expr::Var(target) = expr {
+                if let Some(constant) = table.structured.get(target.as_str()).cloned() {
+                    table.structured.insert(name.to_string(), constant.clone());
+                    out.insert(name.to_string(), Resolution::To(constant));
+                    settled_any = true;
+                    continue;
+                }
+            }
+            match grammar::eval(expr, &table.numbers) {
+                Ok(resolved) => {
+                    table.numbers.insert(name.to_string(), resolved);
+                    out.insert(name.to_string(), Resolution::To(number(resolved)));
+                }
+                Err(e) => {
+                    out.insert(
+                        name.to_string(),
+                        Resolution::Refused(ParamError::Unresolvable {
+                            site: Site(format!("sheet parameter '{name}'")),
+                            text: original(declarations, name),
+                            reason: e.message,
+                        }),
+                    );
+                }
+            }
+            settled_any = true;
+        }
+        if !settled_any {
+            // A round that settles nothing means everything left is on, or behind, a cycle.
+            // Each of them is refused with the loop itself, which is the same message
+            // `resolve_table` gives and the only one a user can act on.
+            let cycle = shortest_cycle(&pending, &still);
+            for name in &still {
+                out.insert(
+                    (*name).to_string(),
+                    Resolution::Refused(ParamError::Cycle {
+                        cycle: cycle.clone(),
+                    }),
+                );
+            }
+            break;
+        }
+        remaining = still;
+    }
+
+    (table, out)
 }
 
 impl From<&str> for Site {
