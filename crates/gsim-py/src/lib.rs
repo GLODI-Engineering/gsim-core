@@ -24,9 +24,10 @@ use gsim_core::compile::{compile as compile_model, CompileError};
 use gsim_core::contract::{self, ComponentContract, ContractRegistry};
 use gsim_core::document::{
     BuilderError, CompatFailure, ConnectOptions, Endpoint, GsimSchDocument, Model, ModelBuilder,
-    NewBlockSpec, NewSubcktInstanceSpec, SubcktDef, SubcktError,
+    ModelParam, NewBlockSpec, NewSubcktInstanceSpec, SubcktDef, SubcktError,
 };
 use gsim_core::layout::{self, Axis, LayoutInput, Rect};
+use gsim_core::params;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -162,6 +163,23 @@ fn validate_parameters(contract_json: &str, params_json: &str) -> PyResult<Strin
     let params: Map<String, Value> = parse_json(params_json, "params")?;
     let failures = contract::validate_parameters(&contract, &params);
     to_json(&failures)
+}
+
+/// What a draft's parameters resolve to. `declarations_json` is a model's `params` array and
+/// `values_json` a JSON object of written values resolved against it; the reply is
+/// `{"params": {...}, "values": {...}}`, each entry one of `{"resolved": v}`,
+/// `{"asWritten": true}` or `{"refused": "<message>"}`. See `gsim_core::params::readout`.
+///
+/// The §5.2 grammar without a document: no circuit, no ports, no analyses, nothing that can be
+/// incomplete. `compile` reports what every block parameter resolved to, but only for a sheet
+/// that compiles whole — `gsim-core#106` records what that costs a caller answering while a
+/// sheet is still being drawn. Raises only for malformed input JSON; a parameter that does not
+/// resolve is reported as `refused` in the reply, because on a draft that is an ordinary state.
+#[pyfunction]
+fn resolve_params(declarations_json: &str, values_json: &str) -> PyResult<String> {
+    let declarations: Vec<ModelParam> = parse_json(declarations_json, "declarations")?;
+    let values: Map<String, Value> = parse_json(values_json, "values")?;
+    to_json(&params::readout(&declarations, &values).to_json())
 }
 
 /// Returns a fresh, empty `Model` as JSON.
@@ -527,6 +545,7 @@ fn gsim_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(catalog, m)?)?;
     m.add_function(wrap_pyfunction!(evaluate_component, m)?)?;
     m.add_function(wrap_pyfunction!(validate_parameters, m)?)?;
+    m.add_function(wrap_pyfunction!(resolve_params, m)?)?;
     m.add_function(wrap_pyfunction!(new_model, m)?)?;
     m.add_function(wrap_pyfunction!(add_block, m)?)?;
     m.add_function(wrap_pyfunction!(compile, m)?)?;
