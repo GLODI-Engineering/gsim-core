@@ -34,7 +34,13 @@ use super::spec::{self, ElementTail, FieldSpec, KindName, SubTail, TypeSpec, REG
 /// a consumer that *checks* a composite's terminals cannot do it against a version 3 manifest
 /// at all -- there, the registry declared nothing about them -- and the point of a version is to
 /// let it say so instead of silently passing a component it never examined.
-pub const CAPABILITIES_SCHEMA_VERSION: u32 = 4;
+///
+/// 5 since #149, for the same reason one level along: `unstamped_ports` names the terminals a
+/// component draws and does not stamp. Without it a consumer comparing a catalogue's terminals
+/// against a card's positions reads `converter.phys2sig`'s `in` as a pin wired to nothing --
+/// which is exactly the defect that comparison exists to catch, so the honest answer from a
+/// version 4 manifest is that the component cannot be checked, not that it agrees.
+pub const CAPABILITIES_SCHEMA_VERSION: u32 = 5;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Capabilities {
@@ -86,6 +92,14 @@ pub struct TypeCapability {
     pub emits: Emits,
     /// Ports that become an element card's positional nodes, in order.
     pub node_ports: Vec<String>,
+    /// Ports drawn as electrical terminals that stamp **nothing** into the MNA system.
+    ///
+    /// A `converter.phys2sig`'s `in` says which node to read and is carried as `node=<net>`; a
+    /// `converter.sig2phys`'s `out` says what the block drives and is read back by name. Both
+    /// are terminals a user wires and neither is a position on a card, so a consumer comparing
+    /// drawn terminals against [`Self::node_ports`] has to subtract these or it reports a
+    /// correct component as a defect (#149).
+    pub unstamped_ports: Vec<String>,
     /// Output ports in `output_names` order; empty when the count is per-instance.
     pub output_ports: Vec<String>,
     /// True when the output count depends on a parameter rather than the type.
@@ -504,6 +518,11 @@ pub fn capabilities() -> Capabilities {
                     r#type: spec.type_name.to_string(),
                     emits: emits_of(spec, kind.as_ref().map(|(name, _, _)| name)),
                     node_ports: spec.node_ports.iter().map(|s| (*s).to_string()).collect(),
+                    unstamped_ports: spec
+                        .unstamped_ports
+                        .iter()
+                        .map(|s| (*s).to_string())
+                        .collect(),
                     output_ports: spec.output_ports.iter().map(|s| (*s).to_string()).collect(),
                     dynamic_outputs: spec.dynamic_outputs.is_some(),
                     vector_output: spec.vector_output,
@@ -573,6 +592,44 @@ mod tests {
         assert_eq!(r.params.len(), 1);
         assert_eq!(r.params[0].param, "R");
         assert!(r.params[0].required);
+    }
+
+    #[test]
+    fn the_manifest_names_the_terminals_that_stamp_nothing() {
+        // #149. A consumer comparing drawn terminals against card positions has to be able to
+        // subtract these, or it reads a correct component as a pin wired to nothing -- which is
+        // what omni's catalogue gate did the moment 0.14.0 reached it.
+        let caps = capabilities();
+        let of = |name: &str| {
+            caps.types
+                .iter()
+                .find(|t| t.r#type == name)
+                .unwrap_or_else(|| panic!("the registry has {name}"))
+        };
+
+        // The measurement: drawn so a wire can say which node, carried as `node=<net>`.
+        let phys2sig = of("converter.phys2sig");
+        assert_eq!(phys2sig.unstamped_ports, vec!["in".to_string()]);
+        assert!(phys2sig.node_ports.is_empty(), "it stamps no card position");
+
+        // The named driver: drawn so a wire can say what it drives, read back by name.
+        let sig2phys = of("converter.sig2phys");
+        assert_eq!(sig2phys.unstamped_ports, vec!["out".to_string()]);
+
+        // And an ordinary device declares none, so the field is not a licence everything holds.
+        assert!(of("passive.resistor").unstamped_ports.is_empty());
+        assert_eq!(of("passive.resistor").node_ports, vec!["p", "n"]);
+
+        // The field and the version are one statement. A consumer refuses a manifest it cannot
+        // read by looking at the version, so a manifest that carries this field and still calls
+        // itself 4 tells a version-4 consumer it may compare terminals -- which is the mistake
+        // this field exists to prevent. Nothing else in this crate failed when the bump was
+        // reverted, so it is asserted here.
+        assert!(
+            caps.schema_version >= 5,
+            "unstamped_ports is a schema-5 field; schema_version says {}",
+            caps.schema_version
+        );
     }
 
     #[test]
