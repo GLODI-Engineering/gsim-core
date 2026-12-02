@@ -177,6 +177,17 @@ fn param_from_field(field: &FieldSpec, out: &mut Vec<ParamCapability>) {
         // offering a field needs to know the card reads it, and this manifest is the only
         // place that says so. That is the whole of omni-schematics#283: a parameter offered
         // and read by nothing is a field a user fills in for nothing.
+        // #91: the parameter is still read, as the fallback for a block whose sense port is
+        // not wired, so a front end must still be told the card takes it. What this manifest
+        // cannot yet say is that a *wire* also sets it -- a shape of capability no consumer
+        // asks for today, and inventing one here would be a second opinion about connectivity
+        // that nothing checks.
+        FieldSpec::NetOrParam { field, param, .. } => out.push(ParamCapability {
+            param: (*param).to_string(),
+            field: (*field).to_string(),
+            required: false,
+            form: ParamForm::Scalar,
+        }),
         FieldSpec::ParamUnless { field, param, .. } => out.push(ParamCapability {
             param: (*param).to_string(),
             field: (*field).to_string(),

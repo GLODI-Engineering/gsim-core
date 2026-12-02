@@ -268,6 +268,24 @@ pub enum FieldSpec {
         field: &'static str,
         value: &'static str,
     },
+    /// `field=<the net this port sits on>`, falling back to `field=<param>` when no wire lands
+    /// on it, and omitted when neither says anything.
+    ///
+    /// The point of #91. `converter.phys2sig` took its measurement point from a parameter whose
+    /// value is a *net name* — while the compiler is the thing that invents net names
+    /// (`n_<block>_<port>`), so a user drawing a feedback path had to name the net by hand or
+    /// guess a generated id. `examples/buck_state_space_pi.py` named its three real nets for
+    /// exactly that reason and said so in a comment.
+    ///
+    /// The wire is the drawing and wins. A block that carries **both** is refused rather than
+    /// having one of its two statements silently dropped — see
+    /// [`crate::compile::CompileError::ConflictingMeasurementPoint`]. No document written before this existed
+    /// can hit that, because there was no port to wire.
+    NetOrParam {
+        field: &'static str,
+        port: &'static str,
+        param: &'static str,
+    },
     /// `field=<name of whatever drives this port>` — resolved through wire adjacency to the
     /// peer block's *output name*, which is what §12's `in=`/`ctrl=`/`gate=` fields take.
     Ref {
@@ -370,6 +388,21 @@ pub struct TypeSpec {
     pub device_letter: Option<char>,
     /// Which of the block's ports become the element card's positional nodes, in order.
     pub node_ports: &'static [&'static str],
+    /// Physical ports a wire may land on that are **not** positions on this element's card.
+    ///
+    /// A `converter.phys2sig` measures a node: the wire says *which* node, and the card carries
+    /// that as `node=<net>` rather than as a terminal the solver stamps into. So the port is
+    /// drawn as an electrical terminal, is resolved through [`crate::compile::nets::NetScope`] like any other,
+    /// and contributes nothing positional (#91).
+    ///
+    /// This is why the list exists rather than the ports simply being added to
+    /// [`Self::node_ports`]: a card's nodes are positional and this one is not, and
+    /// `tests/the_two_answers_agree_about_a_components_terminals_281.rs` compares the two
+    /// answers about a component's terminals by that positional list. Without somewhere to say
+    /// "drawn, but not a position", the only ways to add a sense port are to lie about the card
+    /// or to exempt the component from the comparison — and an exemption is exactly what #90
+    /// is still costing.
+    pub sense_ports: &'static [&'static str],
     pub tail: ElementTail,
     /// `Some` => emit a `kind=` block card.
     pub kind: Option<KindSpec>,
@@ -497,6 +530,7 @@ impl TypeSpec {
             type_name,
             device_letter: None,
             node_ports: &[],
+            sense_ports: &[],
             tail: ElementTail::None,
             kind: None,
             output_ports: &[],
@@ -1410,11 +1444,17 @@ pub const REGISTRY: &[TypeSpec] = &[
         kind: Some(KindSpec {
             kind: KindName::Fixed("phys2sig"),
             fields: &[
-                FieldSpec::Param {
+                FieldSpec::NetOrParam {
                     field: "node",
+                    port: "in",
                     param: "node",
-                    required: false,
                 },
+                // `branch=` stays a parameter, deliberately (#91 item 3). A branch current
+                // belongs to an *element*, not a net, and only the device letters in
+                // `BRANCH_CURRENT_LETTERS` have one the solver solves for. Landing the wire on a
+                // two-terminal element's pin could imply `branch=<element>`, but "the current
+                // through this" and "the voltage here" are different gestures and must not be
+                // guessed from one wire.
                 FieldSpec::Param {
                     field: "branch",
                     param: "branch",
@@ -1423,6 +1463,7 @@ pub const REGISTRY: &[TypeSpec] = &[
             ],
         }),
         output_ports: &["out"],
+        sense_ports: &["in"],
         ..TypeSpec::empty("converter.phys2sig")
     },
     // -- signal sources -----------------------------------------------------
