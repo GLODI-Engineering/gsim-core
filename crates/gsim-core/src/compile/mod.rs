@@ -316,7 +316,7 @@ impl std::fmt::Display for CompileError {
                 port,
             } => write!(
                 f,
-                "converter '{converter}' is wired into net '{net}', which '{block}.{port}'                  stamps into -- but a sig2phys drives nothing it is wired to, it is read by                  name, so that net would have no driver and the solver would quietly report it                  as 0 V. Reference the converter from the thing it drives instead ('{block}'                  reading it as a gate or a source value), or remove the wire"
+                "converter '{converter}' is wired into net '{net}', which '{block}.{port}' stamps into -- but a sig2phys drives nothing it is wired to, it is read by name, so that net would have no driver and the solver would quietly report it as 0 V. Reference the converter from the thing it drives instead ('{block}' reading it as a gate or a source value), or remove the wire"
             ),
             CompileError::ConflictingMeasurementPoint {
                 block,
@@ -326,7 +326,7 @@ impl std::fmt::Display for CompileError {
                 param_value,
             } => write!(
                 f,
-                "block '{block}' says where to measure twice: its '{port}' port is wired to net                  '{wired_net}' and its '{param}' parameter says '{param_value}'. Remove one --                  the wire is the drawing, the parameter is the older way of naming a net by hand"
+                "block '{block}' says where to measure twice: its '{port}' port is wired to net '{wired_net}' and its '{param}' parameter says '{param_value}'. Remove one -- the wire is the drawing, the parameter is the older way of naming a net by hand"
             ),
             CompileError::UnknownType { block, type_name } => write!(
                 f,

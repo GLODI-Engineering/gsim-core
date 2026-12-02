@@ -174,6 +174,10 @@ def build():
     model = add(model, "R1", "passive.resistor", "physical-network", "electrical", (240, 80),
                 {"R": R})
     model = add(model, "gnd", "routing.ground", "physical-network", "electrical", (240, 160))
+    # Something that actually drives the resistor. The converter does not: see
+    # `check_the_wire_is_accepted_and_the_circuit_is_refused` below.
+    model = add(model, "Vdc", "source.voltage.dc", "physical-network", "electrical", (160, 160),
+                {"V": 5.0})
     return model
 
 
@@ -229,21 +233,54 @@ def check_kind_mismatch_on_a_bridging_block(model):
     print("                       (accepted without a registry, as before)")
 
 
-def check_the_correct_wiring_still_compiles(model):
-    """The other half of the proof: a fully valid chain, built with the registry active."""
+def check_the_wire_is_accepted_and_the_circuit_is_refused(model):
+    """The two rules answer different questions, and this is where that is visible.
+
+    `connect` asks whether a wire is *port-compatible*: `S2P.out` is declared
+    `physical-electrical`, so a physical wire onto it is correct and is accepted -- which is
+    the counterpart of the rejection proved just above.
+
+    The **compiler** asks what circuit that draws, and the answer is one with a node nothing
+    drives. A `converter.sig2phys` is referenced by name -- a source's value field, a switch's
+    `gate=`/`ctrl=` -- and stamps nothing into the MNA system, so a net it is wired into has no
+    driver and KCL solves it to a silently wrong 0 rather than failing. gsim-core#90.
+
+    This example used to end by compiling exactly that circuit and calling it "the correct
+    wiring", which is how the defect survived: both ends of the wire are acausal by
+    declaration, so no port rule can see it.
+    """
     model = connect(model, ("C1", "out"), ("K1", "in"), "signal")
     model = connect(model, ("K1", "out"), ("S2P", "in"), "signal")
-    model = connect(model, ("S2P", "out"), ("R1", "p"), "physical-electrical")
-    model = connect(model, ("R1", "n"), ("gnd", "p"), "physical-electrical")
-    assert len(json.loads(model)["wires"]) == 4
+    accepted = connect(model, ("S2P", "out"), ("R1", "p"), "physical-electrical")
+    accepted = connect(accepted, ("R1", "n"), ("gnd", "p"), "physical-electrical")
+    assert len(json.loads(accepted)["wires"]) == 4
 
-    # It round-trips through real schema validation...
-    gsim_py.load_document(json.dumps({"schema_version": 2, "model": json.loads(model)}))
+    # It round-trips through real schema validation: the document is well-formed, and the
+    # wire is the right kind. Neither of those is a statement about the circuit.
+    gsim_py.load_document(json.dumps({"schema_version": 2, "model": json.loads(accepted)}))
 
-    # ...and compiles, once the blocks that are not part of this chain are dropped.
-    for dropped in ("C3", "K3"):
-        model = json.dumps(json.loads(gsim_py.remove_block(model, dropped)))
-    netlist = json.loads(gsim_py.compile(model, "general-simulator"))["netlist"]
+    dropped = accepted
+    for block in ("C3", "K3"):
+        dropped = json.dumps(json.loads(gsim_py.remove_block(dropped, block)))
+    try:
+        json.loads(gsim_py.compile(dropped, "general-simulator"))
+    except ValueError as e:
+        assert "sig2phys-drives-a-node" in str(e), str(e)
+        assert "S2P" in str(e), str(e)
+        print()
+        print("the wire is accepted, and the circuit it draws is refused:")
+        print(f"  {e}")
+    else:
+        raise AssertionError("a sig2phys wired into a real node must not compile")
+
+    # And the chain that does not drive the resistor through the converter compiles: Vdc
+    # drives it, and the converter is left for something to read by name.
+    good = connect(model, ("Vdc", "p"), ("R1", "p"), "physical-electrical", contracts=None)
+    good = connect(good, ("R1", "n"), ("gnd", "p"), "physical-electrical", contracts=None)
+    good = connect(good, ("Vdc", "n"), ("gnd", "p"), "physical-electrical", contracts=None)
+    for block in ("C3", "K3"):
+        good = json.dumps(json.loads(gsim_py.remove_block(good, block)))
+    netlist = json.loads(gsim_py.compile(good, "general-simulator"))["netlist"]
     lines = netlist.splitlines()
     assert any(line.startswith("R1 ") for line in lines), netlist
     assert any("kind=gain" in line for line in lines), netlist
@@ -255,7 +292,7 @@ def check_the_correct_wiring_still_compiles(model):
 def main():
     check_dim_mismatch(build())
     check_kind_mismatch_on_a_bridging_block(build())
-    check_the_correct_wiring_still_compiles(build())
+    check_the_wire_is_accepted_and_the_circuit_is_refused(build())
     print()
     print("both contract-backed rejections raised the right Python error, both are absent "
           "without a registry, and the valid wiring still compiles")
