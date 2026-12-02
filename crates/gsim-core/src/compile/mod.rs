@@ -60,6 +60,22 @@ pub enum CompileError {
         block: String,
         param: String,
     },
+    /// A measurement's sense port is on a net **no device stamps into**, so there is no node
+    /// in the MNA system for it to read.
+    ///
+    /// The mirror of [`Self::Sig2PhysDrivesANode`]. That one is a driver whose output is absent
+    /// from the circuit; this is a measurement whose *subject* is. Both compile to numbers that
+    /// mean nothing: §9 picks a reference heuristically, so such a net is simply named `0` and
+    /// the probe reports the reference rail however it was drawn (#144).
+    ///
+    /// A probe wired to the reference net of a **real** circuit is not this: that net carries
+    /// the terminals of whatever is tied to ground, so it is a node the solver has, and reading
+    /// it is a reasonable thing to draw.
+    MeasuresANetNothingStampsInto {
+        block: String,
+        port: String,
+        net: String,
+    },
     /// A named driver's output shares a net with a real terminal, so the solver has a node
     /// nothing drives.
     ///
@@ -309,6 +325,10 @@ pub struct NameCollision {
 impl std::fmt::Display for CompileError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            CompileError::MeasuresANetNothingStampsInto { block, port, net } => write!(
+                f,
+                "block '{block}' measures net '{net}' through its '{port}' port, but no device stamps into that net -- there is no node there for the solver to report, so the measurement would quietly read the reference rail instead. Wire it to a node a component is connected to"
+            ),
             CompileError::Sig2PhysDrivesANode {
                 converter,
                 net,
@@ -844,20 +864,63 @@ fn build_scope<'a>(
     // (`in=`, `inputs=`, `ctrl=`, `gate=`, an `X` card's positional connections) picks up the
     // substitution for free, and an unresolved tag fails compilation even if nothing reads it.
     scope.from_source = resolve_from_sources(&scope)?;
-    refuse_named_drivers_on_a_real_node(&scope)?;
+    refuse_unstamped_ports_that_mean_nothing(&scope, &refs)?;
     Ok(scope)
 }
 
-/// Refuses a net that a named driver is wired into and a real terminal also sits on (#90).
+/// How a component uses one of its [`spec::TypeSpec::unstamped_ports`].
 ///
-/// The silent-wrongness case this crate exists to prevent: `converter.sig2phys` stamps nothing,
-/// so such a net has no driver at all, and the solver reports `0` for it instead of failing.
-/// The drawn gate drive is absent from the circuit and the run still produces numbers.
+/// Both shapes are drawn as electrical terminals and stamp nothing, and each has an opposite
+/// failure: a driver must not share a net with a real terminal (#90), and a measurement must
+/// not sit on a net without one (#144). Which a port is, is read off the spec — a field that
+/// resolves the net reads it, an output port is driven by name — rather than from the component
+/// name, which is what the first version of #90's check matched on.
+enum UnstampedUse {
+    /// A field carries the net this port sits on, e.g. `node=<net>`.
+    ReadsTheNet,
+    /// Whatever this drives names the block instead, e.g. a switch's `ctrl=`.
+    DrivenByName,
+}
+
+fn unstamped_use(spec: &spec::TypeSpec, port: &str) -> Option<UnstampedUse> {
+    let reads_the_net = spec
+        .kind
+        .as_ref()
+        .map(|kind| kind.fields)
+        .unwrap_or(&[])
+        .iter()
+        .any(|field| matches!(field, spec::FieldSpec::NetOrParam { port: p, .. } if *p == port));
+    if reads_the_net {
+        return Some(UnstampedUse::ReadsTheNet);
+    }
+    spec.output_ports
+        .contains(&port)
+        .then_some(UnstampedUse::DrivenByName)
+}
+
+/// Refuses the two ways an unstamped port can sit on a net and mean nothing (#90, #144).
 ///
-/// What makes a port "real" here is [`spec::TypeSpec::node_ports`] — a position on a card. A
-/// port that is itself unstamped is not a problem and is how a gate drive is drawn: a switch's
-/// `g` is read back out as `ctrl=`, never as a node.
-fn refuse_named_drivers_on_a_real_node(scope: &Scope<'_>) -> Result<(), CompileError> {
+/// A **driver** wired onto a net a real terminal also sits on: it stamps nothing, so that node
+/// has no driver at all and KCL solves it to a silently wrong `0` — the drawn gate drive absent
+/// from the circuit while the run reports numbers anyway.
+///
+/// A **measurement** on a net no real terminal sits on: there is no node there to read, so §9's
+/// heuristic names it and the probe reports the reference rail however it was drawn.
+///
+/// What makes a terminal "real" is [`spec::TypeSpec::node_ports`] — a position on a card. A port
+/// that is itself unstamped is neither: a switch's `g` is read back out as `ctrl=`, never as a
+/// node, which is how a gate drive is drawn.
+///
+/// The **declared reference** counts as a node for the measurement rule even with no device on
+/// it. Node 0 exists because something says so — a ground block, or a `nets[]` entry marked
+/// `is_reference` — so a probe wired to the rail reads a node the solver really has. A net that
+/// merely *became* the reference does not count: §9 picks the largest net when nothing declares
+/// one, which is how a probe on an island of unstamped ports came to report `node=0` and look
+/// like a measurement (#144).
+fn refuse_unstamped_ports_that_mean_nothing(
+    scope: &Scope<'_>,
+    declared_reference: &[Endpoint],
+) -> Result<(), CompileError> {
     let stamps_into = |endpoint: &Endpoint| -> Option<(String, String)> {
         let block = scope.block(&endpoint.block)?;
         let spec = spec::lookup(&block.r#type)?;
@@ -870,28 +933,48 @@ fn refuse_named_drivers_on_a_real_node(scope: &Scope<'_>) -> Result<(), CompileE
         let Some(spec) = spec::lookup(&block.r#type) else {
             continue;
         };
-        // Only a *driver* is the problem. A measurement's unstamped port reads the net it is
-        // wired to, which is the whole point of it being there (#91).
-        if spec.type_name != "converter.sig2phys" {
-            continue;
-        }
         for port in spec.unstamped_ports {
+            let Some(use_of_it) = unstamped_use(spec, port) else {
+                continue;
+            };
             let here = Endpoint::new(&block.id, *port);
+            // Not wired is not an error for either shape: a measurement may name its node in a
+            // parameter (#91's fallback), and a driver that reaches only a `ctrl=` reference
+            // never lands on a physical net at all.
             let Some(net) = scope.nets.net_of(&here) else {
                 continue;
             };
-            for (endpoint, other_net) in scope.nets.entries() {
-                if other_net != net || *endpoint == here {
-                    continue;
-                }
-                if let Some((on_block, on_port)) = stamps_into(endpoint) {
+            let on_this_net: Vec<&Endpoint> = scope
+                .nets
+                .entries()
+                .into_iter()
+                .filter(|(endpoint, other_net)| *other_net == net && **endpoint != here)
+                .map(|(endpoint, _)| endpoint)
+                .collect();
+            let stamping = on_this_net
+                .iter()
+                .find_map(|endpoint| stamps_into(endpoint));
+            let is_the_declared_reference = on_this_net
+                .iter()
+                .any(|endpoint| declared_reference.contains(endpoint));
+
+            match (use_of_it, stamping) {
+                (UnstampedUse::DrivenByName, Some((on_block, on_port))) => {
                     return Err(CompileError::Sig2PhysDrivesANode {
                         converter: block.id.clone(),
                         net: net.to_string(),
                         block: on_block,
                         port: on_port,
-                    });
+                    })
                 }
+                (UnstampedUse::ReadsTheNet, None) if !is_the_declared_reference => {
+                    return Err(CompileError::MeasuresANetNothingStampsInto {
+                        block: block.id.clone(),
+                        port: (*port).to_string(),
+                        net: net.to_string(),
+                    })
+                }
+                _ => {}
             }
         }
     }
