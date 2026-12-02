@@ -3466,11 +3466,15 @@ mod tests {
 
     #[test]
     fn the_refusal_is_about_a_stamping_terminal_not_about_company() {
-        // The boundary of the rule, and the only shape that puts a sig2phys's output on a
-        // physical **net** without a card terminal on it: the other end is another unstamped
-        // port. Nothing stamps into this net, so there is no undriven node to report, and the
-        // check must leave it alone. Without this, "refuse any wire at all" passes every other
-        // test in this file.
+        // The boundary of #90's rule: a sig2phys's output on a physical net with no card
+        // terminal on it. Without this, "refuse any company at all" passes every other test
+        // here.
+        //
+        // #144 gave this circuit its own refusal -- nothing stamps into that net, so the
+        // phys2sig on the other end measures a node the solver does not have. So the claim is
+        // no longer "it compiles" but the sharper one it always stood for: **not refused as a
+        // driver**. If #90's rule widened to any company, this would come back as
+        // `Sig2PhysDrivesANode` and the discrimination would be gone.
         let mut b = ModelBuilder::new("m", "Two unstamped ports", 10);
         add(
             &mut b,
@@ -3495,10 +3499,18 @@ mod tests {
         );
         sig(&mut b, "MOD", "out", "GATE", "in");
         elec(&mut b, "GATE", "out", "SENSE", "in");
-        let netlist = compile(&b.into_model(), "general-simulator")
-            .unwrap_or_else(|e| panic!("an all-unstamped net must not be refused by #90: {e}"))
-            .netlist;
-        assert!(netlist.contains("GATE kind=sig2phys"), "{netlist}");
+        match compile(&b.into_model(), "general-simulator") {
+            Err(CompileError::MeasuresANetNothingStampsInto { block, .. }) => {
+                assert_eq!(
+                    block, "SENSE",
+                    "the measurement is what is wrong here, not the driver"
+                );
+            }
+            Err(CompileError::Sig2PhysDrivesANode { .. }) => {
+                panic!("#90's rule refused company rather than a stamping terminal")
+            }
+            other => panic!("expected the measurement's refusal, got {other:?}"),
+        }
     }
 
     #[test]
@@ -3537,6 +3549,201 @@ mod tests {
         assert!(netlist.contains("ctrl=GATE"), "{netlist}");
         assert!(
             netlist.contains("GATE kind=sig2phys domain=voltage in=MOD"),
+            "{netlist}"
+        );
+    }
+
+    #[test]
+    fn a_measurement_on_a_net_no_device_stamps_into_is_refused() {
+        // #144. Nothing stamps into the net the probe is wired to, so there is no node there
+        // to read: §9 picks a reference heuristically, the card comes out `node=0`, and the
+        // probe reports the reference rail however it was drawn. The mirror of #90 -- a
+        // measurement whose subject is absent from the circuit rather than a driver whose
+        // output is.
+        let mut b = ModelBuilder::new("m", "Measuring nothing", 10);
+        add(
+            &mut b,
+            "V1",
+            "source.voltage.dc",
+            Paradigm::PhysicalNetwork,
+            json!({"V": 10}),
+        );
+        add(
+            &mut b,
+            "R1",
+            "passive.resistor",
+            Paradigm::PhysicalNetwork,
+            json!({"R": 1000}),
+        );
+        add(
+            &mut b,
+            "GND",
+            "routing.ground",
+            Paradigm::Routing,
+            json!({}),
+        );
+        add(
+            &mut b,
+            "FLOAT",
+            "passive.resistor",
+            Paradigm::PhysicalNetwork,
+            json!({"R": 50}),
+        );
+        add(
+            &mut b,
+            "PROBE",
+            "converter.phys2sig",
+            Paradigm::Converter,
+            json!({}),
+        );
+        elec(&mut b, "V1", "p", "R1", "p");
+        elec(&mut b, "R1", "n", "GND", "p");
+        elec(&mut b, "V1", "n", "GND", "p");
+        // The probe's own little island: wired to a second probe's sense port and to nothing
+        // that stamps. `FLOAT` is on the sheet but not on this net.
+        add(
+            &mut b,
+            "OTHER",
+            "converter.phys2sig",
+            Paradigm::Converter,
+            json!({}),
+        );
+        elec(&mut b, "PROBE", "in", "OTHER", "in");
+        let err = compile(&b.into_model(), "general-simulator")
+            .expect_err("a measurement of a net nothing stamps into must not compile");
+        match &err {
+            CompileError::MeasuresANetNothingStampsInto { block, port, .. } => {
+                assert!(block == "PROBE" || block == "OTHER", "named {block}");
+                assert_eq!(port, "in");
+            }
+            other => panic!("wrong error: {other:?}"),
+        }
+        let message = err.to_string();
+        assert!(
+            message.contains("no device stamps into that net"),
+            "{message}"
+        );
+        assert!(message.contains("reference rail"), "{message}");
+    }
+
+    #[test]
+    fn a_probe_deliberately_wired_to_ground_still_compiles() {
+        // The case #144 warned the refusal must not catch, and the reason it does not: the
+        // reference net of a *real* circuit carries the terminals of everything tied to it, so
+        // it is a node the solver has. Reading it is a reasonable thing to draw, and the card
+        // says `node=0` because that is what the net is called.
+        let mut b = ModelBuilder::new("m", "Probing the rail", 10);
+        add(
+            &mut b,
+            "V1",
+            "source.voltage.dc",
+            Paradigm::PhysicalNetwork,
+            json!({"V": 10}),
+        );
+        add(
+            &mut b,
+            "R1",
+            "passive.resistor",
+            Paradigm::PhysicalNetwork,
+            json!({"R": 1000}),
+        );
+        add(
+            &mut b,
+            "GND",
+            "routing.ground",
+            Paradigm::Routing,
+            json!({}),
+        );
+        add(
+            &mut b,
+            "PROBE",
+            "converter.phys2sig",
+            Paradigm::Converter,
+            json!({}),
+        );
+        elec(&mut b, "V1", "p", "R1", "p");
+        elec(&mut b, "R1", "n", "GND", "p");
+        elec(&mut b, "V1", "n", "GND", "p");
+        elec(&mut b, "PROBE", "in", "GND", "p");
+        let netlist = compile(&b.into_model(), "general-simulator")
+            .unwrap_or_else(|e| panic!("a probe on the reference net must compile: {e}"))
+            .netlist;
+        assert!(netlist.contains("PROBE kind=phys2sig node=0"), "{netlist}");
+    }
+
+    #[test]
+    fn a_lone_probe_on_a_declared_ground_compiles_though_nothing_stamps_there() {
+        // The distinction the tier harness found, isolated. This net has **no device on it at
+        // all** -- only the probe and a ground block -- so the "a device stamps here" test says
+        // no. It still compiles, because node 0 exists by declaration: something said this is
+        // the reference, so it is a node the solver really has.
+        //
+        // Contrast `a_measurement_on_a_net_no_device_stamps_into_is_refused`, where the net is
+        // an island with no ground on it and becomes `0` only because §9 picks the largest net
+        // when nothing declares one. That is the case #144 is about.
+        let mut b = ModelBuilder::new("m", "A probe and a rail", 10);
+        add(
+            &mut b,
+            "GND",
+            "routing.ground",
+            Paradigm::Routing,
+            json!({}),
+        );
+        add(
+            &mut b,
+            "PROBE",
+            "converter.phys2sig",
+            Paradigm::Converter,
+            json!({}),
+        );
+        elec(&mut b, "PROBE", "in", "GND", "p");
+        let netlist = compile(&b.into_model(), "general-simulator")
+            .unwrap_or_else(|e| panic!("a probe on a declared reference must compile: {e}"))
+            .netlist;
+        assert!(netlist.contains("PROBE kind=phys2sig node=0"), "{netlist}");
+    }
+
+    #[test]
+    fn a_phys2sig_naming_its_node_in_a_parameter_is_not_examined_for_a_wire() {
+        // Not wired is not an error: #91 kept the parameter working for every sheet written
+        // before the port existed, and those sheets have no wire for this rule to look at.
+        let mut b = ModelBuilder::new("m", "Named by hand", 10);
+        add(
+            &mut b,
+            "V1",
+            "source.voltage.dc",
+            Paradigm::PhysicalNetwork,
+            json!({"V": 10}),
+        );
+        add(
+            &mut b,
+            "R1",
+            "passive.resistor",
+            Paradigm::PhysicalNetwork,
+            json!({"R": 1000}),
+        );
+        add(
+            &mut b,
+            "GND",
+            "routing.ground",
+            Paradigm::Routing,
+            json!({}),
+        );
+        add(
+            &mut b,
+            "PROBE",
+            "converter.phys2sig",
+            Paradigm::Converter,
+            json!({"node": "VOUT"}),
+        );
+        elec(&mut b, "V1", "p", "R1", "p");
+        elec(&mut b, "R1", "n", "GND", "p");
+        elec(&mut b, "V1", "n", "GND", "p");
+        let netlist = compile(&b.into_model(), "general-simulator")
+            .unwrap_or_else(|e| panic!("{e}"))
+            .netlist;
+        assert!(
+            netlist.contains("PROBE kind=phys2sig node=VOUT"),
             "{netlist}"
         );
     }

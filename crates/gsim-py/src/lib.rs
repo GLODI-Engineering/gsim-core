@@ -106,6 +106,7 @@ fn compile_err_to_py(e: CompileError) -> PyErr {
         CompileError::BadInitialCondition(_) => "bad-initial-condition",
         CompileError::ConflictingMeasurementPoint { .. } => "conflicting-measurement-point",
         CompileError::Sig2PhysDrivesANode { .. } => "sig2phys-drives-a-node",
+        CompileError::MeasuresANetNothingStampsInto { .. } => "measures-a-net-nothing-stamps-into",
     };
     PyErr::new::<PyValueError, _>(format!("{keyword}: {e}"))
 }
