@@ -27,18 +27,18 @@ use gsim_core::compile::spec::{TypeSpec, REGISTRY};
 use gsim_core::document::{ConnectOptions, Endpoint, ModelBuilder, NewBlockSpec, Paradigm};
 use serde_json::{json, Map};
 
-/// The one component whose two answers are still allowed to disagree, and the issue that owns
-/// it.
+/// Components whose two answers are still allowed to disagree, and the issue that owns each.
 ///
-/// `converter.sig2phys`'s `out` is drawn as a physical-electrical terminal to be wired into a
-/// circuit and compiled as a signal the block drives -- gsim-core#90, a real defect with a
-/// decision behind it, not a convention this file disagrees with. It is named here so that the
-/// rest of the catalogue can be held to the rule *today*, and so that fixing #90 makes this
-/// list empty rather than making this test fail.
-const EXEMPT: &[(&str, &str)] = &[(
-    "converter.sig2phys",
-    "gsim-core#90 -- 'out' is drawn as a node and compiled as a signal output",
-)];
+/// **Empty, and it should stay that way.** It held `converter.sig2phys` — whose `out` is drawn
+/// as a physical-electrical terminal and compiled as a signal the block drives — with the note
+/// that fixing gsim-core#90 should make this list empty rather than make this test fail. #90
+/// did that: `out` is declared in [`TypeSpec::unstamped_ports`], so it is drawn, is subtracted
+/// from the positional comparison below, and the component is held to the rule for every
+/// terminal it has instead of being skipped entirely.
+///
+/// An exemption stops checking a whole component, which is why emptying this was part of the
+/// fix rather than a tidy-up after it.
+const EXEMPT: &[(&str, &str)] = &[];
 
 /// Whether a catalogue port carries an electrical domain, the same test the editor's gate makes
 /// (`kind.domain` starting with `physical`).
@@ -111,7 +111,7 @@ fn every_components_two_answers_agree_about_its_terminals() {
         // stops checking the whole component, which is what #90 still costs below.
         let drawn: Vec<String> = catalogue_terminals(&value)
             .into_iter()
-            .filter(|port| !spec.sense_ports.contains(&port.as_str()))
+            .filter(|port| !spec.unstamped_ports.contains(&port.as_str()))
             .collect();
 
         if spec.expansion.is_some() {

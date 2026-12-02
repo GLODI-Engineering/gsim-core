@@ -388,21 +388,31 @@ pub struct TypeSpec {
     pub device_letter: Option<char>,
     /// Which of the block's ports become the element card's positional nodes, in order.
     pub node_ports: &'static [&'static str],
-    /// Physical ports a wire may land on that are **not** positions on this element's card.
+    /// Physical ports a wire may land on that **stamp nothing** into the MNA system.
     ///
-    /// A `converter.phys2sig` measures a node: the wire says *which* node, and the card carries
-    /// that as `node=<net>` rather than as a terminal the solver stamps into. So the port is
-    /// drawn as an electrical terminal, is resolved through [`crate::compile::nets::NetScope`] like any other,
-    /// and contributes nothing positional (#91).
+    /// Drawn as an electrical terminal, resolved through
+    /// [`crate::compile::nets::NetScope`] like any other, and contributing no position to this
+    /// element's card. Two shapes have this property, and #90 and #91 are one each:
     ///
-    /// This is why the list exists rather than the ports simply being added to
-    /// [`Self::node_ports`]: a card's nodes are positional and this one is not, and
-    /// `tests/the_two_answers_agree_about_a_components_terminals_281.rs` compares the two
-    /// answers about a component's terminals by that positional list. Without somewhere to say
-    /// "drawn, but not a position", the only ways to add a sense port are to lie about the card
-    /// or to exempt the component from the comparison — and an exemption is exactly what #90
-    /// is still costing.
-    pub sense_ports: &'static [&'static str],
+    /// * **A measurement.** `converter.phys2sig`'s `in` says *which* node to read, and the card
+    ///   carries that as `node=<net>` (#91).
+    /// * **A named driver.** `converter.sig2phys`'s `out` is referenced *by name* — a source's
+    ///   value field, a switch's `gate=`/`ctrl=` — so the wire says what it drives and the
+    ///   consumer reads it from the other end. `general-mna` is explicit that the block "has no
+    ///   terminals and stamps nothing into the MNA system, so a net sharing its name is merely
+    ///   undriven, and KCL solves it to a silently wrong `0` rather than failing" (#90).
+    ///
+    /// The list exists rather than the ports being added to [`Self::node_ports`] because a
+    /// card's nodes are positional and these are not, and
+    /// `tests/the_two_answers_agree_about_a_components_terminals_281.rs` compares a component's
+    /// two answers about its terminals by that positional list. Without somewhere to say
+    /// "drawn, but not stamped", the only ways in are to lie about the card or to exempt the
+    /// component — and an exemption stops checking it at all.
+    ///
+    /// Being unstamped is not a licence to be wired to anything: see
+    /// [`crate::compile::CompileError::Sig2PhysDrivesANode`] for what a named driver sharing a net with a real
+    /// terminal costs.
+    pub unstamped_ports: &'static [&'static str],
     pub tail: ElementTail,
     /// `Some` => emit a `kind=` block card.
     pub kind: Option<KindSpec>,
@@ -530,7 +540,7 @@ impl TypeSpec {
             type_name,
             device_letter: None,
             node_ports: &[],
-            sense_ports: &[],
+            unstamped_ports: &[],
             tail: ElementTail::None,
             kind: None,
             output_ports: &[],
@@ -1438,6 +1448,9 @@ pub const REGISTRY: &[TypeSpec] = &[
             ],
         }),
         output_ports: &["out"],
+        // Drawn as an electrical terminal so a user can point this at what it drives; stamps
+        // nothing, because the consumer reads it by name (#90).
+        unstamped_ports: &["out"],
         ..TypeSpec::empty("converter.sig2phys")
     },
     TypeSpec {
@@ -1463,7 +1476,7 @@ pub const REGISTRY: &[TypeSpec] = &[
             ],
         }),
         output_ports: &["out"],
-        sense_ports: &["in"],
+        unstamped_ports: &["in"],
         ..TypeSpec::empty("converter.phys2sig")
     },
     // -- signal sources -----------------------------------------------------

@@ -60,6 +60,23 @@ pub enum CompileError {
         block: String,
         param: String,
     },
+    /// A named driver's output shares a net with a real terminal, so the solver has a node
+    /// nothing drives.
+    ///
+    /// `converter.sig2phys` is referenced *by name* — a source's value field, a switch's
+    /// `gate=`/`ctrl=` — and stamps nothing into the MNA system. A wire from its output to
+    /// something that *is* a card position therefore invents a net with no driver, which KCL
+    /// solves to a silently wrong `0` rather than refusing: the drawn gate drive is simply
+    /// absent from the circuit and the run reports numbers anyway (#90).
+    ///
+    /// Wiring it to a port that is itself unstamped is fine and is how a gate drive is drawn —
+    /// a switch's `g` is read back out as `ctrl=`, never as a node.
+    Sig2PhysDrivesANode {
+        converter: String,
+        net: String,
+        block: String,
+        port: String,
+    },
     /// A measurement block says where to measure **twice**, and the two statements are not
     /// guaranteed to agree: its sense port is wired to a net, and its parameter names one too.
     ///
@@ -292,6 +309,15 @@ pub struct NameCollision {
 impl std::fmt::Display for CompileError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            CompileError::Sig2PhysDrivesANode {
+                converter,
+                net,
+                block,
+                port,
+            } => write!(
+                f,
+                "converter '{converter}' is wired into net '{net}', which '{block}.{port}' stamps into -- but a sig2phys drives nothing it is wired to, it is read by name, so that net would have no driver and the solver would quietly report it as 0 V. Reference the converter from the thing it drives instead ('{block}' reading it as a gate or a source value), or remove the wire"
+            ),
             CompileError::ConflictingMeasurementPoint {
                 block,
                 port,
@@ -300,7 +326,7 @@ impl std::fmt::Display for CompileError {
                 param_value,
             } => write!(
                 f,
-                "block '{block}' says where to measure twice: its '{port}' port is wired to net                  '{wired_net}' and its '{param}' parameter says '{param_value}'. Remove one --                  the wire is the drawing, the parameter is the older way of naming a net by hand"
+                "block '{block}' says where to measure twice: its '{port}' port is wired to net '{wired_net}' and its '{param}' parameter says '{param_value}'. Remove one -- the wire is the drawing, the parameter is the older way of naming a net by hand"
             ),
             CompileError::UnknownType { block, type_name } => write!(
                 f,
@@ -818,7 +844,58 @@ fn build_scope<'a>(
     // (`in=`, `inputs=`, `ctrl=`, `gate=`, an `X` card's positional connections) picks up the
     // substitution for free, and an unresolved tag fails compilation even if nothing reads it.
     scope.from_source = resolve_from_sources(&scope)?;
+    refuse_named_drivers_on_a_real_node(&scope)?;
     Ok(scope)
+}
+
+/// Refuses a net that a named driver is wired into and a real terminal also sits on (#90).
+///
+/// The silent-wrongness case this crate exists to prevent: `converter.sig2phys` stamps nothing,
+/// so such a net has no driver at all, and the solver reports `0` for it instead of failing.
+/// The drawn gate drive is absent from the circuit and the run still produces numbers.
+///
+/// What makes a port "real" here is [`spec::TypeSpec::node_ports`] — a position on a card. A
+/// port that is itself unstamped is not a problem and is how a gate drive is drawn: a switch's
+/// `g` is read back out as `ctrl=`, never as a node.
+fn refuse_named_drivers_on_a_real_node(scope: &Scope<'_>) -> Result<(), CompileError> {
+    let stamps_into = |endpoint: &Endpoint| -> Option<(String, String)> {
+        let block = scope.block(&endpoint.block)?;
+        let spec = spec::lookup(&block.r#type)?;
+        spec.node_ports
+            .contains(&endpoint.port.as_str())
+            .then(|| (block.id.clone(), endpoint.port.clone()))
+    };
+
+    for block in scope.blocks {
+        let Some(spec) = spec::lookup(&block.r#type) else {
+            continue;
+        };
+        // Only a *driver* is the problem. A measurement's unstamped port reads the net it is
+        // wired to, which is the whole point of it being there (#91).
+        if spec.type_name != "converter.sig2phys" {
+            continue;
+        }
+        for port in spec.unstamped_ports {
+            let here = Endpoint::new(&block.id, *port);
+            let Some(net) = scope.nets.net_of(&here) else {
+                continue;
+            };
+            for (endpoint, other_net) in scope.nets.entries() {
+                if other_net != net || *endpoint == here {
+                    continue;
+                }
+                if let Some((on_block, on_port)) = stamps_into(endpoint) {
+                    return Err(CompileError::Sig2PhysDrivesANode {
+                        converter: block.id.clone(),
+                        net: net.to_string(),
+                        block: on_block,
+                        port: on_port,
+                    });
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Resolves each `routing.from` in a scope to the endpoint that really drives it.
