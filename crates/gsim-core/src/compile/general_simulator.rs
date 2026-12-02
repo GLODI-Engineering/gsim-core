@@ -3410,6 +3410,137 @@ mod tests {
         compile(&b.into_model(), "general-simulator").map(|out| out.netlist)
     }
 
+    /// The gate drive of #90, with or without the gate resistor that makes it a real node.
+    ///
+    /// Without the resistor the converter's output reaches only the switch's `g`, a signal
+    /// port -- so no physical net exists there at all. With it, the output also lands on a
+    /// resistor terminal, which **is** a position on a card, and that net has no driver.
+    fn gate_drive(with_gate_resistor: bool) -> Result<String, CompileError> {
+        let mut b = ModelBuilder::new("m", "Gate drive", 10);
+        add(
+            &mut b,
+            "DSW",
+            "ideal.switch",
+            Paradigm::PhysicalNetwork,
+            json!({"r_on": 0.01, "body_g_breakdown": 0.0, "body_v_breakdown": -500.0,
+                   "body_g_off": 1e-9, "body_v_f": 0.5, "body_g_on": 200.0}),
+        );
+        add(
+            &mut b,
+            "GATE",
+            "converter.sig2phys",
+            Paradigm::Converter,
+            json!({"domain": "voltage"}),
+        );
+        add(
+            &mut b,
+            "MOD",
+            "source.const",
+            Paradigm::SignalFlow,
+            json!({"value": 1.0}),
+        );
+        add(
+            &mut b,
+            "gnd",
+            "routing.ground",
+            Paradigm::PhysicalNetwork,
+            json!({}),
+        );
+        sig(&mut b, "MOD", "out", "GATE", "in");
+        elec(&mut b, "GATE", "out", "DSW", "g");
+        elec(&mut b, "DSW", "d", "gnd", "p");
+        elec(&mut b, "DSW", "s", "gnd", "p");
+        if with_gate_resistor {
+            add(
+                &mut b,
+                "Rg",
+                "passive.resistor",
+                Paradigm::PhysicalNetwork,
+                json!({"R": 10}),
+            );
+            elec(&mut b, "GATE", "out", "Rg", "p");
+            elec(&mut b, "Rg", "n", "gnd", "p");
+        }
+        compile(&b.into_model(), "general-simulator").map(|out| out.netlist)
+    }
+
+    #[test]
+    fn the_refusal_is_about_a_stamping_terminal_not_about_company() {
+        // The boundary of the rule, and the only shape that puts a sig2phys's output on a
+        // physical **net** without a card terminal on it: the other end is another unstamped
+        // port. Nothing stamps into this net, so there is no undriven node to report, and the
+        // check must leave it alone. Without this, "refuse any wire at all" passes every other
+        // test in this file.
+        let mut b = ModelBuilder::new("m", "Two unstamped ports", 10);
+        add(
+            &mut b,
+            "GATE",
+            "converter.sig2phys",
+            Paradigm::Converter,
+            json!({"domain": "voltage"}),
+        );
+        add(
+            &mut b,
+            "MOD",
+            "source.const",
+            Paradigm::SignalFlow,
+            json!({"value": 1.0}),
+        );
+        add(
+            &mut b,
+            "SENSE",
+            "converter.phys2sig",
+            Paradigm::Converter,
+            json!({}),
+        );
+        sig(&mut b, "MOD", "out", "GATE", "in");
+        elec(&mut b, "GATE", "out", "SENSE", "in");
+        let netlist = compile(&b.into_model(), "general-simulator")
+            .unwrap_or_else(|e| panic!("an all-unstamped net must not be refused by #90: {e}"))
+            .netlist;
+        assert!(netlist.contains("GATE kind=sig2phys"), "{netlist}");
+    }
+
+    #[test]
+    fn a_sig2phys_wired_into_a_real_node_is_refused_by_name() {
+        // #90. `Rg`'s terminal is a position on a card and the converter stamps nothing, so
+        // this net has no driver -- and KCL solves an undriven net to a silently wrong 0
+        // rather than failing. The drawn gate drive was simply absent from the circuit while
+        // the run reported numbers anyway.
+        let err = gate_drive(true).expect_err("a net nothing drives must not compile");
+        match &err {
+            CompileError::Sig2PhysDrivesANode {
+                converter, block, ..
+            } => {
+                assert_eq!(converter, "GATE");
+                assert_eq!(block, "Rg");
+            }
+            other => panic!("wrong error: {other:?}"),
+        }
+        // The message has to name the converter, not just the resistor: the resistor is
+        // blameless and the converter is the thing the user has to move.
+        let message = err.to_string();
+        assert!(message.contains("GATE"), "{message}");
+        assert!(message.contains("Rg"), "{message}");
+    }
+
+    #[test]
+    fn a_sig2phys_driving_a_switch_gate_still_compiles() {
+        // The gesture #90 must not break -- and it never reaches the check at all, which is
+        // worth saying because the obvious guess is wrong. `ideal.switch`'s `g` is a **signal**
+        // port in the catalogue, so `causal_endpoints` marks that endpoint causal and
+        // `nets::resolve_scope` drops the wire: the converter's output is on no net, and there
+        // is no net for anything to be undriven on. The switch reads the converter by name,
+        // as `ctrl=`.
+        let netlist = gate_drive(false).unwrap_or_else(|e| panic!("{e}"));
+        assert!(netlist.contains("DSW 0 0 idealswitchmodel"), "{netlist}");
+        assert!(netlist.contains("ctrl=GATE"), "{netlist}");
+        assert!(
+            netlist.contains("GATE kind=sig2phys domain=voltage in=MOD"),
+            "{netlist}"
+        );
+    }
+
     #[test]
     fn a_wired_phys2sig_measures_the_net_it_is_wired_to() {
         // #91. The measurement point used to be a net name typed by hand, while this crate is
