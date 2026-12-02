@@ -104,6 +104,7 @@ fn compile_err_to_py(e: CompileError) -> PyErr {
         CompileError::BadParams(_) => "bad-params",
         CompileError::BadPromotion(_) => "bad-promotion",
         CompileError::BadInitialCondition(_) => "bad-initial-condition",
+        CompileError::ConflictingMeasurementPoint { .. } => "conflicting-measurement-point",
     };
     PyErr::new::<PyValueError, _>(format!("{keyword}: {e}"))
 }

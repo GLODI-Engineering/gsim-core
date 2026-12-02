@@ -60,6 +60,20 @@ pub enum CompileError {
         block: String,
         param: String,
     },
+    /// A measurement block says where to measure **twice**, and the two statements are not
+    /// guaranteed to agree: its sense port is wired to a net, and its parameter names one too.
+    ///
+    /// Refused rather than resolved by precedence. Dropping one of a user's two statements
+    /// without saying so is the silent-wrongness class this converter was already in (#91):
+    /// before it had a port at all, the measurement point was a net name typed by hand while
+    /// the compiler was the thing that invented net names.
+    ConflictingMeasurementPoint {
+        block: String,
+        port: String,
+        param: String,
+        wired_net: String,
+        param_value: String,
+    },
     /// A `-D` the sheet's build plan asks for, whose value cannot be derived from
     /// `model.params`. **The refusal `docs/decisions/0009` §9 makes normative**, and its own
     /// variant rather than a message so a front end can route it where a user will see it.
@@ -278,6 +292,16 @@ pub struct NameCollision {
 impl std::fmt::Display for CompileError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            CompileError::ConflictingMeasurementPoint {
+                block,
+                port,
+                param,
+                wired_net,
+                param_value,
+            } => write!(
+                f,
+                "block '{block}' says where to measure twice: its '{port}' port is wired to net                  '{wired_net}' and its '{param}' parameter says '{param_value}'. Remove one --                  the wire is the drawing, the parameter is the older way of naming a net by hand"
+            ),
             CompileError::UnknownType { block, type_name } => write!(
                 f,
                 "block '{block}' has type '{type_name}', which no netlist emitter knows -- add a TypeSpec for it in compile::spec::REGISTRY"

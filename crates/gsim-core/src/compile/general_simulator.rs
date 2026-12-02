@@ -974,6 +974,43 @@ fn emit_field(
             None => {}
         },
         FieldSpec::Literal { field, value } => tokens.push(format!("{field}={value}")),
+        FieldSpec::NetOrParam {
+            field,
+            port,
+            param: p,
+        } => {
+            // The wire is the drawing, so it is what the card carries. `net_of` is the same
+            // resolution every physical port goes through, which is the whole point: the net
+            // this names is the net the solver will use, not a name a user had to predict.
+            let wired = scope
+                .nets
+                .net_of(&Endpoint::new(&block.id, *port))
+                .map(str::to_string);
+            // The empty string is this format's "not set" sentinel for an optional string
+            // field, and `converter.phys2sig` is the component the sentinel was documented
+            // against: every real document authors the unused one of `node`/`branch` as `""`
+            // rather than omitting it. So a blank `node` is not a value here, and — the part
+            // that matters — not a second statement either. Counting it as one would refuse
+            // every sheet that wires the port while carrying the blank the editor writes.
+            let declared = match param(block, p) {
+                Some(serde_json::Value::String(s)) if s.is_empty() => None,
+                other => other.map(spec::render_value),
+            };
+            match (wired, declared) {
+                (Some(net), Some(value)) => {
+                    return Err(CompileError::ConflictingMeasurementPoint {
+                        block: block.id.clone(),
+                        port: (*port).to_string(),
+                        param: (*p).to_string(),
+                        wired_net: net,
+                        param_value: value,
+                    })
+                }
+                (Some(net), None) => tokens.push(format!("{field}={net}")),
+                (None, Some(value)) => tokens.push(format!("{field}={value}")),
+                (None, None) => {}
+            }
+        }
         FieldSpec::Ref { field, port } => {
             tokens.push(format!("{field}={}", scope.ref_name(&block.id, port)?))
         }
@@ -3312,6 +3349,173 @@ mod tests {
             .netlist;
         assert!(netlist.contains("A_IL kind=phys2sig branch=L"), "{netlist}");
         assert!(!netlist.contains("node="), "{netlist}");
+    }
+
+    /// A sheet with a voltage divider and a probe wired to its midpoint.
+    ///
+    /// `measure` is what the probe says about where to look: `None` leaves both parameters
+    /// alone, `Some(("node", "VOUT"))` sets one.
+    fn divider_with_probe(
+        wire_the_probe: bool,
+        measure: Option<(&str, &str)>,
+    ) -> Result<String, CompileError> {
+        let mut b = ModelBuilder::new("m", "Divider", 10);
+        add(
+            &mut b,
+            "V1",
+            "source.voltage.dc",
+            Paradigm::PhysicalNetwork,
+            json!({"V": 10}),
+        );
+        add(
+            &mut b,
+            "R1",
+            "passive.resistor",
+            Paradigm::PhysicalNetwork,
+            json!({"R": 1000}),
+        );
+        add(
+            &mut b,
+            "R2",
+            "passive.resistor",
+            Paradigm::PhysicalNetwork,
+            json!({"R": 1000}),
+        );
+        add(
+            &mut b,
+            "GND",
+            "routing.ground",
+            Paradigm::Routing,
+            json!({}),
+        );
+        let params = match measure {
+            Some((field, value)) => json!({ field: value }),
+            None => json!({}),
+        };
+        add(
+            &mut b,
+            "PROBE",
+            "converter.phys2sig",
+            Paradigm::Converter,
+            params,
+        );
+        elec(&mut b, "V1", "p", "R1", "p");
+        elec(&mut b, "R1", "n", "R2", "p");
+        elec(&mut b, "R2", "n", "GND", "p");
+        elec(&mut b, "V1", "n", "GND", "p");
+        if wire_the_probe {
+            // The midpoint: the thing a user points at, rather than a name they predict.
+            elec(&mut b, "PROBE", "in", "R1", "n");
+        }
+        compile(&b.into_model(), "general-simulator").map(|out| out.netlist)
+    }
+
+    #[test]
+    fn a_wired_phys2sig_measures_the_net_it_is_wired_to() {
+        // #91. The measurement point used to be a net name typed by hand, while this crate is
+        // the thing that invents net names -- so a user drawing a feedback path had to name
+        // the net themselves or guess a generated id. `examples/buck_state_space_pi.py` named
+        // its three real nets for exactly that reason, and said so in a comment.
+        let netlist = divider_with_probe(true, None).unwrap_or_else(|e| panic!("{e}"));
+        let card = netlist
+            .lines()
+            .find(|l| l.starts_with("PROBE "))
+            .unwrap_or_else(|| panic!("no probe card:\n{netlist}"));
+        let node = card
+            .split_whitespace()
+            .find_map(|tok| tok.strip_prefix("node="))
+            .unwrap_or_else(|| panic!("the probe names no node: {card}"));
+        // Whatever the net is called, it has to be the net the divider's midpoint is on --
+        // asserting a literal `n_R1_n` here would be asserting this crate's naming scheme
+        // rather than that the wire was followed.
+        assert!(
+            netlist
+                .lines()
+                .any(|l| l.starts_with("R1 ") && l.split_whitespace().any(|tok| tok == node)),
+            "the probe reads '{node}', which is not a terminal of R1:\n{netlist}"
+        );
+        assert!(
+            netlist
+                .lines()
+                .any(|l| { l.starts_with("R2 ") && l.split_whitespace().any(|tok| tok == node) }),
+            "the probe reads '{node}', which is not the midpoint shared with R2:\n{netlist}"
+        );
+    }
+
+    #[test]
+    fn the_node_parameter_still_names_a_net_when_nothing_is_wired() {
+        // #91 item 4: every sheet already written against the parameter still compiles. There
+        // was no port to wire when they were written, so the parameter is the only thing they
+        // carry.
+        let netlist =
+            divider_with_probe(false, Some(("node", "VOUT"))).unwrap_or_else(|e| panic!("{e}"));
+        assert!(
+            netlist.contains("PROBE kind=phys2sig node=VOUT"),
+            "{netlist}"
+        );
+    }
+
+    #[test]
+    fn a_branch_current_is_still_a_parameter_and_not_guessed_from_a_wire() {
+        // #91 item 3. A branch current belongs to an element, not a net, so landing a wire on
+        // a pin cannot say which of the two gestures was meant.
+        let netlist =
+            divider_with_probe(false, Some(("branch", "V1"))).unwrap_or_else(|e| panic!("{e}"));
+        assert!(
+            netlist.contains("PROBE kind=phys2sig branch=V1"),
+            "{netlist}"
+        );
+        assert!(!netlist.contains("node="), "{netlist}");
+    }
+
+    #[test]
+    fn saying_where_to_measure_twice_is_refused_rather_than_resolved() {
+        // Both statements kept, neither silently dropped. Precedence would make one of the
+        // user's two answers disappear without a word, which is the class of defect this
+        // converter was already in.
+        let err = divider_with_probe(true, Some(("node", "SOMEWHERE_ELSE")))
+            .expect_err("a block that says where to measure twice must not compile");
+        match &err {
+            CompileError::ConflictingMeasurementPoint {
+                block,
+                param,
+                param_value,
+                ..
+            } => {
+                assert_eq!(block, "PROBE");
+                assert_eq!(param, "node");
+                assert_eq!(param_value, "SOMEWHERE_ELSE");
+            }
+            other => panic!("wrong error: {other:?}"),
+        }
+        let message = err.to_string();
+        assert!(message.contains("PROBE"), "{message}");
+        assert!(message.contains("SOMEWHERE_ELSE"), "{message}");
+    }
+
+    #[test]
+    fn the_blank_a_document_writes_for_an_unused_field_is_not_a_second_statement() {
+        // Every real document authors the unused one of `node`/`branch` as `""` rather than
+        // omitting it -- the format's own "not set" sentinel, documented against this very
+        // component. Counting that blank as a conflict would refuse every sheet that wires the
+        // port while carrying the blank an editor writes, which is most of them.
+        let blank = divider_with_probe(true, Some(("node", ""))).unwrap_or_else(|e| panic!("{e}"));
+        let wired = divider_with_probe(true, None).unwrap_or_else(|e| panic!("{e}"));
+        // The blank changes nothing: the card is the one the wire alone produces. Asserting
+        // only that `node=` is non-empty would pass against a blank carried through as some
+        // other token.
+        let card_of = |netlist: &str| {
+            netlist
+                .lines()
+                .find(|l| l.starts_with("PROBE "))
+                .unwrap_or_else(|| panic!("no probe card:\n{netlist}"))
+                .to_string()
+        };
+        assert_eq!(
+            card_of(&blank),
+            card_of(&wired),
+            "the blank changed the card"
+        );
     }
 
     #[test]

@@ -2621,7 +2621,17 @@
         "physical to signal"
       ],
       "ports": {
-        "inputs": [],
+        "inputs": [
+          {
+            "id": "in",
+            "kind": {
+              "domain": "physical-electrical"
+            },
+            "label": "",
+            "offset": 20,
+            "side": "left"
+          }
+        ],
         "outputs": [
           {
             "id": "out",
@@ -2638,7 +2648,7 @@
       "params": [
         {
           "default": "",
-          "description": "Circuit node whose voltage is read. Set exactly one of node/branch.",
+          "description": "Circuit node whose voltage is read. Wire the 'in' terminal to the node instead, and leave this empty; setting both is refused.",
           "label": "Node",
           "name": "node",
           "type": "string"
@@ -2660,7 +2670,7 @@
           "params": [
             {
               "default": "",
-              "doc": "Circuit node whose voltage is read. Set exactly one of node/branch.",
+              "doc": "Circuit node whose voltage is read. Wire the 'in' terminal to the node instead, and leave this empty; setting both is refused.",
               "id": "node",
               "type": "string"
             },
@@ -2672,6 +2682,14 @@
             }
           ],
           "ports": [
+            {
+              "direction": "in",
+              "id": "in",
+              "kind": "physical-electrical",
+              "label": "",
+              "offset": 20,
+              "side": "left"
+            },
             {
               "direction": "out",
               "id": "out",

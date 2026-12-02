@@ -104,7 +104,15 @@ fn every_components_two_answers_agree_about_its_terminals() {
         }
 
         let value = serde_json::to_value(&entry.component).expect("a component serialises");
-        let drawn = catalogue_terminals(&value);
+        // A **sense port** is drawn as an electrical terminal and is not a position on the
+        // card: `converter.phys2sig`'s `in` says which node it measures, and the card carries
+        // that as `node=<net>` (#91). Subtracted here rather than exempted, because the
+        // component stays held to the rule for every other terminal it has -- an exemption
+        // stops checking the whole component, which is what #90 still costs below.
+        let drawn: Vec<String> = catalogue_terminals(&value)
+            .into_iter()
+            .filter(|port| !spec.sense_ports.contains(&port.as_str()))
+            .collect();
 
         if spec.expansion.is_some() {
             // A composite has no single positional card, so its terminals have no positional

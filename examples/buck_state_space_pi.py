@@ -115,8 +115,13 @@ def build():
                 {"R": RLOAD})
 
     e = "physical-electrical"
-    # The `node=` a phys2sig reads is a *net name*, so this circuit names its three real nets
-    # explicitly rather than letting the compiler generate `n_<block>_<port>` ids.
+    # These three names are for the reader, and for `V(VOUT)` to mean something in the CSV
+    # this example reads back. They are no longer a *workaround*: until gsim-core#91 the
+    # phys2sig below took its measurement point from a `node=` parameter whose value is a net
+    # name, while the compiler is the thing that invents net names -- so a circuit either
+    # named its nets or guessed a generated id. The measurement is drawn now (see VSENSE's
+    # wire), and dropping these names would leave the netlist correct and unreadable rather
+    # than wrong.
     model = wire(model, ("Vdc", "p"), ("DSW", "d"), e, net="VDCP")
     model = wire(model, ("Vdc", "n"), ("gnd", "p"), e)
     model = wire(model, ("DSW", "s"), ("Dfw", "k"), e, net="SW")
@@ -128,8 +133,10 @@ def build():
     model = wire(model, ("Rload", "n"), ("gnd", "p"), e)
 
     # -- control loop ---------------------------------------------------------
-    model = add(model, "VSENSE", "converter.phys2sig", "converter", (460, 60),
-                {"node": "VOUT"})
+    model = add(model, "VSENSE", "converter.phys2sig", "converter", (460, 60), {})
+    # The feedback path, drawn: the probe's acausal `in` lands on the output node, and the
+    # compiler resolves that wire into the `node=` the card carries.
+    model = wire(model, ("VSENSE", "in"), ("Cf", "p"), e)
     # A 100 kHz single-pole measurement filter: num=[1], den=[1e-5, 1] is 1/(1 + 10us).
     model = add(model, "VFILT", "control.transfer_function", "signal-flow", (360, 20),
                 {"num": [1.0], "den": [1e-5, 1.0]})
@@ -168,8 +175,17 @@ def main():
     assert "VFILT kind=tf num=[1] den=[1e-5,1] in=VSENSE" in netlist, netlist
     assert "DUTY kind=saturation limit=0.95 in=PI" in netlist, netlist
     assert "MOD kind=pwm freq=100000 in=DUTY outputs=MOD,MOD_comp" in netlist, netlist
-    assert "VSENSE kind=phys2sig node=VOUT" in netlist, netlist
-    assert "Lf SW VOUT 0.0001" in netlist, netlist
+    # The probe names *some* net and it is the one it was wired to -- asserted by finding it
+    # rather than by spelling it, because the name is the compiler's to choose now that this
+    # circuit no longer invents one. Asserting a literal would be asserting the naming scheme.
+    sensed = next(tok[len("node="):] for tok in
+                  next(l for l in netlist.splitlines() if l.startswith("VSENSE ")).split()
+                  if tok.startswith("node="))
+    assert sensed == "VOUT", netlist
+    lf = next(l for l in netlist.splitlines() if l.startswith("Lf "))
+    cf = next(l for l in netlist.splitlines() if l.startswith("Cf "))
+    assert sensed in lf.split(), f"the probe reads {sensed}, not a terminal of Lf: {lf}"
+    assert sensed in cf.split(), f"the probe reads {sensed}, not the node Cf shares: {cf}"
 
     out_path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                             "buck_state_space_pi.cir")
