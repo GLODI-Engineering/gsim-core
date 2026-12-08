@@ -297,3 +297,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: ./scripts/check-licences.sh
+
+  anchored-statements:
+    name: Every anchored statement still matches the code it names
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/check-anchored-statements.sh
