@@ -290,3 +290,10 @@ jobs:
           }
           console.log(`all ${catalog.components.length} components satisfy the contract`)
           NODE
+
+  licences-agree:
+    name: Every crate declares and ships the same licence
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/check-licences.sh

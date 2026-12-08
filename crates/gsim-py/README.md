@@ -45,4 +45,4 @@ pip install maturin
 maturin build --release        # wheel in ../../target/wheels/
 ```
 
-MIT licensed.
+Licensed under the GNU Affero General Public License, version 3 or later.
