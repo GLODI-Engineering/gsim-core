@@ -74,13 +74,11 @@
         "c-script-requires-next-sample-hit-for-variable-sample-time",
         "checkpoint-deck-mismatch",
         "checkpoint-format",
-        "checkpoint-io",
         "checkpoint-unsupported-block",
         "duplicate-block-name",
         "evaluate",
         "gate-target-not-sig2-voltage",
         "initial-condition",
-        "io",
         "lcp",
         "linear",
         "oct-block-does-not-support-adaptive-step",
@@ -89,11 +87,10 @@
         "oct-function-file-missing",
         "oct-function-resolves-to-another-file",
         "octave",
-        "parse",
         "py-block",
         "py-block-requires-next-sample-hit-for-variable-sample-time",
         "python-support-not-compiled-in",
-        "sig2-phys-used-as-circuit-node",
+        "sig2phys-used-as-circuit-node",
         "source-not-sig2-physical-converter",
         "stop-requested",
         "unknown-block-input",
@@ -102,17 +99,24 @@
         "vector-signal-size-mismatch",
         "wave-capture-too-short"
       ],
-      "status": "PROPOSED. Derived mechanically from general-simulator's DaeError variants so consumers have a complete list to build against today. general-simulator owns these: it confirms or adjusts each spelling and adds its own gate in general-simulator#188. Until then nothing here can prove them, which is why gated_here is false."
+      "status": "Declared by general-simulator in its own docs/contract/solve-codes.json and gated there by scripts/check-diagnostic-codes.sh, which re-extracts them from the mapping and fails in either direction. Not gated here: this repository does not contain DaeError. `build` stays a solve code deliberately - the build STAGE names this repository's document builder, and one word must not mean two things across two producers."
     },
     "parse": {
-      "source": "general-simulator netlist parser",
+      "source": "general-simulator crates/dae-runtime (DaeError)",
       "gated_here": false,
-      "codes": []
+      "codes": [
+        "parse"
+      ],
+      "status": "Declared by general-simulator in its own docs/contract/solve-codes.json and gated there by scripts/check-diagnostic-codes.sh. Not gated here: this repository does not contain DaeError."
     },
     "io": {
-      "source": "any producer",
+      "source": "general-simulator crates/dae-runtime (DaeError)",
       "gated_here": false,
-      "codes": []
+      "codes": [
+        "checkpoint-io",
+        "io"
+      ],
+      "status": "Declared by general-simulator in its own docs/contract/solve-codes.json and gated there by scripts/check-diagnostic-codes.sh. Not gated here: this repository does not contain DaeError."
     },
     "usage": {
       "source": "any producer",

@@ -132,6 +132,17 @@ unknown code of rule 4.
 Both producers and both consumers test against **the same bytes**. A contract whose examples are
 prose is a contract two readers implement two ways — which is how this project got here.
 
+**A fixture records what a producer can emit today, not what it should emit eventually.** Two of
+these were written aspirationally and corrected once the engine was implemented against them:
+`solve-lcp-ray-termination.json` carried a `when`, a `where.element` and switch counts, and
+`solve-wave-capture-too-short.json` carried `severity: warning` with invented field names. Neither
+was producible — `LcpError` is a fieldless enum, and `WaveCaptureTooShort` is only ever raised as a
+refusal, because `after=` offers `hold`, `zero`, `repeat` and `error` and no `warn`. A consumer
+tested against a shape nothing produces is not tested.
+
+The richer LCP record is what **general-simulator#187** delivers; the fixture grows when the engine
+does, in the same change.
+
 ## Status
 
 This document is the contract. `gsim-core`'s two bindings emit the record (gsim-core#156): a
@@ -141,9 +152,22 @@ message left exactly as it was so no existing caller had to change. The rest of 
 implementation is in the other repositories of the same milestone: general-simulator#187 and
 #188 (the engine), omni-schematics#356 and gsim-tools#27 (the consumers stop guessing).
 
-The `solve` vocabulary in `codes.json` is marked **proposed**: it was derived mechanically from
-`general-simulator`'s `DaeError` so consumers have a complete list to build against today, but
-that repository owns those spellings and gates them in general-simulator#188.
+The `solve`, `parse` and `io` vocabularies are **settled and gated, in `general-simulator`**,
+which owns `DaeError`. It declares them in its own `docs/contract/solve-codes.json` and holds
+itself to them with its own `scripts/check-diagnostic-codes.sh`.
+
+Three corrections came out of that work, and they are the argument for deriving a vocabulary from
+code rather than reading it off a list:
+
+- `sig2-phys-used-as-circuit-node` is respelled **`sig2phys-used-as-circuit-node`**. `sig2phys` is
+  the netlist's own token — `kind=sig2phys` — and `sig2phys-drives-a-node` already spells it
+  unsplit. Kebab-casing the Rust identifier `Sig2PhysUsedAsCircuitNode` was the only reason the
+  other one came out split.
+- `parse`, `io` and `checkpoint-io` moved to the `parse` and `io` **stages**. Deriving a code from
+  a variant cannot know which stage it belongs to.
+- `build` deliberately stays a **`solve`** code. The `build` *stage* names this repository's
+  document builder; reusing the word for "the MNA system could not be assembled from this netlist"
+  would give one stage two meanings across two producers.
 <!-- The mapping this contract's vocabulary is extracted from, and the two bindings that carry
      the record out of it. -->
 <!-- anchored: crates/gsim-core/src/diagnostic.rs :: pub fn from_compile_error -->

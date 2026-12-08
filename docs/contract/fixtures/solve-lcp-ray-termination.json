@@ -3,9 +3,6 @@
   "stage": "solve",
   "code": "lcp",
   "severity": "error",
-  "where": { "element": "D3", "net": "n_sw", "netlist_line": 42 },
-  "when": { "time": 0.00049992, "step": 4999 },
-  "fields": { "reason": "ray-termination", "pivots": 17, "switches": 6 },
-  "message": "the complementarity problem has no solution from this switch configuration",
-  "hint": "A diode pair may be conducting in a configuration the circuit cannot support. The switch state at this step is in 'fields'."
+  "fields": { "reason": "ray-termination" },
+  "message": "the complementarity problem has no solution from this switch configuration"
 }
