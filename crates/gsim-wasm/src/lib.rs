@@ -6,9 +6,13 @@
 //! leak or double-free) that isn't worth the complexity for a first pass; a JSON round-trip is
 //! simpler, more robust, and matches this crate's own internal philosophy of JSON as the
 //! interchange format everywhere. Every function here takes/returns a JS `string` (JSON text)
-//! and throws a real JS `Error` (never an opaque panic/trap) on failure. `crates/gsim-py` builds
-//! the same JSON contracts as a PyO3 equivalent, so a frontend and a Python caller can perform
-//! the same operations against the same shapes.
+//! and throws a real JS `Error` (never an opaque panic/trap) on failure. A refusal the
+//! *document* earned — a `BuilderError` or a `CompileError` — carries the L4 diagnostic record
+//! on that `Error` as its `diagnostic` property, so a front end branches on
+//! `e.diagnostic.code` and highlights `e.diagnostic.where.blocks` instead of regexing
+//! `e.message`; see `Refusal` and `docs/contract/l4-diagnostics.md`. `crates/gsim-py` builds
+//! the same JSON contracts as a PyO3 equivalent — that record included — so a frontend and a
+//! Python caller can perform the same operations against the same shapes.
 //!
 //! This crate is a thin wrapper only: it does not reimplement any schema/validation/layout
 //! logic. See `../gsim-core/src/lib.rs` for the actual implementation.
@@ -18,14 +22,16 @@
 //! target -- constructing *any* `JsValue` (even `JsValue::from_str`) on the host test target
 //! panics ("function not implemented on non-wasm32 targets"). Since `cargo test` on the host
 //! target is this crate's primary verification path (per the crate's process notes), all real
-//! logic lives in a private `*_impl` function returning `Result<String, String>` (or `String`
+//! logic lives in a private `*_impl` function returning `Result<String, Refusal>` (or `String`
 //! for the one infallible case), which touches no wasm-bindgen type at all and is fully testable
 //! on the host; each public `#[wasm_bindgen]` function is a one-line wrapper converting that
-//! `Result`'s `Err` into a thrown `JsValue` via [`js_err`] -- the only place in this file that
-//! constructs a `JsValue`, and therefore the only place host tests must avoid calling directly.
+//! `Result`'s `Err` into a thrown `JsValue` via `js_err` or `js_refusal` -- the only two
+//! places in this file that construct a `JsValue`, and therefore the only ones host tests must
+//! avoid calling directly.
 
 use gsim_core::compile;
 use gsim_core::contract::{self, ComponentContract, ContractRegistry};
+use gsim_core::diagnostic::Diagnostic;
 use gsim_core::document::{
     deserialize_comment, ConnectOptions, Endpoint, GsimSchDocument, Mirror, Model, ModelBuilder,
     ModelParam, NewBlockSpec, NewSubcktInstanceSpec, Paradigm, SubcktDef,
@@ -51,6 +57,76 @@ fn js_err(msg: impl std::fmt::Display) -> JsValue {
         // Host target: js_sys::Error's imports don't exist here. Unreachable in practice since
         // nothing calls js_err from #[cfg(test)] code, but kept total rather than panicking.
         let _ = msg;
+        JsValue::UNDEFINED
+    }
+}
+
+/// Why a call was refused: a plain message, or the typed L4 record.
+///
+/// A caller's JSON that is not JSON is about the *call*, and stays a message. A refusal the
+/// document earned — a `BuilderError` or a `CompileError` — carries
+/// `gsim_core::diagnostic::Diagnostic`, so the front end receives the variant's code, the blocks
+/// it is about and its fields instead of a sentence to regex. This binding used to throw
+/// `e.to_string()` for both, which is what made the editor's canvas recover a block id with
+/// `/define '([^']+)'/` (gsim-core#156).
+///
+/// [`Display`](std::fmt::Display) is the thrown `Error`'s message, and for a diagnostic it is
+/// the error's own `Display` — byte for byte what was thrown before the record existed.
+///
+/// Boxed because a `Diagnostic` is an order of magnitude larger than a `String` and every
+/// `*_impl` in this file returns this type in its `Result` (`clippy::result_large_err`).
+#[derive(Debug)]
+enum Refusal {
+    Message(String),
+    Diagnostic(Box<Diagnostic>),
+}
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Refusal::Message(message) => f.write_str(message),
+            Refusal::Diagnostic(d) => f.write_str(&d.message),
+        }
+    }
+}
+
+impl From<String> for Refusal {
+    fn from(message: String) -> Refusal {
+        Refusal::Message(message)
+    }
+}
+
+impl From<Diagnostic> for Refusal {
+    fn from(d: Diagnostic) -> Refusal {
+        Refusal::Diagnostic(Box::new(d))
+    }
+}
+
+/// Throws a refusal: always a real JS `Error` so `instanceof Error`, `.message` and a stack
+/// still work, and for a typed one with the L4 record attached as its `diagnostic` property.
+///
+/// A consumer reads `e.diagnostic.code` and branches on that (contract rule 1) instead of
+/// reading `e.message`, which is prose and may be reworded without warning.
+///
+/// Attaching cannot turn a refusal into something worse: if the property will not set, the
+/// `Error` is thrown with its message anyway — contract rule 5.
+fn js_refusal(refusal: Refusal) -> JsValue {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let err = js_sys::Error::new(&refusal.to_string());
+        if let Refusal::Diagnostic(d) = &refusal {
+            if let Ok(text) = serde_json::to_string(d) {
+                if let Ok(record) = js_sys::JSON::parse(&text) {
+                    let _ = js_sys::Reflect::set(&err, &JsValue::from_str("diagnostic"), &record);
+                }
+            }
+        }
+        err.into()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        // Host target, as [`js_err`]: nothing here calls this from a test.
+        let _ = refusal;
         JsValue::UNDEFINED
     }
 }
@@ -240,26 +316,28 @@ impl From<NewBlockSpecJson> for NewBlockSpec {
     }
 }
 
-fn add_block_impl(model_json: &str, spec_json: &str) -> Result<String, String> {
+fn add_block_impl(model_json: &str, spec_json: &str) -> Result<String, Refusal> {
     let model: Model = parse_json(model_json, "model")?;
     let spec: NewBlockSpecJson = parse_json(spec_json, "block spec")?;
     let mut builder = ModelBuilder::from_model(model);
-    let block_id = builder.add_block(spec.into()).map_err(|e| e.to_string())?;
+    let block_id = builder
+        .add_block(spec.into())
+        .map_err(|e| Diagnostic::from_builder_error(&e))?;
     let result = serde_json::json!({"model": builder.into_model(), "block_id": block_id});
-    respond_json(&result)
+    Ok(respond_json(&result)?)
 }
 
 /// Adds a block to `model_json` from `spec_json` (matching `NewBlockSpec`'s fields). Returns
 /// `{"model": <updated Model JSON>, "block_id": "<assigned id>"}`.
 #[wasm_bindgen(js_name = addBlock)]
 pub fn add_block(model_json: &str, spec_json: &str) -> Result<String, JsValue> {
-    add_block_impl(model_json, spec_json).map_err(js_err)
+    add_block_impl(model_json, spec_json).map_err(js_refusal)
 }
 
-fn compile_impl(model_json: &str, target: &str) -> Result<String, String> {
+fn compile_impl(model_json: &str, target: &str) -> Result<String, Refusal> {
     let model: Model = parse_json(model_json, "model")?;
-    let out = compile::compile(&model, target).map_err(|e| e.to_string())?;
-    respond_json(&serde_json::json!({
+    let out = compile::compile(&model, target).map_err(|e| Diagnostic::from_compile_error(&e))?;
+    Ok(respond_json(&serde_json::json!({
         "netlist": out.netlist,
         "notes": out.notes,
         // The front end's half of the bridge: which drawn block each netlist name came from.
@@ -277,7 +355,7 @@ fn compile_impl(model_json: &str, target: &str) -> Result<String, String> {
         // `7` into the deck and reported it nowhere, so the inspector's own readout had to
         // evaluate §5.2 a second time -- the asymmetry `#94` set out to end.
         "block_params": out.block_params,
-    }))
+    }))?)
 }
 
 /// Compiles a `Model` into netlist text for `target` (currently only `"general-simulator"`).
@@ -291,15 +369,19 @@ fn compile_impl(model_json: &str, target: &str) -> Result<String, String> {
 /// re-derived on the JS side.
 #[wasm_bindgen(js_name = compile)]
 pub fn compile(model_json: &str, target: &str) -> Result<String, JsValue> {
-    compile_impl(model_json, target).map_err(js_err)
+    compile_impl(model_json, target).map_err(js_refusal)
 }
 
-fn add_subckt_def_impl(model_json: &str, def_json: &str) -> Result<String, String> {
+fn add_subckt_def_impl(model_json: &str, def_json: &str) -> Result<String, Refusal> {
     let model: Model = parse_json(model_json, "model")?;
     let def: SubcktDef = parse_json(def_json, "subckt def")?;
     let mut builder = ModelBuilder::from_model(model);
-    let def_id = builder.add_subckt_def(def).map_err(|e| e.to_string())?;
-    respond_json(&serde_json::json!({"model": builder.into_model(), "def_id": def_id}))
+    let def_id = builder
+        .add_subckt_def(def)
+        .map_err(|e| Diagnostic::from_builder_error(&e))?;
+    Ok(respond_json(
+        &serde_json::json!({"model": builder.into_model(), "def_id": def_id}),
+    )?)
 }
 
 /// Adds a reusable SPICE `.SUBCKT` definition to `model_json`.
@@ -313,17 +395,19 @@ fn add_subckt_def_impl(model_json: &str, def_json: &str) -> Result<String, Strin
 /// cycle, e.g. `"Cyclic SubcktDef reference: a -> b -> a"`).
 #[wasm_bindgen(js_name = addSubcktDef)]
 pub fn add_subckt_def(model_json: &str, def_json: &str) -> Result<String, JsValue> {
-    add_subckt_def_impl(model_json, def_json).map_err(js_err)
+    add_subckt_def_impl(model_json, def_json).map_err(js_refusal)
 }
 
-fn instantiate_subckt_impl(model_json: &str, spec_json: &str) -> Result<String, String> {
+fn instantiate_subckt_impl(model_json: &str, spec_json: &str) -> Result<String, Refusal> {
     let model: Model = parse_json(model_json, "model")?;
     let spec: NewSubcktInstanceSpec = parse_json(spec_json, "subckt instance spec")?;
     let mut builder = ModelBuilder::from_model(model);
     let block_id = builder
         .instantiate_subckt(spec)
-        .map_err(|e| e.to_string())?;
-    respond_json(&serde_json::json!({"model": builder.into_model(), "block_id": block_id}))
+        .map_err(|e| Diagnostic::from_builder_error(&e))?;
+    Ok(respond_json(
+        &serde_json::json!({"model": builder.into_model(), "block_id": block_id}),
+    )?)
 }
 
 /// Instantiates an existing `SubcktDef` as a top-level `spice-subckt` block.
@@ -335,7 +419,7 @@ fn instantiate_subckt_impl(model_json: &str, spec_json: &str) -> Result<String, 
 /// referenced def's `ports[].id` list — wire them with ordinary `connect` calls.
 #[wasm_bindgen(js_name = instantiateSubckt)]
 pub fn instantiate_subckt(model_json: &str, spec_json: &str) -> Result<String, JsValue> {
-    instantiate_subckt_impl(model_json, spec_json).map_err(js_err)
+    instantiate_subckt_impl(model_json, spec_json).map_err(js_refusal)
 }
 
 fn remove_block_impl(model_json: &str, block_id: &str) -> Result<String, String> {
@@ -356,14 +440,14 @@ fn set_param_impl(
     block_id: &str,
     name: &str,
     value_json: &str,
-) -> Result<String, String> {
+) -> Result<String, Refusal> {
     let model: Model = parse_json(model_json, "model")?;
     let value: Value = parse_json(value_json, "value")?;
     let mut builder = ModelBuilder::from_model(model);
     builder
         .set_param(block_id, name, value)
-        .map_err(|e| e.to_string())?;
-    respond_json(&builder.into_model())
+        .map_err(|e| Diagnostic::from_builder_error(&e))?;
+    Ok(respond_json(&builder.into_model())?)
 }
 
 /// Sets a block parameter. Errors if `block_id` doesn't exist. Returns updated `Model` JSON.
@@ -374,23 +458,23 @@ pub fn set_param(
     name: &str,
     value_json: &str,
 ) -> Result<String, JsValue> {
-    set_param_impl(model_json, block_id, name, value_json).map_err(js_err)
+    set_param_impl(model_json, block_id, name, value_json).map_err(js_refusal)
 }
 
-fn add_model_param_impl(model_json: &str, name: &str, value_json: &str) -> Result<String, String> {
+fn add_model_param_impl(model_json: &str, name: &str, value_json: &str) -> Result<String, Refusal> {
     let model: Model = parse_json(model_json, "model")?;
     let value: Value = parse_json(value_json, "value")?;
     let mut builder = ModelBuilder::from_model(model);
     builder
         .add_model_param(name, value)
-        .map_err(|e| e.to_string())?;
-    respond_json(&builder.into_model())
+        .map_err(|e| Diagnostic::from_builder_error(&e))?;
+    Ok(respond_json(&builder.into_model())?)
 }
 
 /// Adds a model-level parameter. Returns updated `Model` JSON.
 #[wasm_bindgen(js_name = addModelParam)]
 pub fn add_model_param(model_json: &str, name: &str, value_json: &str) -> Result<String, JsValue> {
-    add_model_param_impl(model_json, name, value_json).map_err(js_err)
+    add_model_param_impl(model_json, name, value_json).map_err(js_refusal)
 }
 
 #[derive(Deserialize)]
@@ -438,7 +522,7 @@ fn connect_impl(
     kind: &str,
     opts_json: &str,
     contracts_json: Option<String>,
-) -> Result<String, String> {
+) -> Result<String, Refusal> {
     let model: Model = parse_json(model_json, "model")?;
     let from: EndpointJson = parse_json(from_json, "from endpoint")?;
     let to: EndpointJson = parse_json(to_json, "to endpoint")?;
@@ -450,10 +534,10 @@ fn connect_impl(
     let mut builder = ModelBuilder::from_model(model).with_contracts(contracts);
     let wire_id = builder
         .connect(from.into(), to.into(), kind, opts.into())
-        .map_err(|e| e.to_string())?
+        .map_err(|e| Diagnostic::from_builder_error(&e))?
         .to_string();
     let result = serde_json::json!({"model": builder.into_model(), "wire_id": wire_id});
-    respond_json(&result)
+    Ok(respond_json(&result)?)
 }
 
 /// Connects two block ports. `from_json`/`to_json` are `{"block":"...","port":"..."}`,
@@ -498,7 +582,7 @@ pub fn connect(
         opts_json,
         contracts_json,
     )
-    .map_err(js_err)
+    .map_err(js_refusal)
 }
 
 fn auto_arrange_impl(
@@ -694,15 +778,61 @@ pub fn layered_layout(
 
 #[cfg(test)]
 mod tests {
-    //! All assertions call the `*_impl` functions directly (`Result<String, String>`), never the
-    //! `#[wasm_bindgen]`-wrapped public functions' `Err` path -- constructing any `JsValue` on
-    //! this host test target panics (see the module doc), so `js_err`/the public wrappers'
-    //! error-conversion step is exercised only by the `wasm32` build, not `cargo test`. The
-    //! `Ok` path of the public wrappers never touches `JsValue` at all, so those are exercised
-    //! directly (`version`, `new_model`) where convenient.
+    //! All assertions call the `*_impl` functions directly (`Result<String, Refusal>`), never
+    //! the `#[wasm_bindgen]`-wrapped public functions' `Err` path -- constructing any `JsValue`
+    //! on this host test target panics (see the module doc), so `js_err`/`js_refusal` and the
+    //! public wrappers' error-conversion step are exercised only by the `wasm32` build, not
+    //! `cargo test`. The `Ok` path of the public wrappers never touches `JsValue` at all, so
+    //! those are exercised directly (`version`, `new_model`) where convenient.
+    //!
+    //! What a refusal *contains* is therefore tested here, on the [`Refusal`] the impl returns,
+    //! and against the same recorded bytes `gsim-py` tests against --
+    //! `docs/contract/fixtures/`. The one step beyond the host target's reach is attaching the
+    //! record to a JS `Error` object, which is four lines of `js_sys`.
 
     use super::*;
     use serde_json::json;
+
+    /// One of `docs/contract/fixtures/`, read from the contract rather than restated here: the
+    /// point of a fixture is that both bindings test against the same bytes.
+    fn fixture(name: &str) -> Value {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/contract/fixtures")
+            .join(name);
+        let text =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("reading {path:?}: {e}"));
+        serde_json::from_str(&text).expect("a fixture is JSON")
+    }
+
+    /// The record a refusal carries, or a panic naming the message it carried instead.
+    fn record_of(refusal: Refusal) -> Value {
+        match refusal {
+            Refusal::Diagnostic(d) => serde_json::to_value(&d).expect("a diagnostic serialises"),
+            Refusal::Message(m) => {
+                panic!("this refusal is still a bare sentence, with no record on it: {m}")
+            }
+        }
+    }
+
+    /// The API half of a record: everything a consumer branches on. `message` and `hint` are
+    /// prose (contract rule 1) and are deliberately not compared -- see
+    /// `gsim-core/tests/the_bindings_emit_the_l4_record_156.rs`, which holds the full comparison
+    /// and the reasons.
+    fn assert_agrees_with_fixture(record: &Value, fixture_name: &str) {
+        let recorded = fixture(fixture_name);
+        assert_eq!(record["record"], json!("diagnostic"));
+        for key in ["stage", "code", "severity", "where", "fields"] {
+            assert_eq!(
+                record.get(key),
+                recorded.get(key),
+                "'{key}' differs from {fixture_name}"
+            );
+        }
+        assert!(
+            record["message"].as_str().is_some_and(|m| !m.is_empty()),
+            "a record without a message leaves a person nothing to read: {record}"
+        );
+    }
 
     fn pid_contract_json() -> String {
         json!({
@@ -825,7 +955,7 @@ mod tests {
         .to_string();
         let r1 = add_block_impl(&model_json, &spec).unwrap();
         let model_json = serde_json::from_str::<Value>(&r1).unwrap()["model"].to_string();
-        let err = add_block_impl(&model_json, &spec).unwrap_err();
+        let err = add_block_impl(&model_json, &spec).unwrap_err().to_string();
         assert!(err.contains("duplicate id"));
     }
 
@@ -837,7 +967,7 @@ mod tests {
             "position": [0, 0], "rotation": 45
         })
         .to_string();
-        let err = add_block_impl(&model_json, &spec).unwrap_err();
+        let err = add_block_impl(&model_json, &spec).unwrap_err().to_string();
         assert!(err.contains("rotation"));
     }
 
@@ -879,7 +1009,9 @@ mod tests {
     #[test]
     fn set_param_errors_on_unknown_block() {
         let model_json = new_model("m1", "M", 10);
-        let err = set_param_impl(&model_json, "ghost", "R", "1000").unwrap_err();
+        let err = set_param_impl(&model_json, "ghost", "R", "1000")
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("no block with id"));
     }
 
@@ -913,7 +1045,9 @@ mod tests {
         let added: Value =
             serde_json::from_str(&add_block_impl(&model_json, spec).unwrap()).unwrap();
         let model = added["model"].to_string();
-        let err = set_param_impl(&model, "p1", "n_inputs", "4.5").unwrap_err();
+        let err = set_param_impl(&model, "p1", "n_inputs", "4.5")
+            .unwrap_err()
+            .to_string();
         assert!(
             err.contains("block 'p1' parameter 'n_inputs'"),
             "got: {err}"
@@ -944,8 +1078,9 @@ mod tests {
                 .to_string();
         let from = json!({"block": "r1", "port": "p"}).to_string();
         let to = json!({"block": "ghost", "port": "p"}).to_string();
-        let err =
-            connect_impl(&model_json, &from, &to, "physical-electrical", "{}", None).unwrap_err();
+        let err = connect_impl(&model_json, &from, &to, "physical-electrical", "{}", None)
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("unknown block 'ghost'"));
     }
 
@@ -972,7 +1107,9 @@ mod tests {
                 .to_string();
         let from = json!({"block": "r1", "port": "p"}).to_string();
         let to = json!({"block": "gain1", "port": "in"}).to_string();
-        let err = connect_impl(&model_json, &from, &to, "signal", "{}", None).unwrap_err();
+        let err = connect_impl(&model_json, &from, &to, "signal", "{}", None)
+            .unwrap_err()
+            .to_string();
         assert!(
             err.to_lowercase().contains("cannot connect")
                 && err.contains("PhysicalNetwork")
@@ -1024,7 +1161,8 @@ mod tests {
             "{}",
             Some(contracts.clone()),
         )
-        .unwrap_err();
+        .unwrap_err()
+        .to_string();
         // The message carries `canConnect`'s own reason token, so the canvas's existing
         // reject-flash branching needs no new vocabulary.
         assert!(err.contains("dim-mismatch"), "got: {err}");
@@ -1067,8 +1205,9 @@ mod tests {
         )
         .unwrap()["model"]
             .to_string();
-        let err =
-            connect_impl(&model_json, &from, &to, "physical-electrical", &opts, None).unwrap_err();
+        let err = connect_impl(&model_json, &from, &to, "physical-electrical", &opts, None)
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("duplicate id"));
     }
 
@@ -1213,7 +1352,9 @@ mod tests {
         let added: Value =
             serde_json::from_str(&add_subckt_def_impl(&model, LEAF_DEF).unwrap()).unwrap();
         let model = added["model"].to_string();
-        let err = add_subckt_def_impl(&model, LEAF_DEF).unwrap_err();
+        let err = add_subckt_def_impl(&model, LEAF_DEF)
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("duplicate id 'leaf'"), "got: {err}");
     }
 
@@ -1224,7 +1365,7 @@ mod tests {
         let added: Value = serde_json::from_str(&add_subckt_def_impl(&model, a).unwrap()).unwrap();
         let model = added["model"].to_string();
         let b = r#"{"id":"b","name":"B","instances":[{"id":"X1","def_ref":"a"}]}"#;
-        let err = add_subckt_def_impl(&model, b).unwrap_err();
+        let err = add_subckt_def_impl(&model, b).unwrap_err().to_string();
         assert!(err.starts_with("Cyclic SubcktDef reference:"), "got: {err}");
         assert!(
             err.contains("a -> b -> a") || err.contains("b -> a -> b"),
@@ -1236,7 +1377,7 @@ mod tests {
     fn add_subckt_def_self_reference_rejected() {
         let model = new_model("m1", "M", 10);
         let d = r#"{"id":"loopy","name":"L","instances":[{"id":"X1","def_ref":"loopy"}]}"#;
-        let err = add_subckt_def_impl(&model, d).unwrap_err();
+        let err = add_subckt_def_impl(&model, d).unwrap_err().to_string();
         assert!(err.contains("loopy -> loopy"), "got: {err}");
     }
 
@@ -1244,15 +1385,16 @@ mod tests {
     fn add_subckt_def_rejects_a_bad_port_kind() {
         let model = new_model("m1", "M", 10);
         let d = r#"{"id":"d1","name":"D","ports":[{"id":"bus","kind":"physical-signal"}]}"#;
-        let err = add_subckt_def_impl(&model, d).unwrap_err();
+        let err = add_subckt_def_impl(&model, d).unwrap_err().to_string();
         assert!(err.contains("physical-signal"), "got: {err}");
     }
 
     #[test]
     fn instantiate_subckt_rejects_an_unknown_def_ref() {
         let model = new_model("m1", "M", 10);
-        let err =
-            instantiate_subckt_impl(&model, r#"{"def_ref":"ghost","position":[0,0]}"#).unwrap_err();
+        let err = instantiate_subckt_impl(&model, r#"{"def_ref":"ghost","position":[0,0]}"#)
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("no SubcktDef with id 'ghost'"), "got: {err}");
     }
 
@@ -1305,10 +1447,110 @@ mod tests {
     #[test]
     fn compile_rejects_an_unknown_target() {
         let model = new_model("m1", "M", 10);
-        let err = compile_impl(&model, "ngspice").unwrap_err();
+        let err = compile_impl(&model, "ngspice").unwrap_err().to_string();
         assert!(
             err.contains("unknown netlist target 'ngspice'"),
             "got: {err}"
+        );
+    }
+
+    // --- the L4 record (#156) ----------------------------------------------
+
+    /// A refused compile hands back the record, not a sentence.
+    ///
+    /// This binding used to `map_err(|e| e.to_string())` here, which is why the editor's canvas
+    /// recovered which block to outline with a regular expression over the English.
+    #[test]
+    fn a_refused_compile_hands_back_the_recorded_l4_record() {
+        let model = new_model("m1", "M", 10);
+        let spec = json!({
+            "type": "control.pid", "paradigm": "signal-flow", "domain": "control",
+            "position": [0, 0], "rotation": 0, "id": "pid1",
+            "params": {"kp": 1.0, "ki": 1.0, "kd": 0.0, "n": 100.0, "form": "ideal"}
+        })
+        .to_string();
+        let model = serde_json::from_str::<Value>(&add_block_impl(&model, &spec).unwrap()).unwrap()
+            ["model"]
+            .to_string();
+
+        let refusal = compile_impl(&model, "general-simulator").unwrap_err();
+        let record = record_of(refusal);
+        assert_agrees_with_fixture(&record, "compile-retired-param.json");
+        // In document terms, which is the half rule 2 gives the compiler: the block the user
+        // drew, by the id they gave it.
+        assert_eq!(record["where"], json!({"blocks": ["pid1"]}));
+    }
+
+    /// The same for a refused connection — and the same bytes `gsim-py` is tested against, so
+    /// the two bindings cannot drift apart again.
+    #[test]
+    fn a_refused_connection_hands_back_the_recorded_l4_record() {
+        let contracts = json!({
+            "control.sum": {
+                "name": "control.sum",
+                "label": "Sum",
+                "ports": [
+                    {"id": "in1", "side": "left", "kind": "signal", "direction": "in"},
+                    {"id": "in2", "side": "left", "kind": "signal", "direction": "in"},
+                    {"id": "out", "side": "right", "kind": "signal", "direction": "out"}
+                ],
+                "geometry": {"bbox": [40, 30], "primitives": []}
+            }
+        })
+        .to_string();
+
+        let mut model = new_model("m1", "M", 10);
+        for (id, kind) in [("src1", "signal.step"), ("sum1", "control.sum")] {
+            let spec = json!({
+                "type": kind, "paradigm": "signal-flow", "domain": "control",
+                "position": [0, 0], "rotation": 0, "id": id
+            })
+            .to_string();
+            model = serde_json::from_str::<Value>(&add_block_impl(&model, &spec).unwrap()).unwrap()
+                ["model"]
+                .to_string();
+        }
+
+        let refusal = connect_impl(
+            &model,
+            &json!({"block": "src1", "port": "out"}).to_string(),
+            &json!({"block": "sum1", "port": "in2"}).to_string(),
+            "physical-electrical",
+            "{}",
+            Some(contracts),
+        )
+        .unwrap_err();
+        assert_agrees_with_fixture(&record_of(refusal), "build-port-kind-mismatch.json");
+    }
+
+    /// A caller's broken JSON is about the call, not about the document, so it stays a message.
+    ///
+    /// The alternative would be a code for it, and a code is the API (rule 1): inventing one
+    /// here would put a word in `docs/contract/codes.json` that no variant raises.
+    #[test]
+    fn a_callers_malformed_json_stays_a_message() {
+        let refusal = compile_impl("{not json", "general-simulator").unwrap_err();
+        match refusal {
+            Refusal::Message(m) => assert!(m.contains("invalid model JSON"), "got: {m}"),
+            Refusal::Diagnostic(d) => {
+                panic!("a malformed input invented the code {:?}", d.code)
+            }
+        }
+    }
+
+    /// The message a caller already reads is the error's own words, unchanged by the record
+    /// being there — the editor's current handling of a failed compile keeps working.
+    #[test]
+    fn the_record_is_added_beside_the_message_not_instead_of_it() {
+        let model = new_model("m1", "M", 10);
+        let refusal = compile_impl(&model, "ngspice").unwrap_err();
+        let said = refusal.to_string();
+        let record = record_of(refusal);
+        assert_eq!(record["message"].as_str().unwrap(), said);
+        assert_eq!(record["code"], json!("unknown-target"));
+        assert!(
+            said.contains("unknown netlist target 'ngspice'"),
+            "got: {said}"
         );
     }
 

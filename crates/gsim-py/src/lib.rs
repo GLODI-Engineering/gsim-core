@@ -4,7 +4,11 @@
 //!
 //! Every function here is **stateless and JSON-in/JSON-out**: it takes Python `str` (JSON text),
 //! parses it with `serde_json`, calls straight into `gsim-core`, and returns Python `str` (JSON
-//! text) or raises a `ValueError` carrying the real Rust error's `Display` message. There is no
+//! text) or raises a `ValueError` carrying the real Rust error's `Display` message. A refusal
+//! the *document* earned — a `BuilderError` or a `CompileError` — additionally carries the L4
+//! diagnostic record on the exception as `e.diagnostic`, so a caller reads a code and the
+//! fields it applies to instead of parsing the sentence; see
+//! `diagnostic_to_py` and `docs/contract/l4-diagnostics.md`. There is no
 //! stateful Rust object (e.g. `ModelBuilder`) exposed across the FFI boundary — a caller builds a
 //! `Model` up incrementally by round-tripping its JSON through successive calls
 //! (`new_model` -> `add_block` -> `connect` -> ... -> `save_document`). This matches `gsim-core`'s
@@ -22,9 +26,10 @@
 
 use gsim_core::compile::{compile as compile_model, CompileError};
 use gsim_core::contract::{self, ComponentContract, ContractRegistry};
+use gsim_core::diagnostic::Diagnostic;
 use gsim_core::document::{
-    BuilderError, CompatFailure, ConnectOptions, Endpoint, GsimSchDocument, Model, ModelBuilder,
-    ModelParam, NewBlockSpec, NewSubcktInstanceSpec, SubcktDef, SubcktError,
+    BuilderError, ConnectOptions, Endpoint, GsimSchDocument, Model, ModelBuilder, ModelParam,
+    NewBlockSpec, NewSubcktInstanceSpec, SubcktDef,
 };
 use gsim_core::layout::{self, Axis, LayoutInput, Rect};
 use gsim_core::params;
@@ -41,74 +46,50 @@ fn to_py_err<E: std::fmt::Display>(e: E) -> PyErr {
     PyErr::new::<PyValueError, _>(e.to_string())
 }
 
-/// Like [`to_py_err`], but for `BuilderError` specifically: prefixes the real `Display` message
-/// with the variant's canonical keyword ("duplicate", "dangling", "cross-paradigm", ...) so a
-/// caller can reliably match on *which* case occurred from the message text alone, even though
-/// `BuilderError`'s own `Display` impl phrases some variants (`CrossParadigm`, `DanglingWire`)
-/// descriptively rather than using that exact word. The full underlying message always follows,
-/// unmodified — this never swallows detail, only adds a stable keyword in front of it.
-fn builder_err_to_py(e: BuilderError) -> PyErr {
-    let keyword = match &e {
-        BuilderError::DuplicateId(_) => "duplicate",
-        BuilderError::DanglingWire { .. } => "dangling",
-        BuilderError::CrossParadigm { .. } => "cross-paradigm",
-        // One keyword per `port-compat.ts` reason rather than a single "port-incompatible":
-        // the three cases need different fixes (drop a v3-reserved kind / correct the wire kind
-        // / remove the second driver), so a caller branching on them is the expected use. Same
-        // sub-matching precedent as `Subckt(CyclicDefReference)` below.
-        BuilderError::PortIncompatible(inc) => match &inc.failure {
-            CompatFailure::ReservedKind { .. } => "port-reserved-kind",
-            CompatFailure::KindMismatch { .. } => "port-kind-mismatch",
-            CompatFailure::FanInOnSignal { .. } => "port-fan-in-on-signal",
-            CompatFailure::DimMismatch { .. } => "port-dim-mismatch",
-        },
-        BuilderError::UnknownBlock(_) => "unknown-block",
-        BuilderError::Block(_) => "invalid-block",
-        BuilderError::UnknownSubcktDef(_) => "unknown-subckt-def",
-        BuilderError::Subckt(SubcktError::CyclicDefReference { .. }) => "cyclic-subckt-def",
-        BuilderError::Subckt(_) => "invalid-subckt",
-        // The keyword a `gsim-tools` caller branches on when it wrote a value whose declared
-        // form it cannot have -- today only a fractional value for an `integer` parameter
-        // (#107). "wrong-number-form" rather than "invalid-param", because the fix is to the
-        // *value's form* and the message names the block and the parameter.
-        BuilderError::WrongNumberForm(_) => "wrong-number-form",
-    };
-    PyErr::new::<PyValueError, _>(format!("{keyword}: {e}"))
+/// A refusal as an exception: the human-readable message callers already match on, plus the L4
+/// record as an attribute.
+///
+/// # What callers had, and still have
+///
+/// The message is `"<code>: <the error's own message>"`, byte for byte what this binding has
+/// always raised — the stable kebab-case keyword in front of `BuilderError`/`CompileError`'s own
+/// `Display`. Nothing that reads `str(e)` or branches on that prefix breaks.
+///
+/// # What is new
+///
+/// `e.diagnostic` is the record of `docs/contract/l4-diagnostics.md`, as a `dict`: the same
+/// `code`, plus `where` and `fields` built from the variant's own data rather than recovered
+/// from the sentence. The keyword mapping used to live here, in two `match` blocks, and
+/// `gsim-wasm` had no equivalent at all — so one binding gave a caller the variant and the other
+/// gave it nothing, and each consumer regexed back whichever half it needed. Both now read
+/// `gsim_core::diagnostic`, which is also where `scripts/check-diagnostic-codes.sh` extracts the
+/// vocabulary from (gsim-core#156).
+///
+/// Attaching the record cannot fail the call: if the interpreter will not take the attribute,
+/// the exception is still raised with its message, which is contract rule 5 — a diagnostic never
+/// fails the run that produced it.
+fn diagnostic_to_py(d: Diagnostic) -> PyErr {
+    let err = PyErr::new::<PyValueError, _>(format!("{}: {}", d.code, d.message));
+    if let Ok(record) = serde_json::to_string(&d) {
+        Python::attach(|py| {
+            if let Ok(json) = py.import("json") {
+                if let Ok(value) = json.call_method1("loads", (record,)) {
+                    let _ = err.value(py).setattr("diagnostic", value);
+                }
+            }
+        });
+    }
+    err
 }
 
-/// Same stable-keyword-prefix idea as [`builder_err_to_py`], for the compiler's errors.
+/// A document-building refusal, as the stage-`build` record — see [`diagnostic_to_py`].
+fn builder_err_to_py(e: BuilderError) -> PyErr {
+    diagnostic_to_py(Diagnostic::from_builder_error(&e))
+}
+
+/// A compile refusal, as the stage-`compile` record — see [`diagnostic_to_py`].
 fn compile_err_to_py(e: CompileError) -> PyErr {
-    let keyword = match &e {
-        CompileError::UnknownType { .. } => "unknown-type",
-        CompileError::UnknownTarget(_) => "unknown-target",
-        CompileError::FloatingPort { .. } => "floating-port",
-        CompileError::UnconnectedRef { .. } => "unconnected-ref",
-        CompileError::MissingParam { .. } => "missing-param",
-        CompileError::UnknownSubcktDef { .. } => "unknown-subckt-def",
-        CompileError::UnconnectedSubcktPort { .. } => "unconnected-subckt-port",
-        CompileError::UndeclaredSubcktParam { .. } => "undeclared-subckt-param",
-        CompileError::RetiredParam { .. } => "retired-param",
-        CompileError::UnknownVariant { .. } => "unknown-variant",
-        CompileError::VectorOutputPort { .. } => "vector-output-port",
-        CompileError::IndexedRefArity { .. } => "indexed-ref-arity",
-        CompileError::UnresolvedFromTag { .. } => "unresolved-from-tag",
-        CompileError::AmbiguousFromTag { .. } => "ambiguous-from-tag",
-        CompileError::CyclicFromTag { .. } => "cyclic-from-tag",
-        CompileError::RoutingKindUnsupported { .. } => "routing-kind-unsupported",
-        CompileError::RefNotAnOutput { .. } => "ref-not-an-output",
-        CompileError::DuplicateName(_) => "duplicate-name",
-        CompileError::DuplicateNet(_) => "duplicate-net",
-        CompileError::BadRating { .. } => "bad-rating",
-        CompileError::UnderivableDefine { .. } => "underivable-define",
-        CompileError::BadCodeBuild { .. } => "bad-code-build",
-        CompileError::BadParams(_) => "bad-params",
-        CompileError::BadPromotion(_) => "bad-promotion",
-        CompileError::BadInitialCondition(_) => "bad-initial-condition",
-        CompileError::ConflictingMeasurementPoint { .. } => "conflicting-measurement-point",
-        CompileError::Sig2PhysDrivesANode { .. } => "sig2phys-drives-a-node",
-        CompileError::MeasuresANetNothingStampsInto { .. } => "measures-a-net-nothing-stamps-into",
-    };
-    PyErr::new::<PyValueError, _>(format!("{keyword}: {e}"))
+    diagnostic_to_py(Diagnostic::from_compile_error(&e))
 }
 
 fn parse_json<T: for<'de> Deserialize<'de>>(text: &str, what: &str) -> PyResult<T> {
@@ -569,6 +550,7 @@ fn gsim_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn full_flow_new_model_add_blocks_connect_auto_arrange_save_load_round_trips() {
@@ -1133,6 +1115,130 @@ mod tests {
         Python::attach(|py| err.value(py).to_string())
     }
 
+    /// The record a raised exception carries, as JSON — read back the way a Python caller reads
+    /// it, through the attribute rather than through anything Rust-side.
+    fn attached_record(err: PyErr) -> Value {
+        Python::attach(|py| {
+            let attached = err
+                .value(py)
+                .getattr("diagnostic")
+                .expect("a refusal carries its L4 record on the exception");
+            let text: String = py
+                .import("json")
+                .unwrap()
+                .call_method1("dumps", (attached,))
+                .unwrap()
+                .extract()
+                .unwrap();
+            serde_json::from_str(&text).expect("the attribute is a JSON-shaped dict")
+        })
+    }
+
+    /// One of `docs/contract/fixtures/`, read from the contract rather than restated here: the
+    /// point of a fixture is that both bindings and both consumers test against the same bytes.
+    fn fixture(name: &str) -> Value {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/contract/fixtures")
+            .join(name);
+        let text =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("reading {path:?}: {e}"));
+        serde_json::from_str(&text).expect("a fixture is JSON")
+    }
+
+    /// The API half of a record: everything a consumer branches on. `message` and `hint` are
+    /// prose (rule 1) and are deliberately not compared — see
+    /// `gsim-core/tests/the_bindings_emit_the_l4_record_156.rs`, which holds the full comparison
+    /// and the reasons.
+    fn assert_agrees_with_fixture(record: &Value, fixture_name: &str) {
+        let recorded = fixture(fixture_name);
+        assert_eq!(record["record"], json!("diagnostic"));
+        for key in ["stage", "code", "severity", "where", "fields"] {
+            assert_eq!(
+                record.get(key),
+                recorded.get(key),
+                "'{key}' differs from {fixture_name}"
+            );
+        }
+        assert!(
+            record["message"].as_str().is_some_and(|m| !m.is_empty()),
+            "a record without a message leaves a person nothing to read: {record}"
+        );
+    }
+
+    /// A compile refusal reaches Python as the L4 record, not only as a sentence (#156).
+    ///
+    /// The message is tested elsewhere and is unchanged; what is new is the attribute, and this
+    /// compares it against the bytes the contract recorded for this very refusal.
+    #[test]
+    fn a_compile_refusal_carries_the_recorded_l4_record() {
+        let model = new_model("m1", "M", 10).unwrap();
+        let spec = r#"{"type":"control.pid","paradigm":"signal-flow","domain":"control","position":[0,0],"rotation":0,"id":"pid1","params":{"kp":1.0,"ki":1.0,"kd":0.0,"n":100.0,"form":"ideal"}}"#;
+        let added: Value = serde_json::from_str(&add_block(&model, spec).unwrap()).unwrap();
+        let model = added["model"].to_string();
+
+        let err = compile(&model, "general-simulator").unwrap_err();
+        let record = attached_record(err);
+        assert_agrees_with_fixture(&record, "compile-retired-param.json");
+        // `where` in document terms is the whole point: this is what the editor's canvas had to
+        // recover from the English with a regular expression.
+        assert_eq!(record["where"], json!({"blocks": ["pid1"]}));
+    }
+
+    /// The same, for a build refusal — the stage whose vocabulary this binding used to own.
+    #[test]
+    fn a_refused_connection_carries_the_recorded_l4_record() {
+        let contracts = r#"{"control.sum": {
+            "name": "control.sum",
+            "label": "Sum",
+            "ports": [
+                {"id": "in1", "side": "left", "kind": "signal", "direction": "in"},
+                {"id": "in2", "side": "left", "kind": "signal", "direction": "in"},
+                {"id": "out", "side": "right", "kind": "signal", "direction": "out"}
+            ],
+            "geometry": {"bbox": [40, 30], "primitives": []}
+        }}"#;
+        let mut model = new_model("m1", "M", 10).unwrap();
+        for (id, kind) in [("src1", "signal.step"), ("sum1", "control.sum")] {
+            let spec = format!(
+                r#"{{"type":"{kind}","paradigm":"signal-flow","domain":"control","position":[0,0],"rotation":0,"id":"{id}"}}"#
+            );
+            let add: Value = serde_json::from_str(&add_block(&model, &spec).unwrap()).unwrap();
+            model = add["model"].to_string();
+        }
+
+        let err = connect(
+            &model,
+            r#"{"block":"src1","port":"out"}"#,
+            r#"{"block":"sum1","port":"in2"}"#,
+            "physical-electrical",
+            "{}",
+            Some(contracts),
+        )
+        .unwrap_err();
+        assert_agrees_with_fixture(&attached_record(err), "build-port-kind-mismatch.json");
+    }
+
+    /// The message a caller already matches on is byte for byte what it was before the record
+    /// existed: the code, then the error's own words. Adding structure broke nothing.
+    #[test]
+    fn the_record_is_added_beside_the_message_not_instead_of_it() {
+        let model = new_model("m1", "M", 10).unwrap();
+        let err = set_param(&model, "ghost", "R", "1000").unwrap_err();
+        let said = Python::attach(|py| err.value(py).to_string());
+        assert!(said.starts_with("unknown-block: "), "got: {said}");
+        let record = attached_record(err);
+        assert_eq!(record["code"], json!("unknown-block"));
+        assert_eq!(
+            format!(
+                "{}: {}",
+                record["code"].as_str().unwrap(),
+                record["message"].as_str().unwrap()
+            ),
+            said,
+            "the message is the code and the record's own message, unchanged"
+        );
+    }
+
     #[test]
     fn add_subckt_def_then_instantiate_twice_and_wire_both() {
         let model = new_model("m1", "M", 10).unwrap();
@@ -1235,11 +1341,13 @@ mod tests {
 
     #[test]
     fn compiling_an_instance_parameter_the_def_does_not_declare_raises_its_own_keyword() {
-        // The keyword is the contract: a front end routes on it, so a new refusal that reached
-        // Python under someone else's keyword would be worse than one that reached it under
-        // none. This is also the arm `cargo test --workspace --exclude gsim-py` cannot see --
-        // the match on `CompileError` is exhaustive, so a new variant breaks *this* crate and
-        // nothing else, which is how #107's keyword was nearly shipped missing.
+        // The code is the contract: a front end routes on it, so a new refusal that reached
+        // Python under someone else's code would be worse than one that reached it under none.
+        // The exhaustive match that decides it is now `gsim_core::diagnostic`, which the whole
+        // workspace compiles -- a new variant with no code is a compile error there rather
+        // than, as it was until gsim-core#156, a missing arm only this crate could see (which
+        // is how #107's keyword was nearly shipped missing). What is left to test here is that
+        // the code reaches a Python caller, in the message and on the record.
         let model = new_model("m1", "M", 10).unwrap();
         // No ports, so the positional-connection refusal cannot fire first and hide this one.
         let d = r#"{"id":"d1","name":"D","ports":[],"params":[{"name":"Rv","value":1000.0}]}"#;
@@ -1262,9 +1370,9 @@ mod tests {
 
     #[test]
     fn compiling_a_pid_that_still_asks_for_the_ideal_form_raises_its_own_keyword() {
-        // The same contract, and the same blind spot: this match on `CompileError` is
-        // exhaustive, so `--exclude gsim-py` cannot see a missing arm and a new refusal would
-        // otherwise reach Python under no keyword at all.
+        // The same contract: the code is what a front end routes on, and this checks it
+        // reaches a Python caller. Since gsim-core#156 the mapping itself is in `gsim-core`,
+        // so a variant with no code fails the workspace build rather than only this crate's.
         //
         // `form` was removed from the catalogue by omni-schematics#283 because
         // `general-mna`'s `kind=pid` implements one transfer function, not two. A sheet saved
@@ -1319,8 +1427,8 @@ mod tests {
 
     #[test]
     fn compiling_a_promotion_that_cannot_be_honoured_raises_its_own_keyword() {
-        // Same contract as every other keyword, and the same blind spot: this match on
-        // `CompileError` is exhaustive, so `--exclude gsim-py` cannot see a missing arm.
+        // Same contract as every other code, and since gsim-core#156 the exhaustive match
+        // that assigns it lives in `gsim-core`, where the whole workspace compiles it.
         //
         // A composite promotes an inner device's value as its own parameter (gsim-core#112).
         // A promotion naming a block that is not in the body would otherwise be a field a
