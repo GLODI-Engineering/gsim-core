@@ -1,0 +1,143 @@
+# L4 — Diagnostics
+
+A fifth layer for the output contract, beside L0 Identity, L1 Status, L2 Waveform and L3 Events.
+
+## Why it exists
+
+The four existing layers contain no failure. L1 is an exit code; L3 is what the engine noticed
+about the *circuit*. The contract says so itself:
+
+> "A solver failure is not an event. A Lemke `RayTermination` carries no time, no step and no
+> switch state, so there is nothing to put a marker on and nothing to tell the user which switch
+> configuration failed to solve. L1 reports the run died; L3 cannot say where."
+
+Because the layer did not exist, every consumer invented one:
+
+- the editor recovered which block a refusal was about with `/define '([^']+)'/` over the English
+  message;
+- `gsim-tools` carried seven regexes over stderr;
+- and the engine's **own binary** recovered variant names with `format!("{error:?}")` and
+  hand-parsing, which its own doc comment admits the `doc-verify` scripts depend on too.
+
+So the spelling of Rust enum variants and the wording of English sentences became a public API
+that nobody declared. Rewording a message to be kinder broke a classifier in another repository
+and nothing went red.
+
+**L4 is that API, declared.**
+
+## The record
+
+```json
+{
+  "record":   "diagnostic",
+  "stage":    "compile" | "usage" | "io" | "parse" | "build" | "solve",
+  "code":     "underivable-define",
+  "severity": "error" | "warning",
+  "where":    { "blocks": ["buck1","L_F"], "port": "p", "net": "n_sw",
+                "element": "Rload", "netlist_line": 42 },
+  "when":     { "time": 4.9992e-4, "step": 4999 },
+  "fields":   { "define": "L_F", "param": "L_f" },
+  "message":  "...",
+  "hint":     "..."
+}
+```
+
+`record`, `stage`, `code`, `severity` and `message` are always present. `where`, `when`, `fields`
+and `hint` are present when the producer has something to put in them.
+
+## The five rules
+
+### 1. `code` is the API; `message` is for a person and is parsed by nobody
+
+Rewording a message is **never** a breaking change. Changing a code **always** is. A consumer that
+branches on message text is outside the contract and will break without warning.
+
+The vocabulary is in [`codes.json`](codes.json), and it is **derived, never invented**: it is
+re-extracted from the bindings by `scripts/check-diagnostic-codes.sh`, which fails when a variant
+gains a keyword the contract was not told about, and equally when the contract lists a code that
+nothing raises.
+
+### 2. `where` is in document terms when the producer knows them, netlist terms otherwise
+
+The compiler knows which block the user drew, so it fills `blocks` (and `port`). The engine cannot
+and should not guess: it fills `element`, `net` and `netlist_line`, and **L0 lifts them** into
+document terms downstream.
+
+This is the division that makes the layer work across engines. An engine that knows nothing about
+schematics still produces a valid diagnostic; it simply says less.
+
+### 3. Absence means "this producer does not know"
+
+Never zero, never `false`, never `null`, never an empty string. A field the producer cannot fill
+is **omitted**. A consumer reading an absent field learns something true — that nobody knows —
+rather than a fabricated default it cannot distinguish from a real one.
+
+The gate enforces this: an explicit `null` inside `where` or `when` fails the build.
+
+### 4. An unknown `code` must render, not crash
+
+A consumer that meets a code it has never heard of shows the message, shows the fields it does not
+understand, and carries on. This is what lets an engine add a diagnostic without a lockstep
+release of every consumer — and it is the rule that decides whether this contract is an asset or
+a coupling.
+
+[`fixtures/unknown-code-from-a-newer-producer.json`](fixtures/unknown-code-from-a-newer-producer.json)
+exists so every consumer can be tested against it.
+
+### 5. A diagnostic never fails the run that produced it
+
+Emitting, serialising or writing a diagnostic cannot turn a successful run into a failed one, and
+a malformed diagnostic cannot take down a reader — the discipline the editor's `event-log.ts`
+already applies to a malformed event line. A diagnostic is a report *about* a run; a report that
+can kill its subject is not a report.
+
+## What this contract deliberately does not say
+
+- **It does not rank severities beyond `error` and `warning`.** No `info`, no `debug`, no numeric
+  levels. A third level would be used inconsistently by the first two producers and would then
+  mean nothing.
+- **It does not define `fields` per code.** `fields` is a free map, deliberately: pinning its
+  shape per code would make every new field a contract change, and the result would be either a
+  frozen vocabulary or a contract nobody updates. Consumers display what they recognise.
+- **It does not say where diagnostics are written** — stream, file, exit path. That is each
+  producer's business, and `gsim-core`'s bindings and the CLI will reasonably differ.
+- **It does not promise ordering or deduplication.** A producer may emit the same diagnostic
+  twice; a consumer that cares must decide for itself.
+- **It does not replace L1.** A run that failed still exits non-zero. L4 says *where*, not
+  *whether*.
+
+## `schema_version`
+
+[`codes.json`](codes.json) carries `schema_version`. It changes when, and only when, an existing
+consumer would be wrong to keep reading as before:
+
+| Change | Version |
+|---|---|
+| A new code is added to a stage | unchanged — rule 4 covers it |
+| A new optional field appears in `where`, `when` or at top level | unchanged |
+| A code is **removed** or **respelled** | **bump** |
+| A field stops being optional, or changes meaning | **bump** |
+| A severity or stage value is added | **bump** — consumers switch exhaustively on these |
+
+A consumer reads `schema_version` and refuses a major it does not know, rather than guessing.
+
+## The fixtures are the contract
+
+[`fixtures/`](fixtures/) holds recorded diagnostics covering each stage, both severities, the
+document-terms and netlist-terms halves of rule 2, a minimal record that exercises rule 3, and the
+unknown code of rule 4.
+
+Both producers and both consumers test against **the same bytes**. A contract whose examples are
+prose is a contract two readers implement two ways — which is how this project got here.
+
+## Status
+
+This document is the contract. The implementations follow in the binding and engine issues of the
+same milestone: gsim-core#156 (both bindings emit the record), general-simulator#187 and #188
+(the engine), omni-schematics#356 and gsim-tools#27 (the consumers stop guessing).
+
+The `solve` vocabulary in `codes.json` is marked **proposed**: it was derived mechanically from
+`general-simulator`'s `DaeError` so consumers have a complete list to build against today, but
+that repository owns those spellings and gates them in general-simulator#188.
+<!-- anchored: crates/gsim-py/src/lib.rs :: fn compile_err_to_py -->
+<!-- anchored: crates/gsim-py/src/lib.rs :: fn builder_err_to_py -->

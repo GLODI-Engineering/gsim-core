@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "comment": [
+    "The code vocabulary of the L4 diagnostics contract. See l4-diagnostics.md.",
+    "Derived from the variants that exist, never invented: scripts/check-diagnostic-codes.sh",
+    "re-extracts these from the bindings and fails when the two disagree.",
+    "'solve' is declared here but gated in general-simulator, which owns DaeError."
+  ],
+  "stages": {
+    "build": {
+      "source": "crates/gsim-core/src/document (BuilderError)",
+      "gated_here": true,
+      "codes": [
+        "cross-paradigm",
+        "cyclic-subckt-def",
+        "dangling",
+        "duplicate",
+        "invalid-block",
+        "invalid-subckt",
+        "port-dim-mismatch",
+        "port-fan-in-on-signal",
+        "port-kind-mismatch",
+        "port-reserved-kind",
+        "unknown-block",
+        "unknown-subckt-def",
+        "wrong-number-form"
+      ]
+    },
+    "compile": {
+      "source": "crates/gsim-core/src/compile (CompileError)",
+      "gated_here": true,
+      "codes": [
+        "ambiguous-from-tag",
+        "bad-code-build",
+        "bad-initial-condition",
+        "bad-params",
+        "bad-promotion",
+        "bad-rating",
+        "conflicting-measurement-point",
+        "cyclic-from-tag",
+        "duplicate-name",
+        "duplicate-net",
+        "floating-port",
+        "indexed-ref-arity",
+        "measures-a-net-nothing-stamps-into",
+        "missing-param",
+        "ref-not-an-output",
+        "retired-param",
+        "routing-kind-unsupported",
+        "sig2phys-drives-a-node",
+        "unconnected-ref",
+        "unconnected-subckt-port",
+        "undeclared-subckt-param",
+        "underivable-define",
+        "unknown-subckt-def",
+        "unknown-target",
+        "unknown-type",
+        "unknown-variant",
+        "unresolved-from-tag",
+        "vector-output-port"
+      ]
+    },
+    "solve": {
+      "source": "general-simulator crates/dae-runtime (DaeError)",
+      "gated_here": false,
+      "codes": [
+        "adaptive-step-stalled",
+        "algebraic-loop",
+        "block-initial-condition-length",
+        "build",
+        "c-script",
+        "c-script-arity-mismatch",
+        "c-script-requires-clone-for-adaptive-step",
+        "c-script-requires-next-sample-hit-for-variable-sample-time",
+        "checkpoint-deck-mismatch",
+        "checkpoint-format",
+        "checkpoint-io",
+        "checkpoint-unsupported-block",
+        "duplicate-block-name",
+        "evaluate",
+        "gate-target-not-sig2-voltage",
+        "initial-condition",
+        "io",
+        "lcp",
+        "linear",
+        "oct-block-does-not-support-adaptive-step",
+        "oct-block-missing-required-file",
+        "oct-block-requires-next-sample-hit-for-variable-sample-time",
+        "oct-function-file-missing",
+        "oct-function-resolves-to-another-file",
+        "octave",
+        "parse",
+        "py-block",
+        "py-block-requires-next-sample-hit-for-variable-sample-time",
+        "python-support-not-compiled-in",
+        "sig2-phys-used-as-circuit-node",
+        "source-not-sig2-physical-converter",
+        "stop-requested",
+        "unknown-block-input",
+        "unknown-diode-input",
+        "vector-signal-not-supported",
+        "vector-signal-size-mismatch",
+        "wave-capture-too-short"
+      ],
+      "status": "PROPOSED. Derived mechanically from general-simulator's DaeError variants so consumers have a complete list to build against today. general-simulator owns these: it confirms or adjusts each spelling and adds its own gate in general-simulator#188. Until then nothing here can prove them, which is why gated_here is false."
+    },
+    "parse": {
+      "source": "general-simulator netlist parser",
+      "gated_here": false,
+      "codes": []
+    },
+    "io": {
+      "source": "any producer",
+      "gated_here": false,
+      "codes": []
+    },
+    "usage": {
+      "source": "any producer",
+      "gated_here": false,
+      "codes": []
+    }
+  }
+}
