@@ -10,7 +10,11 @@ out before writing code. This file lists only what mechanical checks cannot enfo
 1. **Mechanical gates** — `cargo test`, `cargo clippy -- -D warnings`, `cargo fmt --check`. If a
    gate fails, fix the cause; never bypass.
 2. **This file** — invariants that cannot be mechanized.
-3. **`docs/decisions/`** — lasting design rationale; read before revisiting a settled question.
+3. **[`.agents/skills/`](.agents/skills/README.md)** — a step-by-step procedure for a given job,
+   written so any model follows it the same way. Before starting a task, look for its skill.
+   Documentation of any kind, and **every deletion or rename**, is governed by
+   [`write-documentation`](.agents/skills/write-documentation/SKILL.md).
+4. **`docs/decisions/`** — lasting design rationale; read before revisiting a settled question.
 
 ## Project layout
 
@@ -30,7 +34,8 @@ docs/journal/        chronological continuity log, one file per month
    `docs/decisions/0001-scope-and-naming.md`.
 2. **Netlist compilation is now in scope (Phase 2, `crates/gsim-core/src/compile/`)** —
    `general-simulator` is the one `NetlistTarget` that exists: `compile::compile()` matches that
-   name and returns `UnknownTarget` for everything else. ngspice and Xyce targets are **deferred,
+   name and returns `UnknownTarget` for everything else.
+   <!-- anchored: crates/gsim-core/src/compile/mod.rs :: CompileError::UnknownTarget(other.to_string()) --> ngspice and Xyce targets are **deferred,
    not in progress** — the owner's stated direction (2026-11-19) is that the schematic editor will
    support other engines in time, so a second target is expected eventually, but nothing is
    started and it needs its own decision record when it is (see
@@ -128,6 +133,9 @@ Read-only path deps, same convention `general-simulator`/`general-mna` already u
 - Don't add abstractions without an existing call site.
 - Don't duplicate content across `AGENTS.md`, `CLAUDE.md`, and `docs/decisions/`. One source of
   truth per rule.
+- Don't write prose that asserts something about current code without an anchor or a date. See
+  `.agents/skills/write-documentation/SKILL.md`; `scripts/check-anchored-statements.sh` enforces
+  the anchors that exist.
 - Don't claim a task complete if CI/gates are red.
 - Don't reproduce, adapt, or validate against any private/real-world/proprietary design in
   this repo — see invariant 6 above.
