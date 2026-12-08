@@ -404,16 +404,12 @@ fn a_sheet_that_still_asks_for_the_ideal_form_is_refused_by_name() {
             "compiled an unimplemented transfer function:\n{}",
             out.netlist
         ),
-        Err(CompileError::RetiredParam {
-            block,
-            param,
-            value,
-            supported,
-        }) => {
-            assert_eq!(block, "pid1");
-            assert_eq!(param, "form");
-            assert_eq!(value, "ideal");
-            assert_eq!(supported, vec!["parallel".to_string()]);
+        Err(CompileError::RetiredParam(r)) => {
+            assert_eq!(r.block, "pid1");
+            assert_eq!(r.type_name, "control.pid");
+            assert_eq!(r.param, "form");
+            assert_eq!(r.value, "ideal");
+            assert_eq!(r.supported, vec!["parallel".to_string()]);
         }
         Err(other) => panic!("refused for the wrong reason: {other}"),
     }

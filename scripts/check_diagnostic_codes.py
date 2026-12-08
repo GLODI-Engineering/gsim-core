@@ -1,6 +1,11 @@
-"""The L4 code vocabulary is the one the bindings actually raise, and the fixtures match it.
+"""The L4 code vocabulary is the one the code actually raises, and the fixtures match it.
 
 Run through scripts/check-diagnostic-codes.sh. See docs/contract/l4-diagnostics.md.
+
+The vocabulary used to be extracted from gsim-py's two `match` blocks, because that binding was
+the only place a variant was mapped to a code -- and gsim-wasm, which mapped nothing, was the
+defect gsim-core#156 fixed. The mapping now lives once in gsim-core, where both bindings read it
+from, so that is where this reads it from too: one source, extracted rather than restated.
 """
 
 from __future__ import annotations
@@ -11,9 +16,27 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BINDING = ROOT / "crates/gsim-py/src/lib.rs"
+SOURCE = ROOT / "crates/gsim-core/src/diagnostic.rs"
 CONTRACT = ROOT / "docs/contract/codes.json"
 FIXTURES = ROOT / "docs/contract/fixtures"
+
+# Which functions in SOURCE raise which stage's vocabulary. A code is raised as the first
+# argument of `known(...)`, which is the one spelling the module doc tells an editor to use.
+MAPPERS = {
+    "build": (
+        "builder_known",
+        "port_incompatible_known",
+        "block_error_known",
+        "subckt_error_known",
+    ),
+    "compile": (
+        "compile_known",
+        "param_error_known",
+        "promotion_error_known",
+        "initial_condition_known",
+    ),
+}
+RAISED = re.compile(r'known\(\s*"([a-z0-9-]+)"')
 
 STAGES = {"compile", "usage", "io", "parse", "build", "solve"}
 SEVERITIES = {"error", "warning"}
@@ -23,21 +46,48 @@ WHEN_KEYS = {"time", "step"}
 problems: list[str] = []
 
 
-def raised_keywords(fn: str) -> set[str]:
-    """The keywords one binding function actually maps its variants to."""
-    text = BINDING.read_text()
-    start = text.index(f"fn {fn}(")
-    end = text.index("PyErr::new::<PyValueError", start)
-    return set(re.findall(r'=>\s*"([a-z0-9-]+)"', text[start:end]))
+def body_of(text: str, fn: str) -> str | None:
+    """One function's body, found by counting braces from its own opening one.
+
+    Nothing in these functions carries an unbalanced brace inside a string literal, which the
+    module doc in SOURCE states as the condition this depends on.
+    """
+    try:
+        start = text.index(f"fn {fn}(")
+        opening = text.index("{", text.index(")", start))
+    except ValueError:
+        problems.append(
+            f"{SOURCE.relative_to(ROOT)} has no function '{fn}', which this gate reads the "
+            "vocabulary out of. Either it was renamed -- update MAPPERS here -- or the "
+            "vocabulary now comes from somewhere this gate cannot see."
+        )
+        return None
+    depth = 0
+    for i in range(opening, len(text)):
+        if text[i] == "{":
+            depth += 1
+        elif text[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[opening : i + 1]
+    problems.append(f"{SOURCE.relative_to(ROOT)}: '{fn}' has unbalanced braces")
+    return None
 
 
 def check_vocabulary(contract: dict) -> None:
-    for stage, fn in (("build", "builder_err_to_py"), ("compile", "compile_err_to_py")):
+    text = SOURCE.read_text()
+    seen: set[str] = set()
+    for stage, mappers in MAPPERS.items():
         declared = set(contract["stages"][stage]["codes"])
-        raised = raised_keywords(fn)
+        raised: set[str] = set()
+        for fn in mappers:
+            body = body_of(text, fn)
+            if body is not None:
+                raised |= set(RAISED.findall(body))
+        seen |= raised
         for code in sorted(raised - declared):
             problems.append(
-                f"{stage}: the binding raises '{code}' but codes.json does not declare it. "
+                f"{stage}: the code raises '{code}' but codes.json does not declare it. "
                 "A consumer cannot handle a code it was never told about."
             )
         for code in sorted(declared - raised):
@@ -45,6 +95,15 @@ def check_vocabulary(contract: dict) -> None:
                 f"{stage}: codes.json declares '{code}' but nothing raises it. "
                 "A consumer branching on it is handling a ghost."
             )
+
+    # A code raised from a function this gate was not told to read is a code that would pass
+    # both checks above by being invisible to them -- the silent half of the drift.
+    for code in sorted(set(RAISED.findall(text)) - seen):
+        problems.append(
+            f"'{code}' is raised in {SOURCE.relative_to(ROOT)} from a function this gate does "
+            "not read. Add that function to MAPPERS in scripts/check_diagnostic_codes.py, "
+            "under the stage it belongs to."
+        )
 
 
 def check_fixture(path: Path, known: set[str]) -> None:

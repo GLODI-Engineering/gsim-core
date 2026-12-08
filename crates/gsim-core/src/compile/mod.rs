@@ -176,12 +176,11 @@ pub enum CompileError {
     /// See [`spec::RETIRED_PARAMS`](super::spec::RETIRED_PARAMS), and
     /// GLODI-Engineering/omni-schematics#283 for the family: *"a symbol offering a field the
     /// compiler will not read is a field a user fills in for nothing."*
-    RetiredParam {
-        block: String,
-        param: String,
-        value: String,
-        supported: Vec<String>,
-    },
+    ///
+    /// Boxed for the reason [`Self::DuplicateName`] gives: it carries five pieces of context,
+    /// `CompileError` is returned by every function in this module, and the common path should
+    /// not pay for the rare one (`clippy::result_large_err`).
+    RetiredParam(Box<RetiredValue>),
     /// An instance sets a parameter its definition does not declare.
     ///
     /// Fatal rather than dropped, and the reason is the same one `general-mna#63` gives for
@@ -295,6 +294,24 @@ pub enum CompileError {
     },
 }
 
+/// A document asking for a value of a parameter this engine retired — see
+/// [`CompileError::RetiredParam`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RetiredValue {
+    /// The block that sets it, as the document names it.
+    pub block: String,
+    /// The block's own `type`, which is what the retirement is declared against — and which
+    /// `docs/contract/fixtures/compile-retired-param.json` records as part of the diagnostic,
+    /// so it is carried here rather than recovered from the message.
+    pub type_name: String,
+    /// The retired parameter's name.
+    pub param: String,
+    /// The value the document asks for, rendered.
+    pub value: String,
+    /// The values this engine does implement.
+    pub supported: Vec<String>,
+}
+
 /// Which two nets claimed one node name — see [`CompileError::DuplicateNet`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NetCollision {
@@ -393,19 +410,18 @@ impl std::fmt::Display for CompileError {
                 f,
                 "subckt instance '{block}' has nothing wired to its port '{port}' -- an X card's connections are positional and cannot have a hole"
             ),
-            CompileError::RetiredParam {
-                block,
-                param,
-                value,
-                supported,
-            } => write!(
+            CompileError::RetiredParam(r) => write!(
                 f,
-                "block '{block}' sets '{param}' to '{value}', which this engine does not implement -- it supports {} ({param} is no longer offered, and a value it cannot honour is refused rather than compiled into the other one)",
-                supported
+                "block '{}' sets '{}' to '{}', which this engine does not implement -- it supports {} ({} is no longer offered, and a value it cannot honour is refused rather than compiled into the other one)",
+                r.block,
+                r.param,
+                r.value,
+                r.supported
                     .iter()
                     .map(|s| format!("'{s}'"))
                     .collect::<Vec<_>>()
-                    .join(" or ")
+                    .join(" or "),
+                r.param
             ),
             CompileError::UndeclaredSubcktParam {
                 block,

@@ -19,6 +19,8 @@
 //! - [`promotion`] — a subcircuit definition declaring that an inner device's value is a
 //!   parameter of the outer component, under a name of its own: the compiler's half of the
 //!   composite component (#112).
+//! - [`diagnostic`] — a refusal as the L4 record of `docs/contract/l4-diagnostics.md`, so a
+//!   binding hands a caller the variant's code and fields instead of a sentence to regex.
 //! - [`layout`] — real autolayout (auto-spacing/collision avoidance), which existed nowhere in
 //!   the codebase before this crate (done — all three Phase 1 deliverables now complete).
 //!
@@ -27,6 +29,7 @@
 
 pub mod compile;
 pub mod contract;
+pub mod diagnostic;
 pub mod document;
 pub mod expr;
 mod fmt;

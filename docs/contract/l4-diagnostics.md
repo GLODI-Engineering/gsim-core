@@ -53,9 +53,11 @@ Rewording a message is **never** a breaking change. Changing a code **always** i
 branches on message text is outside the contract and will break without warning.
 
 The vocabulary is in [`codes.json`](codes.json), and it is **derived, never invented**: it is
-re-extracted from the bindings by `scripts/check-diagnostic-codes.sh`, which fails when a variant
-gains a keyword the contract was not told about, and equally when the contract lists a code that
-nothing raises.
+re-extracted by `scripts/check-diagnostic-codes.sh` from the one mapping both bindings read —
+`crates/gsim-core/src/diagnostic.rs` — which fails when a variant gains a code the contract was
+not told about, and equally when the contract lists a code that nothing raises. That mapping is
+one exhaustive `match` per error type with no `_` arm, so a new variant with no code is a
+compile error rather than a diagnostic reading `unknown`.
 
 ### 2. `where` is in document terms when the producer knows them, netlist terms otherwise
 
@@ -132,12 +134,19 @@ prose is a contract two readers implement two ways — which is how this project
 
 ## Status
 
-This document is the contract. The implementations follow in the binding and engine issues of the
-same milestone: gsim-core#156 (both bindings emit the record), general-simulator#187 and #188
-(the engine), omni-schematics#356 and gsim-tools#27 (the consumers stop guessing).
+This document is the contract. `gsim-core`'s two bindings emit the record (gsim-core#156): a
+`Diagnostic` built from the variant's own data, carried to Python on the exception as
+`e.diagnostic` and to JavaScript on the thrown `Error` as its `diagnostic` property, with the
+message left exactly as it was so no existing caller had to change. The rest of the
+implementation is in the other repositories of the same milestone: general-simulator#187 and
+#188 (the engine), omni-schematics#356 and gsim-tools#27 (the consumers stop guessing).
 
 The `solve` vocabulary in `codes.json` is marked **proposed**: it was derived mechanically from
 `general-simulator`'s `DaeError` so consumers have a complete list to build against today, but
 that repository owns those spellings and gates them in general-simulator#188.
-<!-- anchored: crates/gsim-py/src/lib.rs :: fn compile_err_to_py -->
-<!-- anchored: crates/gsim-py/src/lib.rs :: fn builder_err_to_py -->
+<!-- The mapping this contract's vocabulary is extracted from, and the two bindings that carry
+     the record out of it. -->
+<!-- anchored: crates/gsim-core/src/diagnostic.rs :: pub fn from_compile_error -->
+<!-- anchored: crates/gsim-core/src/diagnostic.rs :: pub fn from_builder_error -->
+<!-- anchored: crates/gsim-py/src/lib.rs :: fn diagnostic_to_py -->
+<!-- anchored: crates/gsim-wasm/src/lib.rs :: fn js_refusal -->

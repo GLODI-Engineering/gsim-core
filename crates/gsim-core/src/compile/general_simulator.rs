@@ -4,7 +4,7 @@
 //! working netlists run through `general-simulator`, not written from the spec alone.
 
 use super::spec::{self, ElementTail, FieldSpec, KindName, SubElement, SubNode, SubTail, TypeSpec};
-use super::{CompileContext, CompileError, CompileOutput, NetlistTarget, Scope};
+use super::{CompileContext, CompileError, CompileOutput, NetlistTarget, RetiredValue, Scope};
 use crate::document::{Block, Endpoint, SubcktDef};
 use serde_json::Value;
 
@@ -243,12 +243,13 @@ fn retired_params(block: &Block) -> Result<(), CompileError> {
         if rendered.is_empty() || supported.contains(&rendered.as_str()) {
             continue;
         }
-        return Err(CompileError::RetiredParam {
+        return Err(CompileError::RetiredParam(Box::new(RetiredValue {
             block: block.id.clone(),
+            type_name: block.r#type.clone(),
             param: (*param_name).to_string(),
             value: rendered,
             supported: supported.iter().map(|s| (*s).to_string()).collect(),
-        });
+        })));
     }
     Ok(())
 }
