@@ -8,6 +8,6 @@ members = [
 
 [workspace.package]
 edition = "2021"
-license = "MIT"
+license = "AGPL-3.0-or-later"
 publish = true
 repository = "https://github.com/GLODI-Engineering/gsim-core"
