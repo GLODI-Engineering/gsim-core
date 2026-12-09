@@ -154,6 +154,13 @@ and `where.element` names the block while `fields.output` keeps the column. It w
 same way on 2026-12-09, from the `LATE_NAN_OUTPUT` deck of general-simulator's
 `diagnostics_cli.rs` (general-simulator#212).
 
+`solve-duty-out-of-range.json` and `solve-table-input-out-of-range.json` are two more `warning`s
+on a run that exits `0`, each reported once per block at the first accepted step it happens on.
+`fields.bound` is the end of the range the value went past: $[0, 1]$ for a duty, the table's first
+or last `x` for a table. They were recorded on 2026-12-09 from a general-simulator binary built at
+`cc87cc4` (general-simulator#213), running the decks of two tests in its `range_warnings_cli.rs`:
+the duty above one and the table read past its last point.
+
 ## Status
 
 This document is the contract. `gsim-core`'s two bindings emit the record (gsim-core#156): a
