@@ -277,6 +277,18 @@ pub enum CompileError {
         block: String,
         port: String,
     },
+    /// A wire at one level of a sheet naming a block that sits at another (gsim-core#190).
+    ///
+    /// Only a subsystem's ports cross its boundary (§11.3). Ids are unique across the file, so
+    /// such a wire *could* be resolved, and once flattened it would connect as if drawn through
+    /// the boundary with no port -- which is why it is refused rather than followed. `wire_in`
+    /// and `block_in` say where each was found: a subsystem block's id, or `<top level>`.
+    SubsystemWireCrossesBoundary {
+        wire: String,
+        block: String,
+        wire_in: String,
+        block_in: String,
+    },
     /// A declared port of a virtual subsystem whose `boundary_block` is absent, or names no
     /// `hierarchy.inport` / `hierarchy.outport` inside the body (§11.3) — so there is nothing
     /// to splice the parent's wires to.
@@ -635,6 +647,15 @@ impl std::fmt::Display for CompileError {
             CompileError::SubsystemDuplicateId { id, first, second } => write!(
                 f,
                 "id '{id}' is used both in {first} and in {second} -- ids must be unique across every level of a sheet (§11.4), because flattening a virtual subsystem puts all levels in one list and a wire naming '{id}' would be ambiguous"
+            ),
+            CompileError::SubsystemWireCrossesBoundary {
+                wire,
+                block,
+                wire_in,
+                block_in,
+            } => write!(
+                f,
+                "wire '{wire}' in {wire_in} connects to block '{block}', which is in {block_in} -- a wire may only connect blocks at its own level, and only a subsystem's ports cross its boundary (§11.3)"
             ),
             CompileError::SubsystemUnknownPort { block, port } => write!(
                 f,
