@@ -167,14 +167,12 @@ pub enum CompileError {
     /// A document sets a parameter this engine once offered and no card reads, with a value
     /// whose behaviour the engine does not implement.
     ///
-    /// `control.pid`'s `form` is the case it was written for: the catalogue offered `parallel`
-    /// or `ideal`, two different transfer functions, and `general-mna`'s `kind=pid` builds the
-    /// parallel sum and only that. Removing the declaration stops the field being *offered*;
-    /// it does nothing for the sheets that already carry `form: "ideal"`, whose author chose a
-    /// transfer function and would go on getting the other one with nothing on screen to say
-    /// so. Those are refused by name instead.
+    /// `control.pid`'s `form` was the case it was written for, and is no longer one: since
+    /// gsim-core#127 both forms compile, so nothing raises this today. The variant, its code
+    /// and its recorded fixture are kept because removing an L4 code is a `schema_version`
+    /// bump that consumers branch on; whether to retire them is gsim-core#185.
     ///
-    /// See [`spec::RETIRED_PARAMS`](super::spec::RETIRED_PARAMS), and
+    /// See [`spec::RETIRED_PARAMS`], and
     /// GLODI-Engineering/omni-schematics#283 for the family: *"a symbol offering a field the
     /// compiler will not read is a field a user fills in for nothing."*
     ///
@@ -194,6 +192,28 @@ pub enum CompileError {
         def: String,
         param: String,
         declared: Vec<String>,
+    },
+    /// An ideal-form `control.pid` with an integral term whose integral time `ti` is zero.
+    ///
+    /// The ideal form is $K_p (1 + \frac{1}{T_i s} + T_d s)$, compiled through
+    /// $K_i = K_p / T_i$, so $T_i = 0$ is an infinite integral gain -- not "no integral
+    /// action", which is how some vendors read it and the opposite of what the formula says.
+    /// Refused by name rather than given either reading (the owner's decision on gsim-core#127).
+    /// "No integral action" has its own spelling, a structure without one (`p` or `pd`), on
+    /// which `ti` is not read at all.
+    PidIntegralTimeZero {
+        block: String,
+    },
+    /// An ideal-form `control.pid` gain that is not a number, so the translation to the
+    /// parallel gains the card takes cannot be computed.
+    ///
+    /// The parallel form passes a parameter's text to the engine untouched, so a value such as
+    /// `"10u"` is the engine's to parse. The ideal form has to do arithmetic on it first, and this
+    /// crate does not parse netlist number suffixes, so the value is refused rather than guessed.
+    PidGainNotANumber {
+        block: String,
+        param: String,
+        value: String,
     },
     /// A `kind=` variant parameter whose value has no mapped `kind=` string.
     UnknownVariant {
@@ -495,6 +515,18 @@ impl std::fmt::Display for CompileError {
             CompileError::UnconnectedSubcktPort { block, port } => write!(
                 f,
                 "subckt instance '{block}' has nothing wired to its port '{port}' -- an X card's connections are positional and cannot have a hole"
+            ),
+            CompileError::PidIntegralTimeZero { block } => write!(
+                f,
+                "block '{block}' is an ideal-form PID with integral time 'ti' = 0, which is an infinite integral gain (ki = kp/ti), not \"no integral action\" -- give 'ti' a non-zero value, or choose structure 'p' or 'pd' for a controller without an integral term"
+            ),
+            CompileError::PidGainNotANumber {
+                block,
+                param,
+                value,
+            } => write!(
+                f,
+                "block '{block}' is an ideal-form PID whose '{param}' is '{value}', which is not a number -- the ideal form is translated to the parallel gains (ki = kp/ti, kd = kp*td) when the netlist is written, so its gains must be plain numbers"
             ),
             CompileError::RetiredParam(r) => write!(
                 f,

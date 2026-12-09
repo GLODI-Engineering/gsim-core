@@ -244,6 +244,28 @@ fn param_from_field(field: &FieldSpec, out: &mut Vec<ParamCapability>) {
         // A `Guarded` field is only emitted when its guard parameter says so, but the parameter
         // it wraps is still one a user can set — so the guard is unwrapped rather than skipped.
         FieldSpec::Guarded { inner, .. } => param_from_field(inner, out),
+        // Every parameter `control.pid`'s gains are computed from. Only `kp` is read on every
+        // card; which of the rest are read depends on `structure` and `form`, so they are
+        // reported as optional -- each is required by some combination and read by no other.
+        FieldSpec::PidGains => {
+            for (param, field, required) in [
+                ("structure", "kp,ki,kd", false),
+                ("form", "ki,kd", false),
+                ("kp", "kp", true),
+                ("ki", "ki", false),
+                ("kd", "kd", false),
+                ("ti", "ki", false),
+                ("td", "kd", false),
+                ("n", "n", false),
+            ] {
+                out.push(ParamCapability {
+                    param: param.to_string(),
+                    field: field.to_string(),
+                    required,
+                    form: ParamForm::Scalar,
+                });
+            }
+        }
         // Everything else is resolved from the document's own wiring or is a fixed token: a
         // front end has nothing to ask for.
         FieldSpec::Literal { .. }

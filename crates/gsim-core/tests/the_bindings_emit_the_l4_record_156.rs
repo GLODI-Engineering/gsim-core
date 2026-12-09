@@ -18,7 +18,7 @@
 //! says why rather than relaxing the comparison, so the exemption has to be deleted on the day
 //! the data arrives.
 
-use gsim_core::compile::{compile, CompileError};
+use gsim_core::compile::{compile, CompileError, RetiredValue};
 use gsim_core::contract::{ComponentContract, ContractRegistry};
 use gsim_core::diagnostic::{Diagnostic, Severity, Stage, RECORD};
 use gsim_core::document::{
@@ -221,17 +221,43 @@ fn a_refused_connection_produces_the_recorded_build_record() {
     );
 }
 
-/// `compile-retired-param.json`, produced by compiling the sheet it describes.
+/// `compile-pid-integral-time-zero.json`, produced by compiling the sheet it describes
+/// (gsim-core#127).
 #[test]
-fn a_retired_parameter_produces_the_recorded_compile_record() {
-    let model = pid_sheet_asking_for_the_ideal_form();
+fn an_ideal_pid_with_no_integral_time_produces_the_recorded_compile_record() {
+    let model = pid_sheet_with_an_ideal_integral_time_of_zero();
     let refusal = compile(&model, "general-simulator")
-        .expect_err("a transfer function the engine does not implement is refused");
+        .expect_err("an infinite integral gain is refused rather than given a reading");
     assert!(
-        matches!(refusal, CompileError::RetiredParam { .. }),
+        matches!(refusal, CompileError::PidIntegralTimeZero { .. }),
         "refused for the wrong reason: {refusal}"
     );
 
+    let produced = serde_json::to_value(Diagnostic::from_compile_error(&refusal)).unwrap();
+    agrees_with(
+        &produced,
+        &fixture("compile-pid-integral-time-zero.json"),
+        &[],
+        &[],
+    );
+}
+
+/// `compile-retired-param.json` still has the shape this crate maps the error to.
+///
+/// Built from the error directly rather than by compiling a sheet: since gsim-core#127 both of
+/// a PID's forms compile, `spec::RETIRED_PARAMS` is empty, and no sheet can provoke this
+/// refusal. The fixture and the code are kept because two consumers test against them and
+/// removing a code is a `schema_version` bump -- gsim-core#185 decides. Until then this pins
+/// that the mapping and the recorded bytes still agree.
+#[test]
+fn the_retired_parameter_record_still_maps_to_its_recorded_shape() {
+    let refusal = CompileError::RetiredParam(Box::new(RetiredValue {
+        block: "pid1".to_string(),
+        type_name: "control.pid".to_string(),
+        param: "form".to_string(),
+        value: "ideal".to_string(),
+        supported: vec!["parallel".to_string()],
+    }));
     let produced = serde_json::to_value(Diagnostic::from_compile_error(&refusal)).unwrap();
     agrees_with(&produced, &fixture("compile-retired-param.json"), &[], &[]);
 }
@@ -297,12 +323,12 @@ fn a_code_is_always_a_real_code() {
     }
 }
 
-fn pid_sheet_asking_for_the_ideal_form() -> Model {
+fn pid_sheet_with_an_ideal_integral_time_of_zero() -> Model {
     let mut params = Map::new();
     for (name, value) in [
         ("kp", json!(1)),
-        ("ki", json!(1)),
-        ("kd", json!(0)),
+        ("ti", json!(0)),
+        ("td", json!(0)),
         ("n", json!(100)),
         ("clamp_lo", json!(-10)),
         ("clamp_hi", json!(10)),
@@ -310,7 +336,7 @@ fn pid_sheet_asking_for_the_ideal_form() -> Model {
     ] {
         params.insert(name.to_string(), value);
     }
-    let mut builder = ModelBuilder::new("m", "A retired parameter is refused", 10);
+    let mut builder = ModelBuilder::new("m", "Ti = 0 is refused", 10);
     builder
         .add_block(NewBlockSpec {
             r#type: "signal.step".to_string(),
