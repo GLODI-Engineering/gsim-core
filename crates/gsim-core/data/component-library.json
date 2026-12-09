@@ -7159,6 +7159,278 @@
       "compiles_to": "power.pwm2"
     },
     {
+      "id": "routing.bus_assignment",
+      "name": "routing.bus_assignment",
+      "aliases": [
+        "bus assignment",
+        "bus_assignment"
+      ],
+      "ports": {
+        "inputs": [
+          {
+            "id": "in",
+            "kind": {
+              "domain": "signal-bus"
+            },
+            "label": "",
+            "offset": 20,
+            "side": "left"
+          }
+        ],
+        "outputs": [
+          {
+            "id": "out",
+            "kind": {
+              "domain": "signal-bus"
+            },
+            "label": "",
+            "offset": 20,
+            "side": "right"
+          }
+        ],
+        "variadic_inputs": {
+          "count_from": "assign",
+          "template": {
+            "id": "set",
+            "kind": {
+              "dims": "scalar",
+              "domain": "signal"
+            },
+            "label": "",
+            "offset": 0,
+            "side": "left"
+          }
+        }
+      },
+      "params": [
+        {
+          "default": "",
+          "description": "Name of a bus type declared at document level (model.bus_types). Its ordered member list is the bundle's membership.",
+          "label": "Bus type",
+          "name": "bus_type",
+          "type": "string"
+        },
+        {
+          "default": [],
+          "description": "Member names to replace, one input pin each. Every other member passes through from the bundle on `in`; none is fabricated or defaulted.",
+          "label": "Assign",
+          "name": "assign",
+          "type": "list"
+        }
+      ],
+      "port_sigs": {
+        "set*": "[1]"
+      },
+      "fidelities": [
+        {
+          "doc": "Bus assignment -- takes a whole bundle in, replaces the members it names, and passes the rest through from that same input (decision 0011, answer 3).",
+          "params": [
+            {
+              "default": "",
+              "doc": "Name of a bus type declared at document level (model.bus_types). Its ordered member list is the bundle's membership.",
+              "id": "bus_type",
+              "type": "string"
+            },
+            {
+              "default": [],
+              "doc": "Member names to replace, one input pin each. Every other member passes through from the bundle on `in`; none is fabricated or defaulted.",
+              "id": "assign",
+              "type": "list"
+            }
+          ],
+          "ports": [
+            {
+              "direction": "in",
+              "id": "in",
+              "kind": "signal-bus",
+              "label": "",
+              "offset": 20,
+              "side": "left"
+            },
+            {
+              "direction": "out",
+              "id": "out",
+              "kind": "signal-bus",
+              "label": "",
+              "offset": 20,
+              "side": "right"
+            }
+          ],
+          "tier": "n_a"
+        }
+      ],
+      "behavior": {
+        "causality": "causal",
+        "domain": "signal",
+        "equation_template": "routing.bus_assignment",
+        "state_count": 0
+      },
+      "paradigm": "routing",
+      "domain": "signal",
+      "version": 1,
+      "compiles_to": "routing.bus_assignment"
+    },
+    {
+      "id": "routing.bus_creator",
+      "name": "routing.bus_creator",
+      "aliases": [
+        "bus creator",
+        "bus_creator",
+        "bus creator (mux-free)"
+      ],
+      "ports": {
+        "inputs": [],
+        "outputs": [
+          {
+            "id": "out",
+            "kind": {
+              "domain": "signal-bus"
+            },
+            "label": "",
+            "offset": 20,
+            "side": "right"
+          }
+        ]
+      },
+      "params": [
+        {
+          "default": "",
+          "description": "Name of a bus type declared at document level (model.bus_types). Its ordered member list is the bundle's membership.",
+          "label": "Bus type",
+          "name": "bus_type",
+          "type": "string"
+        }
+      ],
+      "fidelities": [
+        {
+          "doc": "Bus creator -- bundles one signal per member of the bus type it names onto a single signal-bus wire, in the order that type declares. Resolved into the separate signals before any netlist is emitted (decision 0011); the engine has no bundle.",
+          "params": [
+            {
+              "default": "",
+              "doc": "Name of a bus type declared at document level (model.bus_types). Its ordered member list is the bundle's membership.",
+              "id": "bus_type",
+              "type": "string"
+            }
+          ],
+          "ports": [
+            {
+              "direction": "out",
+              "id": "out",
+              "kind": "signal-bus",
+              "label": "",
+              "offset": 20,
+              "side": "right"
+            }
+          ],
+          "tier": "n_a"
+        }
+      ],
+      "behavior": {
+        "causality": "causal",
+        "domain": "signal",
+        "equation_template": "routing.bus_creator",
+        "state_count": 0
+      },
+      "paradigm": "routing",
+      "domain": "signal",
+      "version": 1,
+      "compiles_to": "routing.bus_creator"
+    },
+    {
+      "id": "routing.bus_selector",
+      "name": "routing.bus_selector",
+      "aliases": [
+        "bus selector",
+        "bus_selector"
+      ],
+      "ports": {
+        "inputs": [
+          {
+            "id": "in",
+            "kind": {
+              "domain": "signal-bus"
+            },
+            "label": "",
+            "offset": 20,
+            "side": "left"
+          }
+        ],
+        "outputs": [],
+        "variadic_outputs": {
+          "count_from": "select",
+          "template": {
+            "id": "out",
+            "kind": {
+              "dims": "scalar",
+              "domain": "signal"
+            },
+            "label": "",
+            "offset": 0,
+            "side": "right"
+          }
+        }
+      },
+      "params": [
+        {
+          "default": "",
+          "description": "Name of a bus type declared at document level (model.bus_types). Its ordered member list is the bundle's membership.",
+          "label": "Bus type",
+          "name": "bus_type",
+          "type": "string"
+        },
+        {
+          "default": [],
+          "description": "Member names to break out, one output pin each. Selection is by name; a name the bus type does not declare is refused.",
+          "label": "Select",
+          "name": "select",
+          "type": "list"
+        }
+      ],
+      "port_sigs": {
+        "out*": "[1]"
+      },
+      "fidelities": [
+        {
+          "doc": "Bus selector -- breaks the named members out of a bundle, one output pin per name. Never selects by position (decision 0011, answer 1).",
+          "params": [
+            {
+              "default": "",
+              "doc": "Name of a bus type declared at document level (model.bus_types). Its ordered member list is the bundle's membership.",
+              "id": "bus_type",
+              "type": "string"
+            },
+            {
+              "default": [],
+              "doc": "Member names to break out, one output pin each. Selection is by name; a name the bus type does not declare is refused.",
+              "id": "select",
+              "type": "list"
+            }
+          ],
+          "ports": [
+            {
+              "direction": "in",
+              "id": "in",
+              "kind": "signal-bus",
+              "label": "",
+              "offset": 20,
+              "side": "left"
+            }
+          ],
+          "tier": "n_a"
+        }
+      ],
+      "behavior": {
+        "causality": "causal",
+        "domain": "signal",
+        "equation_template": "routing.bus_selector",
+        "state_count": 0
+      },
+      "paradigm": "routing",
+      "domain": "signal",
+      "version": 1,
+      "compiles_to": "routing.bus_selector"
+    },
+    {
       "id": "routing.from",
       "name": "routing.from",
       "aliases": [

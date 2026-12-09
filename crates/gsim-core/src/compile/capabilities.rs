@@ -51,8 +51,8 @@ pub struct Capabilities {
     /// The rating vocabulary, once, for the whole manifest — see [`RatingsCapability`].
     pub ratings: RatingsCapability,
     /// The components the **editor** owns rather than any library: Goto/From, a ground, a wire
-    /// junction, a scope, a `.SUBCKT` boundary. See [`super::spec::is_universal`] for what
-    /// qualifies.
+    /// junction, a scope, a `.SUBCKT` boundary, the two subsystem boundary ports and the three
+    /// bus blocks. See [`super::spec::is_universal`] for what qualifies.
     ///
     /// Carried separately from [`Self::types`] because the answer a front end needs about these
     /// is not "how does this engine spell it" — no engine spells them, they never reach a

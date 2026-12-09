@@ -160,6 +160,14 @@ pub enum Arity {
     /// both drive their `for_each` from `range(params.<n>)`, so the emitted `inputs=` list must
     /// use the same number.
     ParamCount(&'static str),
+    /// The number of **names** in an ordered name list — a JSON array, or a comma-separated
+    /// string, which are the two spellings a bus member list arrives in (see
+    /// [`super::bus::name_list`]).
+    ///
+    /// Not [`Self::ParamLen`], and the difference is the string arm: that one counts
+    /// *characters*, because `control.sum`'s `signs` really is `"++"` for two inputs. Counting
+    /// `"a, b"` the same way would give a `routing.bus_selector` four output pins.
+    NameListLen(&'static str),
     /// The column count of a matrix parameter. `general-mna`'s
     /// `parse_matrix_or_vector_shorthand` accepts either a real matrix (`b=[[1,0],[0,1]]`,
     /// `n x p` for `p` inputs) or a **flat vector as SISO shorthand** (`b=[1,0]` means one
@@ -182,6 +190,10 @@ impl Arity {
                 Value::String(s) => Some(s.chars().filter(|c| !c.is_whitespace()).count()),
                 _ => None,
             },
+            Arity::NameListLen(p) => {
+                let value = block.params.get(*p)?;
+                Some(super::bus::name_list(Some(value)).len())
+            }
             Arity::ParamCount(p) => {
                 let n = block.params.get(*p)?.as_f64()?;
                 (n >= 0.0).then_some(n as usize)
@@ -1036,6 +1048,42 @@ pub const REGISTRY: &[TypeSpec] = &[
     TypeSpec {
         structural: true,
         ..TypeSpec::empty("hierarchy.outport")
+    },
+    // The three bus blocks. Universal for the same reason a Goto is — bundling signals onto one
+    // wire is a *wire* concept, it means the same thing on every sheet, and `super::bus`
+    // resolves it into the N plain signals the bundle was built from before any target is
+    // called. The engine gains no bundle: a `kind=` field takes one signal reference, and after
+    // that pass one signal reference is all it is handed. See
+    // `docs/decisions/0011-the-bus-type.md`.
+    //
+    // A creator's member inputs are `in0..in{n-1}`, one per member of the *declared* type, so
+    // their count is not a parameter of this block and there is no arity here to read it from.
+    // Its `out` is declared for the reason `routing.from`'s is: `Scope::peer_of` prefers a peer
+    // with a known output, and a bundle's source has to win that preference like any other
+    // driver. The recorded name is never emitted -- `ref_name` substitutes the real driver.
+    TypeSpec {
+        structural: true,
+        output_ports: &["out"],
+        ..TypeSpec::empty("routing.bus_creator")
+    },
+    // A selector's pins are per-instance: one per entry of its own `select` list, which names
+    // the members it breaks out. `NameListLen` rather than `ParamLen` because the list is
+    // commas, not characters -- see that variant.
+    TypeSpec {
+        structural: true,
+        dynamic_outputs: Some(DynamicOutputs {
+            prefix: "out",
+            arity: Arity::NameListLen("select"),
+            // No `outputs=` list to name: nothing of this block reaches a card, so the only
+            // use of these ids is resolving a reference back to the member's real driver.
+            names_param: None,
+        }),
+        ..TypeSpec::empty("routing.bus_selector")
+    },
+    TypeSpec {
+        structural: true,
+        output_ports: &["out"],
+        ..TypeSpec::empty("routing.bus_assignment")
     },
     // -- passives -----------------------------------------------------------
     rc!("passive.resistor", 'R', TWO_PIN, "R"),
@@ -2410,6 +2458,10 @@ pub fn lookup(type_name: &str) -> Option<&'static TypeSpec> {
 /// (which only *names* the reference net), a wire junction (which the front end splices in when
 /// a branch lands on a conductor), a scope (a display concern), and a `.SUBCKT` boundary.
 ///
+/// A bus block is universal for the same reason, one level up: bundling signals onto one wire
+/// says nothing about any engine, and `super::bus` resolves a bundle into the N plain signals it
+/// was built from before a target is called — see `docs/decisions/0011-the-bus-type.md`.
+///
 /// These are the schematic's own vocabulary. The editor owns them, which has a consequence this
 /// crate is responsible for: **every target must support them**, because they are not the
 /// target's components to support or decline. A sheet can contain a Goto whatever it compiles
@@ -2420,7 +2472,8 @@ pub fn lookup(type_name: &str) -> Option<&'static TypeSpec> {
 /// By never handing them to a target in the first place. The pipeline resolves each one into
 /// something target-independent *before* [`super::NetlistTarget::emit`] is called —
 /// [`super::routing::resolve_scope`] turns Goto/From into the redirect table on
-/// [`super::Scope::from_source`], the net walk merges the conductors meeting at a junction, and
+/// [`super::Scope::from_source`], [`super::bus::resolve_scope`] turns a bundle into the one on
+/// [`super::Scope::bus_source`], the net walk merges the conductors meeting at a junction, and
 /// a ground becomes [`super::nets::REFERENCE_NET`] — and then [`super::Scope::emittable`] leaves
 /// them out of what a target iterates.
 ///

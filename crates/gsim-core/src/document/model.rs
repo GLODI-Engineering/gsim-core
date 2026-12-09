@@ -47,6 +47,53 @@ pub struct ModelParam {
     pub extra: Map<String, Value>,
 }
 
+/// One **bus type**: an ordered list of member names, declared once at document level and
+/// referenced by name from every `routing.bus_*` block that carries that bundle.
+///
+/// Declared rather than inferred, which is the whole point — see
+/// `docs/decisions/0011-the-bus-type.md`. A type read off whatever happens to be wired into a
+/// `routing.bus_creator` would make a sheet's meaning depend on wire order; a type named at
+/// document level means the same thing from wherever the bundle is read, including from inside
+/// a [`SubcktDef`] body, which shares this one table.
+///
+/// `members` is **ordered**, and the order is part of the type: it fixes the document's
+/// canonical form and the order a creator's input pins are drawn in. Nothing *selects* by that
+/// order — a selector and an assignment both name the members they touch — so renaming a member
+/// is an edit to one declaration and the names that reference it, never a silent reshuffle of
+/// what a pin carries.
+///
+/// **Flat.** A member is one plain signal; a bundle may not contain a bundle. Decision 0011
+/// records why, and what would have to be answered before that changed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BusType {
+    /// The name a `routing.bus_*` block's `bus_type` parameter refers to.
+    pub name: String,
+    /// The members, in declared order. Names are unique and non-blank; a declaration that
+    /// breaks either is refused at compile time rather than resolved by first match
+    /// ([`crate::compile::CompileError::InvalidBusType`]).
+    #[serde(default)]
+    pub members: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doc: Option<String>,
+    /// See [`Model::extra`].
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl BusType {
+    pub fn new(
+        name: impl Into<String>,
+        members: impl IntoIterator<Item = impl Into<String>>,
+    ) -> BusType {
+        BusType {
+            name: name.into(),
+            members: members.into_iter().map(Into::into).collect(),
+            doc: None,
+            extra: Map::new(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Model {
     pub id: String,
@@ -64,6 +111,14 @@ pub struct Model {
     /// document written before this field existed still loads unchanged.
     #[serde(default)]
     pub subckt_defs: Vec<SubcktDef>,
+    /// The bus types this document declares — see [`BusType`] and
+    /// `docs/decisions/0011-the-bus-type.md`.
+    ///
+    /// Absent, not `[]`, when a document declares none: a sheet written before this field
+    /// existed round-trips byte for byte, the same guarantee [`Self::role`] and
+    /// [`Self::code_build`] carry.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bus_types: Vec<BusType>,
     /// `None` means `Schematic` (§4.1) — and, on write, `None` stays absent from the emitted
     /// JSON (`skip_serializing_if`), not materialized to `"schematic"`, so the byte-exact
     /// roundtrip guarantee holds for every document written before this field existed.
@@ -117,6 +172,7 @@ impl Model {
             blocks: Vec::new(),
             wires: Vec::new(),
             subckt_defs: Vec::new(),
+            bus_types: Vec::new(),
             role: None,
             code_build: None,
             lines: Vec::new(),
@@ -264,6 +320,27 @@ mod tests {
         assert!(!text.contains("\"role\""));
         let reloaded = GsimSchDocument::from_json(&text).unwrap();
         assert_eq!(reloaded.model.role, None);
+    }
+
+    #[test]
+    fn a_declared_bus_type_round_trips_and_is_absent_when_none_is_declared() {
+        let doc = GsimSchDocument::new(Model::new("m", "My Model", 10));
+        let text = doc.to_json_pretty().unwrap();
+        assert!(
+            !text.contains("\"bus_types\""),
+            "a document declaring no bus type must serialise exactly as it did before the \
+             field existed: {text}"
+        );
+
+        let mut model = Model::new("m", "My Model", 10);
+        model.bus_types = vec![BusType::new("abc", ["a", "b", "c"])];
+        let text = GsimSchDocument::new(model).to_json_pretty().unwrap();
+        let reloaded = GsimSchDocument::from_json(&text).unwrap();
+        assert_eq!(
+            reloaded.model.bus_types,
+            vec![BusType::new("abc", ["a", "b", "c"])],
+            "the member order is part of the type, so it survives a round trip"
+        );
     }
 
     #[test]

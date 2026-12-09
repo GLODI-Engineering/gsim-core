@@ -36,7 +36,7 @@ pub use builder::{
 };
 pub use code_build::{CodeBuild, CodeBuildStep, CodeDefine};
 pub use model::{
-    DocumentLoadError, GsimSchDocument, Model, ModelParam, ModelRole, WrongSchemaVersion,
+    BusType, DocumentLoadError, GsimSchDocument, Model, ModelParam, ModelRole, WrongSchemaVersion,
 };
 pub use number_form::{attach, attach_block_params, declared_form, DeclaredForm, WrongForm};
 pub use paradigm::Paradigm;

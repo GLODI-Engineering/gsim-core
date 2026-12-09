@@ -18,6 +18,7 @@
 //! Netlist emission logic lives here, in `gsim-core`, not in a binding — `AGENTS.md`'s "one
 //! implementation, thin bindings" rule.
 
+pub mod bus;
 pub mod capabilities;
 pub mod code_build;
 pub mod library;
@@ -279,6 +280,76 @@ pub enum CompileError {
     /// [`nets`]'s own sanitisation is lossy: every non-alphanumeric character becomes `_`, so
     /// `V-OUT` and `V_OUT` are one name.
     DuplicateNet(Box<NetCollision>),
+    /// A `routing.bus_*` block naming a bus type the document does not declare at model level
+    /// — `docs/decisions/0011-the-bus-type.md`'s answer 4, enforced.
+    ///
+    /// Fatal, and reported on the block rather than on whatever reads the bundle: a bus type is
+    /// *declared*, never inferred from what is wired into a creator, so a name with no
+    /// declaration behind it is a mistake with one place to fix it. `declared` carries the
+    /// names the document does declare, which is the list a front end offers in its place.
+    UnknownBusType {
+        block: String,
+        bus_type: String,
+        declared: Vec<String>,
+    },
+    /// A declared bus type a bundle cannot be resolved against: no members, a blank member
+    /// name, or one member name twice.
+    ///
+    /// The duplicate is the case worth naming. Selection is by name (answer 1), so two members
+    /// called `i_a` would make the first win and the second unreachable — a member a user wired
+    /// a driver into and that nothing can read, with nothing on screen to say so. `block` is
+    /// the block that referenced the declaration, since a declaration has no position of its
+    /// own for an editor to outline.
+    InvalidBusType {
+        block: String,
+        bus_type: String,
+        reason: String,
+    },
+    /// A selector naming a member the declared type does not list, or an assignment assigning
+    /// to one.
+    ///
+    /// Refused rather than created. An assignment "never fabricates a member and never invents
+    /// a default" (0011's answer 3): if assigning an undeclared name added it to the bundle,
+    /// the bundle's membership would depend on which blocks happened to be on the sheet, which
+    /// is the inference answer 4 rules out — one level down.
+    ///
+    /// Boxed for the reason [`Self::DuplicateName`] is: it carries four names and the declared
+    /// list, and every `Result` in this module would otherwise pay for the rarest variant
+    /// (`clippy::result_large_err`).
+    UnknownBusMember(Box<UnknownMember>),
+    /// The bundle reaching a bus block was built against a different declared type.
+    ///
+    /// Two sheets' worth of members under one wire is not a conversion this crate can perform:
+    /// the two types may share no member at all, and a member that happens to be in both is
+    /// still a different author's statement. Refused where the mismatch is, naming both blocks.
+    BusTypeMismatch {
+        block: String,
+        bus_type: String,
+        source_block: String,
+        source_bus_type: String,
+    },
+    /// A bundle port driven by something that produces no bundle — a plain signal source, a
+    /// selector's own member output, any ordinary block.
+    ///
+    /// Fatal rather than resolved as a one-member bundle. A bundle is the declared type's whole
+    /// member list; taking whatever happened to be wired in as its contents is exactly the
+    /// inference 0011's answer 4 rules out.
+    NotABusSource {
+        block: String,
+        port: String,
+        source_block: String,
+        source_type: String,
+    },
+    /// A bundle that is (transitively) assigned from itself — a `routing.bus_assignment` whose
+    /// own output reaches its bundle input, so the member it passes through has no origin.
+    ///
+    /// [`Self::CyclicFromTag`]'s sibling, and refused for the same reason: a connection that
+    /// closes a loop with nothing in it has no value to carry, and following it is how a
+    /// compiler hangs instead of reporting.
+    CyclicBus {
+        block: String,
+        member: String,
+    },
     /// A rating on a block the engine would refuse it on, or one that is not a limit at all.
     ///
     /// Caught here rather than left to the engine on purpose: a rating is written in the
@@ -310,6 +381,21 @@ pub struct RetiredValue {
     pub value: String,
     /// The values this engine does implement.
     pub supported: Vec<String>,
+}
+
+/// A bus member a declared type does not list — see [`CompileError::UnknownBusMember`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnknownMember {
+    /// The block that names it, as the document names the block.
+    pub block: String,
+    /// Which list it was written in: `select` on a selector, `assign` on an assignment.
+    pub param: String,
+    /// The name that is not a member.
+    pub member: String,
+    /// The declared type it was looked for in.
+    pub bus_type: String,
+    /// What that type does declare, in declared order — the list a front end offers instead.
+    pub declared: Vec<String>,
 }
 
 /// Which two nets claimed one node name — see [`CompileError::DuplicateNet`].
@@ -497,6 +583,76 @@ impl std::fmt::Display for CompileError {
                 f,
                 "port '{block}.{port}' must reference a block output, but the wire on it lands on '{peer_block}.{peer_port}', which drives nothing -- fan out from the driving block's own output port instead of chaining from another consumer's input"
             ),
+            CompileError::UnknownBusType {
+                block,
+                bus_type,
+                declared,
+            } => write!(
+                f,
+                "block '{block}' {} -- a bus type is declared once at document level (model.bus_types) and referred to by name, never inferred from what is wired into the creator. This document declares {}",
+                if bus_type.is_empty() {
+                    "names no bus type".to_string()
+                } else {
+                    format!("names bus type '{bus_type}', which this document does not declare")
+                },
+                if declared.is_empty() {
+                    "none".to_string()
+                } else {
+                    declared
+                        .iter()
+                        .map(|name| format!("'{name}'"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                }
+            ),
+            CompileError::InvalidBusType {
+                block,
+                bus_type,
+                reason,
+            } => write!(
+                f,
+                "bus type '{bus_type}', referred to by block '{block}', {reason} -- fix the declaration in model.bus_types"
+            ),
+            CompileError::UnknownBusMember(m) => write!(
+                f,
+                "block '{}' {} '{}' in its '{}' list, which bus type '{}' does not declare (it declares {}) -- a bus block names members, so a name with no member behind it is refused rather than added to the bundle",
+                m.block,
+                if m.param == "assign" {
+                    "assigns to"
+                } else {
+                    "selects"
+                },
+                m.member,
+                m.param,
+                m.bus_type,
+                m.declared
+                    .iter()
+                    .map(|name| format!("'{name}'"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            CompileError::BusTypeMismatch {
+                block,
+                bus_type,
+                source_block,
+                source_bus_type,
+            } => write!(
+                f,
+                "block '{block}' reads bus type '{bus_type}', but the bundle wired into it comes from '{source_block}', which carries bus type '{source_bus_type}' -- two declared types are two different member lists, so give both blocks the same bus_type or build a second bundle"
+            ),
+            CompileError::NotABusSource {
+                block,
+                port,
+                source_block,
+                source_type,
+            } => write!(
+                f,
+                "port '{block}.{port}' needs a bundle, but it is driven by '{source_block}', a '{source_type}', which drives a plain signal -- a bundle comes from a routing.bus_creator or a routing.bus_assignment and from nothing else"
+            ),
+            CompileError::CyclicBus { block, member } => write!(
+                f,
+                "block '{block}' reads member '{member}' of a bundle that is assigned from itself -- a routing.bus_assignment passes a member through from the bundle wired into it, so a loop leaves that member with no origin at all"
+            ),
             CompileError::DuplicateName(collision) => {
                 let NameCollision {
                     name,
@@ -677,6 +833,12 @@ pub struct Scope<'a> {
     /// on a `From` is rewritten to the real upstream source, leaving neither routing block with
     /// any netlist footprint. See [`routing`].
     pub from_source: BTreeMap<String, Endpoint>,
+    /// Bus lowering, already resolved: `(routing.bus_selector id, output port id)` -> the
+    /// endpoint that really drives that member of the bundle, chased through every creator,
+    /// assignment pass-through and Goto hop in between. Consulted by [`Scope::ref_name`] so a
+    /// reference landing on a selector's pin renders the upstream driver's own name, leaving
+    /// none of the three bus blocks with any netlist footprint. See [`bus`].
+    pub bus_source: bus::BusSources,
 }
 
 impl Scope<'_> {
@@ -688,12 +850,12 @@ impl Scope<'_> {
     /// editor owns and this pipeline has already resolved.
     ///
     /// A [`NetlistTarget`] iterates this, not [`Self::blocks`]. The difference is the contract
-    /// in [`spec::is_universal`]: a Goto, a ground, a junction, a scope and a `.SUBCKT` boundary
-    /// are the schematic's own vocabulary rather than any library's devices, so every target has
-    /// to support them — and the way this crate guarantees that is by resolving them into
-    /// something target-independent first (the [`Self::from_source`] redirect table, the
-    /// reference net, the merged conductors at a junction) and then not offering them for
-    /// emission at all.
+    /// in [`spec::is_universal`]: a Goto, a ground, a junction, a scope, a `.SUBCKT` boundary
+    /// and a bus block are the schematic's own vocabulary rather than any library's devices, so
+    /// every target has to support them — and the way this crate guarantees that is by resolving
+    /// them into something target-independent first (the [`Self::from_source`] redirect table,
+    /// the [`Self::bus_source`] one, the reference net, the merged conductors at a junction) and
+    /// then not offering them for emission at all.
     ///
     /// Use [`Self::blocks`] for connectivity work, where a universal component is exactly what
     /// you are looking for. Use this for anything that writes a card.
@@ -745,6 +907,14 @@ impl Scope<'_> {
         // chased, so one substitution is enough and every case below -- def boundary,
         // vector-output rejection, output naming -- then sees the real source endpoint.
         let peer = self.from_source.get(&peer.block).unwrap_or(peer);
+        // Bus lowering ([`bus`]), the same substitution one level more specific: a reference
+        // that lands on a `routing.bus_selector`'s pin means the driver of that *member*, so
+        // the table is keyed by the pin -- one selector's pins carry different members. Already
+        // fully chased too, so one substitution is enough here as well.
+        let peer = self
+            .bus_source
+            .get(&(peer.block.clone(), peer.port.clone()))
+            .unwrap_or(peer);
         if let Some(def) = self.def {
             if peer.block == def.id {
                 return Ok(peer.port.clone());
@@ -873,6 +1043,7 @@ fn build_scope<'a>(
         outputs,
         def,
         from_source: BTreeMap::new(),
+        bus_source: bus::BusSources::new(),
     };
     // Goto/From lowering runs here — after `outputs` (the chase uses `peer_of`, whose
     // driver-preference consults it) and before any target ever calls `ref_name`. Doing it as
@@ -880,6 +1051,12 @@ fn build_scope<'a>(
     // (`in=`, `inputs=`, `ctrl=`, `gate=`, an `X` card's positional connections) picks up the
     // substitution for free, and an unresolved tag fails compilation even if nothing reads it.
     scope.from_source = resolve_from_sources(&scope)?;
+    // Bus lowering runs *after* Goto/From, because a bundle may legally travel by tag
+    // (`signal-bus` is in `routing::ROUTABLE_KINDS`) and the chase follows that hop through
+    // `from_source`. Like Goto/From it happens here rather than in an emitter, so every
+    // `field=` shape picks the substitution up for free and a bundle nothing can resolve fails
+    // compilation whether or not a target would have read it.
+    scope.bus_source = bus::resolve_scope(&scope, model)?;
     refuse_unstamped_ports_that_mean_nothing(&scope, &refs)?;
     Ok(scope)
 }
