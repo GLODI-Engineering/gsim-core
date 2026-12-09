@@ -32,16 +32,16 @@
         "ic": {
           "V": 0
         },
+        "ratings": {
+          "i_max": 3
+        },
         "label": "load",
-        "comment_after": [
-          "and again"
-        ],
         "comment_before": [
           "measured"
         ],
-        "ratings": {
-          "i_max": 3
-        }
+        "comment_after": [
+          "and again"
+        ]
       }
     ],
     "wires": [

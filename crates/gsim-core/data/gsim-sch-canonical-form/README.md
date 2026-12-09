@@ -6,10 +6,10 @@ Two files from the repository that owns the `.gsim_sch` format, copied here **by
 |---|---|
 | Source | `GLODI-Engineering/omni-schematics`, `docs/contract/gsim-sch-canonical-form/` |
 | Spec | `docs/specs/gsim-sch-format.md` §17.4 (key order) and §17.5 (number text) |
-| Commit | `cc34e8b879e9eeb8be4595d16f747160703a386a` (omni-schematics#370) |
-| Issue here | gsim-core#168; upstream omni-schematics#272 |
-| `key-order.json` | 36 object types, each with its declared key order and what its object-valued keys hold. **Generated** upstream from `gsim_sch.schema.json`. |
-| `numbers.json` | 22 `(value, text, real_text)` vectors. **Hand-written** upstream. |
+| Commit | `bcd1b60234377f8f987fabf501849034f88c49e5` (omni-schematics#375); first copied at `cc34e8b879e9eeb8be4595d16f747160703a386a` (omni-schematics#370) |
+| Issue here | gsim-core#168 (first copy), gsim-core#180 (re-copy); upstream omni-schematics#272 and #368 |
+| `key-order.json` | 37 object types, each with its declared key order and what its object-valued keys hold. **Generated** upstream from `gsim_sch.schema.json`. Re-copied at `bcd1b60` because omni-schematics#375 declared four fields this crate already wrote: `model.bus_types` (a new `BusType` object: `name`, `members`, `doc`) and a block's `ratings`, `comment_before` and `comment_after`. Before that, they were undeclared, so they were written after the declared keys, lexicographically, which was not where the editor writes them. |
+| `numbers.json` | 22 `(value, text, real_text)` vectors. **Hand-written** upstream. Byte-identical at `bcd1b60` and `cc34e8b8`, so the re-copy did not touch it. |
 
 ## Why they are copied and not fetched, and why this is the same arrangement in reverse
 

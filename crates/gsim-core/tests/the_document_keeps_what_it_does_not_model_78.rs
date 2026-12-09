@@ -238,6 +238,11 @@ fn a_field_no_struct_models_survives_at_every_level_of_the_tree() {
 /// `blocks[].ratings` and the two comment slots, `nets[].name`) and no number -- this fixture
 /// happens to carry none whose text the two rules spell differently. See the journal entry for
 /// 2026-12-09 and `data/gsim-sch-canonical-form/README.md`.
+///
+/// **It moved again at #180**, by three keys and no number. omni-schematics#375 declared
+/// `ratings`, `comment_before` and `comment_after` in the schema. Until then they were unknown
+/// keys, written after the declared ones in lexicographic order. Now they go in their declared
+/// slots: `ratings` after `ic`, then the two comments after `label`.
 #[test]
 fn a_document_using_none_of_it_serializes_byte_for_byte_as_the_canonical_form_says() {
     const INPUT: &str = include_str!("fixtures/golden_input.json");
