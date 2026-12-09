@@ -148,6 +148,12 @@ that **completed**: the engine writes it beside exit code `0`. It was recorded o
 general-simulator's own binary running the deck of its `sample_period_below_step_cli.rs` test
 (general-simulator#183), byte-identical as JSON to what that run wrote to its event stream.
 
+`solve-non-finite-block-output.json` is a located solve `error` that is not a `DaeError`: the
+engine's CLI abandons the run with exit code `4` when a block output stops being a finite number,
+and `where.element` names the block while `fields.output` keeps the column. It was recorded the
+same way on 2026-12-09, from the `LATE_NAN_OUTPUT` deck of general-simulator's
+`diagnostics_cli.rs` (general-simulator#212).
+
 ## Status
 
 This document is the contract. `gsim-core`'s two bindings emit the record (gsim-core#156): a
