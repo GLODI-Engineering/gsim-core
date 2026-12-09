@@ -7,7 +7,8 @@
 //! buy — it is a way of saying *this signal continues over there*, and it means the same thing
 //! on every sheet whatever engine the sheet is bound for. So are a ground symbol, a wire
 //! junction, a scope, a `.SUBCKT` boundary, the two ports that mark a subsystem's boundary
-//! from the inside, and the three bus blocks — a bundle is a way of drawing N signals on one
+//! from the inside, a virtual subsystem — blocks drawn together, flattened into its contents —
+//! and the three bus blocks — a bundle is a way of drawing N signals on one
 //! wire, and it resolves into those N signals before any target is called
 //! (`docs/decisions/0011-the-bus-type.md`).
 //!
@@ -158,6 +159,17 @@ fn sheet_with_every_universal_component() -> gsim_core::document::Model {
         params(&[("id", json!("out1")), ("kind", json!("signal"))]),
     );
 
+    // A virtual subsystem, empty: grouping is flattened away before any target is called, so
+    // what this sweep asks of it is the same as of the rest -- that no card names it. Its
+    // contents and its ports are `a_virtual_subsystem_is_flattened_88.rs`'s subject.
+    add(
+        &mut b,
+        "sub1",
+        "hierarchy.subsystem.virtual",
+        Paradigm::Hierarchy,
+        Map::new(),
+    );
+
     // The bus: a two-member type declared at document level, a creator bundling both members,
     // an assignment replacing one of them, and a selector breaking that one back out into a
     // block whose card carries an `in=` reference -- which is where the resolution shows.
@@ -295,6 +307,11 @@ fn the_registry_names_every_universal_component_once() {
         "the subsystem boundary ports only mark an interface, like a .SUBCKT boundary: {types:?}"
     );
     assert!(
+        types.contains(&"hierarchy.subsystem.virtual"),
+        "a virtual subsystem is drawing hierarchy, flattened before any target -- decision \
+         0008: {types:?}"
+    );
+    assert!(
         types.contains(&"routing.bus_creator")
             && types.contains(&"routing.bus_selector")
             && types.contains(&"routing.bus_assignment"),
@@ -347,7 +364,7 @@ fn no_target_emits_a_component_the_editor_owns() {
         );
 
         for block_id in [
-            "gnd", "scope1", "g1", "f1", "j1", "in1", "out1", "bus1", "busasg1", "bussel1",
+            "gnd", "scope1", "g1", "f1", "j1", "in1", "out1", "bus1", "busasg1", "bussel1", "sub1",
         ] {
             for line in out.netlist.lines() {
                 let card = line.trim();

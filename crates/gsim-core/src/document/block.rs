@@ -3,6 +3,7 @@
 //! before writing this — same id/type patterns, same required fields).
 
 use super::paradigm::Paradigm;
+use super::subsystem::SubsystemModel;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -163,9 +164,20 @@ pub struct Block {
     /// list, and `connect()` deliberately does not validate port existence against a catalogue.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subckt_ref: Option<String>,
-    /// See [`super::Model::extra`]. `subsystem` -- an entire nested model, which this crate
-    /// deliberately does not interpret -- lands here and survives a round trip as an opaque
-    /// value (#78).
+    /// The nested model of a `hierarchy.subsystem.*` block (§11), typed since gsim-core#88 so
+    /// that a `hierarchy.subsystem.virtual` can be flattened by the compiler.
+    ///
+    /// Three states, because the format has three: `None` is an absent key, `Some(None)` is
+    /// `"subsystem": null` (which the editor writes on every other block), and `Some(Some(_))`
+    /// is a body. Each is written back as it was read. See [`super::SubsystemModel`] for how
+    /// the body itself keeps what it does not model.
+    #[serde(
+        default,
+        deserialize_with = "super::subsystem::present_or_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub subsystem: Option<Option<Box<SubsystemModel>>>,
+    /// See [`super::Model::extra`].
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -193,6 +205,12 @@ pub struct NewBlock {
 }
 
 impl Block {
+    /// The nested model, when this block carries one — `None` for an absent key and for
+    /// `"subsystem": null` alike.
+    pub fn subsystem_model(&self) -> Option<&SubsystemModel> {
+        self.subsystem.as_ref()?.as_deref()
+    }
+
     /// Validates id/type patterns and rotation before construction — matching
     /// `gsim_model.block.Block._validate_id_and_type`'s fail-fast-at-construction behavior,
     /// not deferred to a later schema pass.
@@ -224,6 +242,7 @@ impl Block {
             source: spec.source,
             build: spec.build,
             subckt_ref: spec.subckt_ref,
+            subsystem: None,
             extra: Map::new(),
         })
     }
@@ -297,6 +316,35 @@ mod tests {
         assert!(!json.contains("comment_"), "{json}");
         let json = serde_json::to_string(&many).unwrap();
         assert!(json.contains(r#""comment_after":["a","b"]"#), "{json}");
+    }
+
+    #[test]
+    fn a_subsystem_key_is_read_and_written_back_in_whichever_of_its_three_states_it_was() {
+        let base = r#"{"id":"S1","type":"hierarchy.subsystem.virtual","paradigm":"hierarchy",
+                       "domain":"signal","position":[0,0]"#;
+        let absent: Block = serde_json::from_str(&format!("{base}}}")).unwrap();
+        assert!(absent.subsystem.is_none());
+        assert!(!serde_json::to_string(&absent)
+            .unwrap()
+            .contains(r#""subsystem":"#));
+
+        let null: Block = serde_json::from_str(&format!(r#"{base},"subsystem":null}}"#)).unwrap();
+        assert!(matches!(null.subsystem, Some(None)));
+        assert!(serde_json::to_string(&null)
+            .unwrap()
+            .contains(r#""subsystem":null"#));
+
+        let body = r#""subsystem":{"id":"in","blocks":[],"ports":[{"id":"in1","direction":"in",
+                      "kind":"signal","boundary_block":"b1"}],"future":1}"#;
+        let full: Block = serde_json::from_str(&format!("{base},{body}}}")).unwrap();
+        let model = full.subsystem_model().unwrap();
+        assert_eq!(model.ports()[0].boundary_block.as_deref(), Some("b1"));
+        assert!(model.wires.is_none(), "an absent key stays absent");
+        let json = serde_json::to_string(&full).unwrap();
+        assert!(
+            json.contains(r#""future":1"#) && !json.contains("wires"),
+            "{json}"
+        );
     }
 
     #[test]

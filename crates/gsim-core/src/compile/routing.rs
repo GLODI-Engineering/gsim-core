@@ -9,25 +9,25 @@
 //! produce is a redirect table that [`super::Scope::ref_name`] consults when a `field=`
 //! reference lands on a `From`.
 //!
-//! # Visibility: a deliberate, documented scope limitation
+//! # Visibility (§10.1)
 //!
-//! §10.1 gives a Goto three visibilities — `local` (same subsystem only), `scoped` (that
-//! subsystem and its descendants) and `global` (anywhere in the model). All three are
-//! *accepted* here, but `gsim-core`'s document model has **no subsystem hierarchy**: a
-//! [`crate::document::Block`] has no parent, and [`crate::document::ModelBuilder`] has no way to
-//! author one (`hierarchy.subsystem.*` exists in the spec's catalogue and nowhere in this
-//! crate). Every block in a scope therefore has the same — absent — parent, which makes all
-//! three visibilities resolve identically: `local`'s "same subsystem" test
-//! (`gotoParent === fromParent` in the frontend's own `goto-from-resolver.ts`) is trivially
-//! true for every pair, and so is `scoped`'s ancestor test. Implementing the distinction now
-//! would mean building subsystem nesting as a side effect of this pass, which is explicitly out
-//! of scope.
+//! A Goto has three visibilities — `local` (`From`s in the same subsystem only), `scoped` (that
+//! subsystem and its descendants) and `global` (anywhere in the scope). "Subsystem" means the
+//! virtual subsystem a block was drawn inside: [`super::hierarchy`] flattens those away before
+//! this runs and hands over a [`Parents`] map recording where each block was, and [`visible`]
+//! reads it. Until gsim-core#88 there was no such map, so all three resolved identically.
 //!
-//! So: one flat tag namespace per compile scope (the top-level model, or one `SubcktDef` body —
-//! a def's body is a real independent namespace, which is the *one* scoping distinction this
-//! crate can already make honestly). Revisit this the day `Block` gains a parent; the
-//! resolution shape here is deliberately the same as the frontend resolver's so that adding a
-//! `visible_to` predicate is the only change needed.
+//! The predicate is the editor's own `canvas/goto-from-resolver.ts`, deliberately, so that the
+//! canvas and the compiler agree about which pairs bind — including its two defaults: a Goto
+//! with no (or an unrecognised) `visibility` is `local`, which is also the library's declared
+//! default; and a `scoped` Goto at the top level is visible everywhere, since every block
+//! descends from the top. Like that resolver, and unlike §10.1's prose about "the nearest
+//! enclosing Goto", there is no nearest-wins tiebreak: two visible candidates are
+//! [`CompileError::AmbiguousFromTag`], a refusal rather than a choice (gsim-core#188).
+//!
+//! A sheet with no virtual subsystem has an empty map, every block shares the top level, and
+//! all three visibilities resolve exactly as they always did. A `SubcktDef` body is still its
+//! own independent tag namespace; a Goto inside a definition is never seen from the sheet.
 //!
 //! # Tag namespace per port-kind
 //!
@@ -36,6 +36,7 @@
 //! through named nets (§9). Both rules are enforced by [`port_kind_of`] +
 //! [`is_routable_kind`].
 
+use super::hierarchy::Parents;
 use super::CompileError;
 use crate::document::{Block, Wire};
 use std::collections::{BTreeMap, BTreeSet};
@@ -103,6 +104,7 @@ pub fn port_kind_of(block: &Block, wires: &[Wire]) -> String {
 pub fn resolve_scope(
     blocks: &[Block],
     wires: &[Wire],
+    parents: &Parents,
 ) -> Result<BTreeMap<String, String>, CompileError> {
     // Kind check first, over *every* routing block — a Goto wired into an acausal network is
     // wrong whether or not any From reads it, and saying so here gives the clearer error.
@@ -132,6 +134,7 @@ pub fn resolve_scope(
             .iter()
             .filter(|(_, g_tag, g_kind)| !g_tag.is_empty() && *g_tag == tag && *g_kind == kind)
             .map(|(b, _, _)| *b)
+            .filter(|goto| visible(goto, from, parents))
             .collect();
         match candidates.len() {
             0 => {
@@ -153,6 +156,30 @@ pub fn resolve_scope(
         }
     }
     Ok(resolved)
+}
+
+/// §10.1: whether `goto` binds a `from` drawn where `parents` says it was. The editor's
+/// `visibleToFrom`, line for line — see the module doc.
+pub fn visible(goto: &Block, from: &Block, parents: &Parents) -> bool {
+    let goto_parent = parents.get(&goto.id);
+    let from_parent = parents.get(&from.id);
+    match goto.params.get("visibility").and_then(|v| v.as_str()) {
+        Some("global") => true,
+        Some("scoped") => match goto_parent {
+            None => true,
+            Some(scope) => {
+                let mut cursor = from_parent;
+                while let Some(here) = cursor {
+                    if here == scope {
+                        return true;
+                    }
+                    cursor = parents.get(here);
+                }
+                false
+            }
+        },
+        _ => goto_parent == from_parent,
+    }
 }
 
 /// Guards the chase in [`super::build_scope`] against a `Goto` whose own input is (transitively)
@@ -237,7 +264,7 @@ mod tests {
             routing_block("G1", GOTO_TYPE, "CLK", "signal"),
             routing_block("F1", FROM_TYPE, "CLK", "signal"),
         ];
-        let resolved = resolve_scope(&blocks, &[]).unwrap();
+        let resolved = resolve_scope(&blocks, &[], &Parents::new()).unwrap();
         assert_eq!(resolved.get("F1").map(String::as_str), Some("G1"));
         // A Goto nobody reads produces no entry -- and is not an error (§10.3).
         assert_eq!(resolved.len(), 1);
@@ -246,7 +273,9 @@ mod tests {
     #[test]
     fn an_unread_goto_is_not_an_error() {
         let blocks = vec![routing_block("G1", GOTO_TYPE, "CLK", "signal")];
-        assert!(resolve_scope(&blocks, &[]).unwrap().is_empty());
+        assert!(resolve_scope(&blocks, &[], &Parents::new())
+            .unwrap()
+            .is_empty());
     }
 
     #[test]
@@ -256,7 +285,7 @@ mod tests {
             routing_block("F1", FROM_TYPE, "ENABLE", "signal"),
         ];
         assert_eq!(
-            resolve_scope(&blocks, &[]),
+            resolve_scope(&blocks, &[], &Parents::new()),
             Err(CompileError::UnresolvedFromTag {
                 block: "F1".to_string(),
                 tag: "ENABLE".to_string(),
@@ -271,7 +300,7 @@ mod tests {
             routing_block("F1", FROM_TYPE, "", "signal"),
         ];
         assert!(matches!(
-            resolve_scope(&blocks, &[]),
+            resolve_scope(&blocks, &[], &Parents::new()),
             Err(CompileError::UnresolvedFromTag { .. })
         ));
     }
@@ -284,7 +313,7 @@ mod tests {
             routing_block("F1", FROM_TYPE, "CLK", "signal"),
         ];
         assert_eq!(
-            resolve_scope(&blocks, &[]),
+            resolve_scope(&blocks, &[], &Parents::new()),
             Err(CompileError::AmbiguousFromTag {
                 block: "F1".to_string(),
                 tag: "CLK".to_string(),
@@ -303,7 +332,7 @@ mod tests {
             routing_block("Gp", GOTO_TYPE, "CLK", "physical-signal"),
             routing_block("Fp", FROM_TYPE, "CLK", "physical-signal"),
         ];
-        let resolved = resolve_scope(&blocks, &[]).unwrap();
+        let resolved = resolve_scope(&blocks, &[], &Parents::new()).unwrap();
         assert_eq!(resolved.get("Fs").map(String::as_str), Some("Gs"));
         assert_eq!(resolved.get("Fp").map(String::as_str), Some("Gp"));
     }
@@ -332,7 +361,7 @@ mod tests {
                 "physical-signal",
             ),
         ];
-        let resolved = resolve_scope(&blocks, &wires).unwrap();
+        let resolved = resolve_scope(&blocks, &wires, &Parents::new()).unwrap();
         assert_eq!(resolved.get("F1").map(String::as_str), Some("Gp"));
     }
 
@@ -345,7 +374,7 @@ mod tests {
             "physical-electrical",
         )];
         assert_eq!(
-            resolve_scope(&blocks, &[]),
+            resolve_scope(&blocks, &[], &Parents::new()),
             Err(CompileError::RoutingKindUnsupported {
                 block: "G1".to_string(),
                 type_name: GOTO_TYPE.to_string(),
@@ -364,7 +393,7 @@ mod tests {
             "physical-electrical",
         )];
         assert!(matches!(
-            resolve_scope(&blocks, &wires),
+            resolve_scope(&blocks, &wires, &Parents::new()),
             Err(CompileError::RoutingKindUnsupported { .. })
         ));
     }

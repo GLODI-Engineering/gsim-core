@@ -21,6 +21,7 @@
 pub mod bus;
 pub mod capabilities;
 pub mod code_build;
+pub mod hierarchy;
 pub mod library;
 pub mod nets;
 pub mod provenance;
@@ -244,9 +245,10 @@ pub enum CompileError {
         block: String,
         tag: String,
     },
-    /// A `routing.from` whose tag matches more than one `routing.goto` — §10.3's second hard
-    /// error. There is no "nearest wins" tiebreak to fall back on without a subsystem hierarchy;
-    /// see [`routing`]'s module doc.
+    /// A `routing.from` whose tag matches more than one `routing.goto` it can see — §10.3's
+    /// second hard error. Visibility (§10.1) narrows the candidates first; among those still
+    /// visible there is no "nearest wins" tiebreak, exactly as in the editor's own resolver.
+    /// See [`routing`]'s module doc.
     AmbiguousFromTag {
         block: String,
         tag: String,
@@ -257,6 +259,38 @@ pub enum CompileError {
     CyclicFromTag {
         block: String,
         tag: String,
+    },
+    /// An id used at two levels of a sheet that has virtual subsystems (gsim-core#88).
+    ///
+    /// §11.4 makes block and wire ids unique across the whole file, and flattening is where
+    /// that stops being a convention: once every level is one list, a wire naming a repeated
+    /// block id could mean either block. `first` and `second` say where each was found — a
+    /// subsystem block's id, or `<top level>`.
+    SubsystemDuplicateId {
+        id: String,
+        first: String,
+        second: String,
+    },
+    /// A wire on a virtual subsystem's port that its `subsystem.ports` does not declare
+    /// (§11.3). Flattened, the wire would land on a block that no longer exists.
+    SubsystemUnknownPort {
+        block: String,
+        port: String,
+    },
+    /// A declared port of a virtual subsystem whose `boundary_block` is absent, or names no
+    /// `hierarchy.inport` / `hierarchy.outport` inside the body (§11.3) — so there is nothing
+    /// to splice the parent's wires to.
+    SubsystemBoundaryMissing {
+        block: String,
+        port: String,
+        boundary_block: String,
+    },
+    /// A virtual subsystem whose body holds something flattening would have to *decide* the
+    /// meaning of: a non-empty `params` table or `parent_param_aliases`, or its own
+    /// `subckt_defs` / `code_build`. `key` names which. See [`hierarchy`]'s module doc.
+    SubsystemUnsupportedContent {
+        block: String,
+        key: String,
     },
     /// A `routing.goto`/`routing.from` on a port-kind §10.2 forbids — the acausal conserving
     /// kinds, which must use named nets (§9) instead.
@@ -597,6 +631,26 @@ impl std::fmt::Display for CompileError {
             CompileError::CyclicFromTag { block, tag } => write!(
                 f,
                 "From tag \"{tag}\" on block '{block}' resolves to a routing.goto that this same From drives -- an implicit connection cannot close a loop with no block in it"
+            ),
+            CompileError::SubsystemDuplicateId { id, first, second } => write!(
+                f,
+                "id '{id}' is used both in {first} and in {second} -- ids must be unique across every level of a sheet (§11.4), because flattening a virtual subsystem puts all levels in one list and a wire naming '{id}' would be ambiguous"
+            ),
+            CompileError::SubsystemUnknownPort { block, port } => write!(
+                f,
+                "a wire lands on port '{port}' of virtual subsystem '{block}', which its subsystem.ports does not declare"
+            ),
+            CompileError::SubsystemBoundaryMissing {
+                block,
+                port,
+                boundary_block,
+            } => write!(
+                f,
+                "port '{port}' of virtual subsystem '{block}' names boundary block '{boundary_block}', which is not a hierarchy.inport or hierarchy.outport inside its body -- there is nothing to connect the parent's wires to"
+            ),
+            CompileError::SubsystemUnsupportedContent { block, key } => write!(
+                f,
+                "virtual subsystem '{block}' has a non-empty '{key}' in its body, which this compiler cannot flatten without deciding what it means -- move it to the top-level sheet"
             ),
             CompileError::RoutingKindUnsupported {
                 block,
@@ -1030,6 +1084,7 @@ fn build_scope<'a>(
     wires: &'a [Wire],
     def: Option<&'a SubcktDef>,
     model: &Model,
+    parents: &hierarchy::Parents,
     notes: &mut Vec<String>,
 ) -> Result<Scope<'a>, CompileError> {
     let refs = reference_endpoints(blocks, wires, model);
@@ -1082,7 +1137,7 @@ fn build_scope<'a>(
     // part of scope construction, rather than inside the emitter, means every `field=` shape
     // (`in=`, `inputs=`, `ctrl=`, `gate=`, an `X` card's positional connections) picks up the
     // substitution for free, and an unresolved tag fails compilation even if nothing reads it.
-    scope.from_source = resolve_from_sources(&scope)?;
+    scope.from_source = resolve_from_sources(&scope, parents)?;
     // Bus lowering runs *after* Goto/From, because a bundle may legally travel by tag
     // (`signal-bus` is in `routing::ROUTABLE_KINDS`) and the chase follows that hop through
     // `from_source`. Like Goto/From it happens here rather than in an emitter, so every
@@ -1212,8 +1267,11 @@ fn refuse_unstamped_ports_that_mean_nothing(
 /// the netlist needs — from the matched `Goto` to whatever is wired to its `in` port. That
 /// driver may itself be another `From` (a Goto rebroadcasting a tag it received), so the walk
 /// loops, guarded by [`routing::Chase`] against a tag that closes back on itself.
-fn resolve_from_sources(scope: &Scope<'_>) -> Result<BTreeMap<String, Endpoint>, CompileError> {
-    let matched = routing::resolve_scope(scope.blocks, scope.wires)?;
+fn resolve_from_sources(
+    scope: &Scope<'_>,
+    parents: &hierarchy::Parents,
+) -> Result<BTreeMap<String, Endpoint>, CompileError> {
+    let matched = routing::resolve_scope(scope.blocks, scope.wires, parents)?;
     let mut sources = BTreeMap::new();
     for from_id in matched.keys() {
         let mut chase = routing::Chase::new();
@@ -1340,6 +1398,12 @@ pub fn compile_with(
     // formal -- so §5 substitution sees a reference whose formal is already declared and leaves
     // it for the solver (#121) instead of reporting a parameter nothing declares. See
     // `crate::promotion`.
+    // Before everything: a virtual subsystem is drawing hierarchy and nothing else, so every
+    // pass below should see the sheet a person would have drawn without it -- and none of them
+    // has to learn that subsystems exist. Only where each block was drawn survives, for §10.1's
+    // Goto visibilities (gsim-core#88, `docs/decisions/0008` §2).
+    let flattened = hierarchy::flatten(model)?;
+    let model = &flattened.model;
     let promoted =
         crate::promotion::apply(model).map_err(|e| CompileError::BadPromotion(Box::new(e)))?;
     // Beside promotion and for the same reason: a `kind: "block"` initial condition becomes an
@@ -1354,10 +1418,26 @@ pub fn compile_with(
     let resolved_params = table.to_map().into_iter().collect();
 
     let mut notes = Vec::new();
-    let top = build_scope(&model.blocks, &model.wires, None, model, &mut notes)?;
+    let top = build_scope(
+        &model.blocks,
+        &model.wires,
+        None,
+        model,
+        &flattened.top,
+        &mut notes,
+    )?;
+    let no_hierarchy = hierarchy::Parents::new();
     let mut defs = BTreeMap::new();
     for def in &model.subckt_defs {
-        let scope = build_scope(&def.blocks, &def.wires, Some(def), model, &mut notes)?;
+        let parents = flattened.defs.get(&def.id).unwrap_or(&no_hierarchy);
+        let scope = build_scope(
+            &def.blocks,
+            &def.wires,
+            Some(def),
+            model,
+            parents,
+            &mut notes,
+        )?;
         defs.insert(def.id.clone(), scope);
     }
     let ctx = CompileContext {
