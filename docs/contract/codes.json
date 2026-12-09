@@ -69,7 +69,7 @@
       ]
     },
     "solve": {
-      "source": "general-simulator crates/dae-runtime (DaeError)",
+      "source": "general-simulator crates/dae-runtime (DaeError, Diagnostic::sample_period_below_step)",
       "gated_here": false,
       "codes": [
         "adaptive-step-stalled",
@@ -99,6 +99,7 @@
         "py-block",
         "py-block-requires-next-sample-hit-for-variable-sample-time",
         "python-support-not-compiled-in",
+        "sample-period-below-step",
         "sig2phys-used-as-circuit-node",
         "source-not-sig2-physical-converter",
         "stop-requested",
@@ -108,7 +109,7 @@
         "vector-signal-size-mismatch",
         "wave-capture-too-short"
       ],
-      "status": "Declared by general-simulator in its own docs/contract/solve-codes.json and gated there by scripts/check-diagnostic-codes.sh, which re-extracts them from the mapping and fails in either direction. Not gated here: this repository does not contain DaeError. `build` stays a solve code deliberately - the build STAGE names this repository's document builder, and one word must not mean two things across two producers."
+      "status": "Declared by general-simulator in its own docs/contract/solve-codes.json and gated there by scripts/check-diagnostic-codes.sh, which re-extracts them from the mapping and fails in either direction. Every code here is derived from DaeError except one: sample-period-below-step, a warning that is not a failure, raised by Diagnostic::sample_period_below_step on a run that completed. Not gated here: this repository does not contain DaeError. `build` stays a solve code deliberately - the build STAGE names this repository's document builder, and one word must not mean two things across two producers."
     },
     "parse": {
       "source": "general-simulator crates/dae-runtime (DaeError)",
