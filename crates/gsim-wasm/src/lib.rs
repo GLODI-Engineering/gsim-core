@@ -477,6 +477,38 @@ pub fn add_model_param(model_json: &str, name: &str, value_json: &str) -> Result
     add_model_param_impl(model_json, name, value_json).map_err(js_refusal)
 }
 
+fn declare_bus_type_impl(
+    model_json: &str,
+    name: &str,
+    members_json: &str,
+) -> Result<String, Refusal> {
+    let model: Model = parse_json(model_json, "model")?;
+    let members: Vec<String> = parse_json(members_json, "bus type members")?;
+    let mut builder = ModelBuilder::from_model(model);
+    builder
+        .declare_bus_type(name, members)
+        .map_err(|e| Diagnostic::from_builder_error(&e))?;
+    Ok(respond_json(&builder.into_model())?)
+}
+
+/// Declares a bus type on the model: `model.bus_types` gains `{"name", "members"}`
+/// (`docs/decisions/0011-the-bus-type.md`). Returns the updated `Model` JSON.
+///
+/// **Shared JSON contract** (identical to `gsim-py`'s `declare_bus_type`): `members_json` is a
+/// JSON array of member names, kept in the order given -- the order a `routing.bus_creator`'s
+/// `in0`..`in{n-1}` pins are read in. A second declaration of the same name throws with the
+/// stage-`build` record `duplicate` on the `Error`'s `diagnostic`, as `addModelParam` does.
+/// The members are not checked here: a blank or repeated one is the compile-time refusal
+/// `invalid-bus-type`, the same split `ModelBuilder::declare_bus_type` makes.
+#[wasm_bindgen(js_name = declareBusType)]
+pub fn declare_bus_type(
+    model_json: &str,
+    name: &str,
+    members_json: &str,
+) -> Result<String, JsValue> {
+    declare_bus_type_impl(model_json, name, members_json).map_err(js_refusal)
+}
+
 #[derive(Deserialize)]
 struct EndpointJson {
     block: String,
@@ -1065,6 +1097,119 @@ mod tests {
         assert_eq!(v["params"][0]["value"], 5.0);
     }
 
+    // -- bus types (#167) ----------------------------------------------------
+
+    /// One block through `add_block_impl`, in the shape a bus sheet uses: the three bus blocks
+    /// are `routing`, everything else `signal-flow`.
+    fn add_signal_block(model: &str, id: &str, type_name: &str, params: Value) -> String {
+        let paradigm = if type_name.starts_with("routing.bus_") {
+            "routing"
+        } else {
+            "signal-flow"
+        };
+        let spec = json!({
+            "type": type_name, "paradigm": paradigm, "domain": "signal",
+            "position": [0, 0], "rotation": 0, "id": id, "params": params
+        })
+        .to_string();
+        let added: Value = serde_json::from_str(&add_block_impl(model, &spec).unwrap()).unwrap();
+        added["model"].to_string()
+    }
+
+    fn wire_up(model: &str, from: (&str, &str), to: (&str, &str), kind: &str) -> String {
+        let from = json!({"block": from.0, "port": from.1}).to_string();
+        let to = json!({"block": to.0, "port": to.1}).to_string();
+        let wired: Value =
+            serde_json::from_str(&connect_impl(model, &from, &to, kind, "{}", None).unwrap())
+                .unwrap();
+        wired["model"].to_string()
+    }
+
+    #[test]
+    fn declare_bus_type_round_trips_and_keeps_the_member_order() {
+        let model = new_model("m1", "M", 10);
+        let model = declare_bus_type_impl(&model, "meas", r#"["v_out", "i_l"]"#).unwrap();
+        let v: Value = serde_json::from_str(&model).unwrap();
+        assert_eq!(
+            v["bus_types"],
+            json!([{"name": "meas", "members": ["v_out", "i_l"]}])
+        );
+    }
+
+    #[test]
+    fn declare_bus_type_refuses_a_second_declaration_of_one_name_as_the_l4_record() {
+        let model = new_model("m1", "M", 10);
+        let model = declare_bus_type_impl(&model, "meas", r#"["v", "i"]"#).unwrap();
+        let record = record_of(declare_bus_type_impl(&model, "meas", r#"["x"]"#).unwrap_err());
+        assert_eq!(record["stage"], "build", "{record}");
+        assert_eq!(record["code"], "duplicate", "{record}");
+    }
+
+    #[test]
+    fn declare_bus_type_refuses_members_that_are_not_a_list_of_names() {
+        let model = new_model("m1", "M", 10);
+        let err = declare_bus_type_impl(&model, "meas", r#""v, i""#)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("invalid bus type members JSON"), "got: {err}");
+    }
+
+    /// Repeated or blank members are `CompileError::InvalidBusType`, not a builder refusal, so a
+    /// hand-written sheet is held to the same rule. The binding keeps that split.
+    #[test]
+    fn a_repeated_member_is_refused_at_compile_as_invalid_bus_type() {
+        let model = new_model("m1", "M", 10);
+        let model =
+            declare_bus_type_impl(&model, "meas", r#"["v", "v"]"#).expect("not checked here");
+        let model = add_signal_block(
+            &model,
+            "bus1",
+            "routing.bus_creator",
+            json!({"bus_type": "meas"}),
+        );
+        let record = record_of(compile_impl(&model, "general-simulator").unwrap_err());
+        assert_eq!(record["stage"], "compile", "{record}");
+        assert_eq!(record["code"], "invalid-bus-type", "{record}");
+    }
+
+    /// The door opens: a bundle built end to end through this binding alone, from the
+    /// declaration to a netlist in which the selected member reads its real driver.
+    #[test]
+    fn a_bundle_built_through_the_binding_compiles_to_its_real_driver() {
+        let mut model = new_model("m1", "Bus", 10);
+        model = declare_bus_type_impl(&model, "meas", r#"["v", "i"]"#).unwrap();
+        for id in ["v_src", "i_src"] {
+            model = add_signal_block(&model, id, "source.const", json!({"value": 1.0}));
+        }
+        model = add_signal_block(&model, "reader", "control.gain", json!({"k": 2.0}));
+        model = add_signal_block(
+            &model,
+            "bus1",
+            "routing.bus_creator",
+            json!({"bus_type": "meas"}),
+        );
+        model = add_signal_block(
+            &model,
+            "sel1",
+            "routing.bus_selector",
+            json!({"bus_type": "meas", "select": ["i"]}),
+        );
+        model = wire_up(&model, ("v_src", "out"), ("bus1", "in0"), "signal");
+        model = wire_up(&model, ("i_src", "out"), ("bus1", "in1"), "signal");
+        model = wire_up(&model, ("bus1", "out"), ("sel1", "in"), "signal-bus");
+        model = wire_up(&model, ("sel1", "out0"), ("reader", "in"), "signal");
+
+        let out: Value =
+            serde_json::from_str(&compile_impl(&model, "general-simulator").unwrap()).unwrap();
+        let netlist = out["netlist"].as_str().unwrap();
+        let card = netlist
+            .lines()
+            .map(str::trim)
+            .find(|line| line.split_whitespace().next() == Some("reader"))
+            .unwrap_or_else(|| panic!("no card for the reader:\n{netlist}"));
+        assert!(card.contains("in=i_src"), "{card}");
+    }
+
     #[test]
     fn connect_rejects_dangling_endpoint() {
         let model_json = new_model("m1", "M", 10);
@@ -1642,6 +1787,9 @@ mod tests {
 
         // compile, connect
         let _: fn(&str, &str) -> Result<String, JsValue> = compile;
+
+        // declare_bus_type (#167)
+        let _: fn(&str, &str, &str) -> Result<String, JsValue> = declare_bus_type;
 
         // evaluate_component, instantiate_subckt
         let _: fn(&str, &str) -> Result<String, JsValue> = evaluate_component;
