@@ -258,6 +258,110 @@ fn param<'a>(block: &'a Block, name: &str) -> Option<&'a serde_json::Value> {
     block.params.get(name)
 }
 
+/// A selector's value, or `default` when the sheet leaves it absent or blank (this format's
+/// "not set" sentinel for a string field), refused as an unknown variant when it is neither.
+fn pid_choice<'a>(
+    block: &Block,
+    name: &str,
+    choices: &[&'a str],
+    default: &'a str,
+) -> Result<&'a str, CompileError> {
+    let rendered = param(block, name).map(spec::render_value);
+    match rendered.as_deref() {
+        None | Some("") => Ok(default),
+        Some(value) => choices
+            .iter()
+            .find(|c| **c == value)
+            .copied()
+            .ok_or_else(|| CompileError::UnknownVariant {
+                block: block.id.clone(),
+                param: name.to_string(),
+                value: value.to_string(),
+            }),
+    }
+}
+
+/// `kp= ki= kd= n=` for `control.pid` -- see [`FieldSpec::PidGains`] for the two choices and
+/// the transfer functions they write.
+fn emit_pid_gains(block: &Block, tokens: &mut Vec<String>) -> Result<(), CompileError> {
+    let structure = pid_choice(block, "structure", &["p", "pi", "pd", "pid"], "pid")?;
+    let form = pid_choice(block, "form", &["parallel", "ideal"], "parallel")?;
+    let has_i = matches!(structure, "pi" | "pid");
+    let has_d = matches!(structure, "pd" | "pid");
+
+    let required = |name: &str| {
+        param(block, name).ok_or_else(|| CompileError::MissingParam {
+            block: block.id.clone(),
+            param: name.to_string(),
+        })
+    };
+    // The ideal form does arithmetic, so its inputs must be numbers rather than text the engine
+    // would parse.
+    let number = |name: &str| -> Result<f64, CompileError> {
+        let value = required(name)?;
+        value
+            .as_f64()
+            .ok_or_else(|| CompileError::PidGainNotANumber {
+                block: block.id.clone(),
+                param: name.to_string(),
+                value: spec::render_value(value),
+            })
+    };
+
+    let kp = required("kp")?;
+    let (ki, kd) = if form == "ideal" {
+        let kp = number("kp")?;
+        let ki = if has_i {
+            let ti = number("ti")?;
+            if ti == 0.0 {
+                return Err(CompileError::PidIntegralTimeZero {
+                    block: block.id.clone(),
+                });
+            }
+            spec::format_number(kp / ti)
+        } else {
+            "0".to_string()
+        };
+        let kd = if has_d {
+            spec::format_number(kp * number("td")?)
+        } else {
+            "0".to_string()
+        };
+        (ki, kd)
+    } else {
+        // The parallel form's gains are carried as written, exactly as before #127.
+        let ki = if has_i {
+            spec::render_value(required("ki")?)
+        } else {
+            "0".to_string()
+        };
+        let kd = if has_d {
+            spec::render_value(required("kd")?)
+        } else {
+            "0".to_string()
+        };
+        (ki, kd)
+    };
+    // The engine reads `n` on every card and refuses `n <= 0`. Without a derivative term its
+    // value cannot change the transfer function, so a structure that has none does not need it.
+    let n = match param(block, "n") {
+        Some(v) => spec::render_value(v),
+        None if has_d => {
+            return Err(CompileError::MissingParam {
+                block: block.id.clone(),
+                param: "n".to_string(),
+            })
+        }
+        None => "100".to_string(),
+    };
+
+    tokens.push(format!("kp={}", spec::render_value(kp)));
+    tokens.push(format!("ki={ki}"));
+    tokens.push(format!("kd={kd}"));
+    tokens.push(format!("n={n}"));
+    Ok(())
+}
+
 fn required_param(block: &Block, name: &str) -> Result<String, CompileError> {
     param(block, name)
         .map(spec::render_value)
@@ -1047,6 +1151,7 @@ fn emit_field(
             Err(CompileError::UnconnectedRef { .. }) => {}
             Err(other) => return Err(other),
         },
+        FieldSpec::PidGains => emit_pid_gains(block, tokens)?,
         FieldSpec::Guarded {
             param: p,
             values,

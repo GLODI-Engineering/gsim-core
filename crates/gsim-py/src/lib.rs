@@ -297,7 +297,8 @@ struct CompileResult {
 /// `ValueError` whose message is keyword-prefixed the same way the builder errors are
 /// (`duplicate-name:`, `duplicate-net:`, `unknown-type:`, `unknown-target:`, `floating-port:`, `unconnected-ref:`,
 /// `missing-param:`, `unknown-subckt-def:`, `unconnected-subckt-port:`,
-/// `undeclared-subckt-param:`, `retired-param:`, `unknown-variant:`, `vector-output-port:`,
+/// `undeclared-subckt-param:`, `retired-param:`, `pid-integral-time-zero:`,
+/// `pid-gain-not-a-number:`, `unknown-variant:`, `vector-output-port:`,
 /// `indexed-ref-arity:`, `unresolved-from-tag:`, `ambiguous-from-tag:`, `cyclic-from-tag:`,
 /// `routing-kind-unsupported:`, `underivable-define:`, `bad-code-build:`, `bad-params:`,
 /// `bad-promotion:`),
@@ -1306,13 +1307,13 @@ mod tests {
     #[test]
     fn a_compile_refusal_carries_the_recorded_l4_record() {
         let model = new_model("m1", "M", 10).unwrap();
-        let spec = r#"{"type":"control.pid","paradigm":"signal-flow","domain":"control","position":[0,0],"rotation":0,"id":"pid1","params":{"kp":1.0,"ki":1.0,"kd":0.0,"n":100.0,"form":"ideal"}}"#;
+        let spec = r#"{"type":"control.pid","paradigm":"signal-flow","domain":"control","position":[0,0],"rotation":0,"id":"pid1","params":{"kp":1.0,"ti":0.0,"td":0.0,"n":100.0,"form":"ideal"}}"#;
         let added: Value = serde_json::from_str(&add_block(&model, spec).unwrap()).unwrap();
         let model = added["model"].to_string();
 
         let err = compile(&model, "general-simulator").unwrap_err();
         let record = attached_record(err);
-        assert_agrees_with_fixture(&record, "compile-retired-param.json");
+        assert_agrees_with_fixture(&record, "compile-pid-integral-time-zero.json");
         // `where` in document terms is the whole point: this is what the editor's canvas had to
         // recover from the English with a regular expression.
         assert_eq!(record["where"], json!({"blocks": ["pid1"]}));
@@ -1503,31 +1504,26 @@ mod tests {
     }
 
     #[test]
-    fn compiling_a_pid_that_still_asks_for_the_ideal_form_raises_its_own_keyword() {
+    fn compiling_an_ideal_pid_with_no_integral_time_raises_its_own_keyword() {
         // The same contract: the code is what a front end routes on, and this checks it
         // reaches a Python caller. Since gsim-core#156 the mapping itself is in `gsim-core`,
         // so a variant with no code fails the workspace build rather than only this crate's.
         //
-        // `form` was removed from the catalogue by omni-schematics#283 because
-        // `general-mna`'s `kind=pid` implements one transfer function, not two. A sheet saved
-        // before that still carries the value its author chose, and compiling it as the other
-        // form is the silent wrong answer the removal was meant to end -- so it is refused,
-        // by name.
+        // gsim-core#127: the ideal form compiles through ki = kp/ti, so ti = 0 is an infinite
+        // integral gain. It is refused by name rather than read as "no integral action".
         let model = new_model("m1", "M", 10).unwrap();
-        let spec = r#"{"type":"control.pid","paradigm":"signal-flow","domain":"control","position":[0,0],"rotation":0,"id":"pid1","params":{"kp":1.0,"ki":1.0,"kd":0.0,"n":100.0,"form":"ideal"}}"#;
+        let spec = r#"{"type":"control.pid","paradigm":"signal-flow","domain":"control","position":[0,0],"rotation":0,"id":"pid1","params":{"kp":1.0,"ti":0.0,"td":0.0,"n":100.0,"form":"ideal"}}"#;
         let added: Value = serde_json::from_str(&add_block(&model, spec).unwrap()).unwrap();
         let model = added["model"].to_string();
         let msg = err_msg(compile(&model, "general-simulator").unwrap_err());
-        assert!(msg.starts_with("retired-param:"), "got: {msg}");
-        assert!(msg.contains("form"), "got: {msg}");
-        assert!(msg.contains("ideal"), "got: {msg}");
-        assert!(msg.contains("parallel"), "got: {msg}");
+        assert!(msg.starts_with("pid-integral-time-zero:"), "got: {msg}");
+        assert!(msg.contains("'ti'"), "got: {msg}");
     }
 
     #[test]
     fn a_pid_asking_for_the_form_the_engine_does_implement_still_compiles() {
-        // The other half: the refusal must not be "any document that mentions `form`". A sheet
-        // carrying the catalogue's own former default asked for what it got.
+        // A sheet saved while `form` was offered, carrying its default, compiles to the card it
+        // always did.
         //
         // A PID needs its clamps (`control.pid` declares them required -- which is exactly why
         // the *integrator*'s new clamp fields fall back to a literal instead) and something

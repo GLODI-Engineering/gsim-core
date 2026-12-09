@@ -50,6 +50,8 @@
         "measures-a-net-nothing-stamps-into",
         "missing-param",
         "not-a-bus-source",
+        "pid-gain-not-a-number",
+        "pid-integral-time-zero",
         "ref-not-an-output",
         "retired-param",
         "routing-kind-unsupported",

@@ -841,6 +841,30 @@
       },
       "params": [
         {
+          "choices": [
+            "p",
+            "pi",
+            "pd",
+            "pid"
+          ],
+          "default": "pid",
+          "description": "Which terms exist: P, PI, PD or PID. A term the structure does not have is a zero gain, and its parameters are not read.",
+          "label": "Structure",
+          "name": "structure",
+          "type": "enum"
+        },
+        {
+          "choices": [
+            "parallel",
+            "ideal"
+          ],
+          "default": "parallel",
+          "description": "How the gains are written. parallel: Kp + Ki/s + Kd\u00b7s. ideal: Kp\u00b7(1 + 1/(Ti\u00b7s) + Td\u00b7s), compiled as Ki = Kp/Ti and Kd = Kp\u00b7Td.",
+          "label": "Form",
+          "name": "form",
+          "type": "enum"
+        },
+        {
           "default": 1.0,
           "label": "Kp",
           "name": "kp",
@@ -848,14 +872,30 @@
         },
         {
           "default": 0.0,
+          "description": "Integral gain. Read in the parallel form, when the structure has an integral term.",
           "label": "Ki",
           "name": "ki",
           "type": "number"
         },
         {
+          "default": 1.0,
+          "description": "Integral time in seconds. Read in the ideal form, when the structure has an integral term; must not be 0 (that is an infinite integral gain -- choose P or PD for none).",
+          "label": "Ti",
+          "name": "ti",
+          "type": "number"
+        },
+        {
           "default": 0.0,
+          "description": "Derivative gain. Read in the parallel form, when the structure has a derivative term.",
           "label": "Kd",
           "name": "kd",
+          "type": "number"
+        },
+        {
+          "default": 0.0,
+          "description": "Derivative time in seconds. Read in the ideal form, when the structure has a derivative term.",
+          "label": "Td",
+          "name": "td",
           "type": "number"
         },
         {
@@ -883,8 +923,30 @@
       },
       "fidelities": [
         {
-          "doc": "PID controller `u = Kp\u00b7e + Ki\u00b7\u222be dt + Kd\u00b7de/dt`, with optional anti-windup.",
+          "doc": "PID controller in parallel form u = Kp\u00b7e + Ki\u00b7\u222be dt + Kd\u00b7de/dt, or ideal form u = Kp\u00b7(e + (1/Ti)\u00b7\u222be dt + Td\u00b7de/dt), as P, PI, PD or PID, with optional anti-windup.",
           "params": [
+            {
+              "choices": [
+                "p",
+                "pi",
+                "pd",
+                "pid"
+              ],
+              "default": "pid",
+              "doc": "Which terms exist. A term the structure does not have is a zero gain.",
+              "id": "structure",
+              "type": "enum"
+            },
+            {
+              "choices": [
+                "parallel",
+                "ideal"
+              ],
+              "default": "parallel",
+              "doc": "parallel: u = Kp\u00b7e + Ki\u00b7\u222be dt + Kd\u00b7de/dt. ideal: u = Kp\u00b7(e + (1/Ti)\u00b7\u222be dt + Td\u00b7de/dt), compiled as Ki = Kp/Ti, Kd = Kp\u00b7Td.",
+              "id": "form",
+              "type": "enum"
+            },
             {
               "default": 1.0,
               "doc": "Proportional gain.",
@@ -893,21 +955,36 @@
             },
             {
               "default": 0.0,
-              "doc": "Integral gain.",
+              "doc": "Integral gain (parallel form).",
               "id": "ki",
               "min": 0,
               "type": "number"
             },
             {
+              "default": 1.0,
+              "doc": "Integral time (ideal form). Must not be 0: choose P or PD for no integral term.",
+              "id": "ti",
+              "type": "number",
+              "unit": "s"
+            },
+            {
               "default": 0.0,
-              "doc": "Derivative gain.",
+              "doc": "Derivative gain (parallel form).",
               "id": "kd",
               "min": 0,
               "type": "number"
             },
             {
+              "default": 0.0,
+              "doc": "Derivative time (ideal form).",
+              "id": "td",
+              "min": 0,
+              "type": "number",
+              "unit": "s"
+            },
+            {
               "default": 100.0,
-              "doc": "Derivative filter coefficient N.",
+              "doc": "Derivative filter coefficient N: the derivative term is filtered as N\u00b7s/(s + N), N in rad/s, in both forms.",
               "id": "n",
               "type": "number"
             },

@@ -24,13 +24,18 @@
 //! typed: an integrator *with clamps* is how an anti-windup loop is built, so silently removing
 //! them changes a control loop's behaviour rather than its accuracy.
 //!
-//! # The one that is refused
+//! # The one that was refused, and is now implemented
 //!
 //! `form` offered `parallel` or `ideal` — two different transfer functions — and
-//! `general-mna`'s `kind=pid` builds the parallel sum and only that. So it is struck from the
-//! catalogue, which stops it being *offered*; and a document that still carries `form: "ideal"`
-//! is **refused by name**, because its author chose a transfer function and would otherwise go
-//! on getting the other one with nothing on screen to say so.
+//! `general-mna`'s `kind=pid` builds the parallel sum and only that. So #283 struck it from the
+//! catalogue and refused a document that still carried `form: "ideal"` by name, rather than
+//! compiling the other transfer function with nothing on screen to say so.
+//!
+//! gsim-core#127 implemented it instead: the ideal form is the parallel form under
+//! $K_i = K_p / T_i$ and $K_d = K_p T_d$, computed at emission time, so `form` is offered again
+//! and reaches the card through those gains. Its tests are
+//! `a_pid_in_either_form_and_any_structure_127.rs`; what stays here is that a sheet saved while
+//! `form` was offered still compiles.
 //!
 //! # Why `ic` is omitted at zero
 //!
@@ -42,8 +47,8 @@
 //! saying nothing is what it now compiles to.
 
 use gsim_core::compile::capabilities::{capabilities, Emits};
+use gsim_core::compile::compile;
 use gsim_core::compile::library::catalog;
-use gsim_core::compile::{compile, CompileError};
 use gsim_core::document::{ConnectOptions, Endpoint, Model, ModelBuilder, NewBlockSpec, Paradigm};
 use serde_json::{json, Map, Value};
 
@@ -330,7 +335,7 @@ fn an_integrator_at_the_catalogue_defaults_compiles_to_what_it_always_did() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The PID's retired form
+// The PID's form, from before #127
 // ---------------------------------------------------------------------------------------------
 
 /// A step driving a PID, with whatever parameters the test gives it.
@@ -346,7 +351,7 @@ fn pid_sheet(extra: &[(&str, Value)]) -> Model {
     for (k, v) in extra {
         p.insert((*k).to_string(), v.clone());
     }
-    let mut b = ModelBuilder::new("m", "A retired parameter is refused", 10);
+    let mut b = ModelBuilder::new("m", "A PID's form", 10);
     add(
         &mut b,
         "src1",
@@ -370,67 +375,9 @@ fn pid_sheet(extra: &[(&str, Value)]) -> Model {
 }
 
 #[test]
-fn the_catalogue_no_longer_offers_a_form_this_engine_does_not_implement() {
-    let entry = catalog()
-        .components
-        .into_iter()
-        .find(|c| c.component.id == "control.pid")
-        .expect("control.pid is in the catalogue");
-    let value = serde_json::to_value(&entry.component).unwrap();
-    let names: Vec<String> = value["params"]
-        .as_array()
-        .expect("a PID declares parameters")
-        .iter()
-        .map(|p| p["name"].as_str().unwrap_or_default().to_string())
-        .collect();
-    assert!(
-        !names.contains(&"form".to_string()),
-        "`form` chose between two transfer functions and the engine builds one: {names:?}"
-    );
-    // And the rest are still there, so this is a removal and not a casualty.
-    for kept in ["kp", "ki", "kd", "n", "clamp_lo", "clamp_hi"] {
-        assert!(
-            names.contains(&kept.to_string()),
-            "{kept} went missing: {names:?}"
-        );
-    }
-}
-
-#[test]
-fn a_sheet_that_still_asks_for_the_ideal_form_is_refused_by_name() {
-    let model = pid_sheet(&[("form", json!("ideal"))]);
-    match compile(&model, "general-simulator") {
-        Ok(out) => panic!(
-            "compiled an unimplemented transfer function:\n{}",
-            out.netlist
-        ),
-        Err(CompileError::RetiredParam(r)) => {
-            assert_eq!(r.block, "pid1");
-            assert_eq!(r.type_name, "control.pid");
-            assert_eq!(r.param, "form");
-            assert_eq!(r.value, "ideal");
-            assert_eq!(r.supported, vec!["parallel".to_string()]);
-        }
-        Err(other) => panic!("refused for the wrong reason: {other}"),
-    }
-}
-
-#[test]
-fn the_refusal_says_what_it_supports_rather_than_only_that_it_refused() {
-    let said = compile(&pid_sheet(&[("form", json!("ideal"))]), "general-simulator")
-        .expect_err("refused")
-        .to_string();
-    assert!(said.contains("pid1"), "{said}");
-    assert!(said.contains("form"), "{said}");
-    assert!(said.contains("ideal"), "{said}");
-    assert!(said.contains("'parallel'"), "{said}");
-}
-
-#[test]
 fn a_sheet_asking_for_the_form_the_engine_implements_still_compiles() {
-    // The other half. A refusal that fired on any document mentioning `form` would break every
-    // sheet saved while the field was offered -- which is most of them, since `parallel` was
-    // its default.
+    // A sheet saved while `form` was offered carries `parallel`, its default, or the blank the
+    // editor writes for an untouched field. Both compile to the card they always did.
     for form in [json!("parallel"), json!("")] {
         let line = card(&netlist_of(&pid_sheet(&[("form", form.clone())])), "pid1");
         assert!(line.contains("kind=pid"), "{line}");

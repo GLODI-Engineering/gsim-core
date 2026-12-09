@@ -366,6 +366,30 @@ pub enum FieldSpec {
     /// `outputs=<comma-joined output names>`, emitted only when this block declares more than
     /// one output and is not content with the target's own defaults.
     Outputs { field: &'static str },
+    /// `kp= ki= kd= n=` for `control.pid`, from its `structure` and `form` (gsim-core#127).
+    ///
+    /// Two orthogonal choices reduce to the engine's one card. `structure` (`p`, `pi`, `pd`,
+    /// `pid`; default `pid`) chooses which terms exist, and a term that does not exist is a zero
+    /// gain. `form` (`parallel`, `ideal`; default `parallel`) chooses how the surviving gains are
+    /// written. The parallel form is
+    ///
+    /// $$C(s) = K_p + \frac{K_i}{s} + K_d s$$
+    ///
+    /// and the ideal form is
+    ///
+    /// $$C(s) = K_p \left(1 + \frac{1}{T_i s} + T_d s\right)$$
+    ///
+    /// which is the parallel form under $K_i = K_p / T_i$ and $K_d = K_p T_d$, computed here.
+    ///
+    /// The engine filters the derivative, $K_d s \to \frac{K_d N s}{s + N}$, in both forms. So
+    /// `n` keeps the engine's meaning in the ideal form too: the filter pole in rad/s, not the
+    /// textbook ratio that writes the ideal filter as $\frac{T_d s}{1 + T_d s / N}$.
+    ///
+    /// The engine reads all four fields on every card, so an absent term is written as a zero
+    /// gain, and `n` falls back to `100` (the catalogue default) on a structure with no
+    /// derivative term, where its value cannot change the transfer function. A sheet carrying
+    /// neither choice compiles to exactly the card it compiled to before either existed.
+    PidGains,
 }
 
 /// How a type's `kind=` string is chosen.
@@ -709,22 +733,16 @@ pub struct SubElement {
 /// A parameter a catalogue once offered that no card reads, with the values the engine's
 /// behaviour actually matches.
 ///
-/// `control.pid`'s `form` is the one entry. It offered `parallel` or `ideal` -- two different
-/// transfer functions -- and `general-mna`'s `kind=pid` implements exactly one of them: its
-/// fields are `kp ki kd n` and the parallel sum is what it builds. So the field was a choice
-/// that was made and then dropped, which #283 calls worse than not being offered.
-///
-/// Removing the declaration stops it being offered. It does **not** help the sheets that
-/// already carry `form: "ideal"`, and those are the ones that matter: their author chose a
-/// transfer function and would get the other one, silently, exactly as before. So a document
-/// that still asks for an unimplemented value is **refused** by name
+/// A document that still asks for an unimplemented value is **refused** by name
 /// ([`super::CompileError::RetiredParam`]) rather than compiled into something else. An empty
-/// value, or the one the engine implements, passes -- there is nothing to warn anybody about.
+/// value, or one the engine implements, passes -- there is nothing to warn anybody about.
 ///
-/// An ideal-form PID is a real feature (`Kp(1 + 1/(Ti*s) + Td*s)`, which is a translation of
-/// the gains at emission time, not a new card), and it is gsim-core#127 rather than something
-/// invented here.
-pub const RETIRED_PARAMS: &[(&str, &str, &[&str])] = &[("control.pid", "form", &["parallel"])];
+/// **Empty since gsim-core#127.** Its one entry was `control.pid`'s `form`, which offered
+/// `parallel` or `ideal` while the card implemented only the parallel sum, so `ideal` was
+/// refused rather than compiled into the other transfer function. Both forms now compile (see
+/// [`FieldSpec::PidGains`]). Whether this table, its error and its L4 code stay as the place the
+/// next retired parameter goes, or are retired themselves, is gsim-core#185.
+pub const RETIRED_PARAMS: &[(&str, &str, &[&str])] = &[];
 
 macro_rules! rc {
     ($type_name:literal, $letter:literal, $ports:expr, $value:literal) => {
@@ -1979,14 +1997,15 @@ pub const REGISTRY: &[TypeSpec] = &[
     // The alternative `PidClamp::Dynamic` form (`clamp_lo_in=`/`clamp_hi_in=`, both or neither)
     // is deliberately **not** emitted: it would need two more input pins than the fixture draws,
     // and the engine rejects supplying only one of the pair.
+    //
+    // `kp`/`ki`/`kd`/`n` come from `structure` and `form` through one field spec, because which
+    // parameters are read, and what arithmetic turns them into the card's gains, depends on both
+    // (gsim-core#127). See [`FieldSpec::PidGains`].
     signal_block!(
         "control.pid",
         KindName::Fixed("pid"),
         [
-            req("kp", "kp"),
-            req("ki", "ki"),
-            req("kd", "kd"),
-            req("n", "n"),
+            FieldSpec::PidGains,
             req("clamp_lo", "clamp_lo"),
             req("clamp_hi", "clamp_hi"),
             FieldSpec::Ref {

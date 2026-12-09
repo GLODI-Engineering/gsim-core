@@ -440,6 +440,20 @@ fn compile_known(e: &CompileError) -> Known {
                 ("declared", json!(declared)),
             ]),
         ),
+        CompileError::PidIntegralTimeZero { block } => known(
+            "pid-integral-time-zero",
+            at_block(block),
+            fields([("param", json!("ti"))]),
+        ),
+        CompileError::PidGainNotANumber {
+            block,
+            param,
+            value,
+        } => known(
+            "pid-gain-not-a-number",
+            at_block(block),
+            fields([("param", json!(param)), ("value", json!(value))]),
+        ),
         CompileError::UnknownVariant {
             block,
             param,

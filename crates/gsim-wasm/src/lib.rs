@@ -1612,7 +1612,7 @@ mod tests {
         let spec = json!({
             "type": "control.pid", "paradigm": "signal-flow", "domain": "control",
             "position": [0, 0], "rotation": 0, "id": "pid1",
-            "params": {"kp": 1.0, "ki": 1.0, "kd": 0.0, "n": 100.0, "form": "ideal"}
+            "params": {"kp": 1.0, "ti": 0.0, "td": 0.0, "n": 100.0, "form": "ideal"}
         })
         .to_string();
         let model = serde_json::from_str::<Value>(&add_block_impl(&model, &spec).unwrap()).unwrap()
@@ -1621,7 +1621,7 @@ mod tests {
 
         let refusal = compile_impl(&model, "general-simulator").unwrap_err();
         let record = record_of(refusal);
-        assert_agrees_with_fixture(&record, "compile-retired-param.json");
+        assert_agrees_with_fixture(&record, "compile-pid-integral-time-zero.json");
         // In document terms, which is the half rule 2 gives the compiler: the block the user
         // drew, by the id they gave it.
         assert_eq!(record["where"], json!({"blocks": ["pid1"]}));

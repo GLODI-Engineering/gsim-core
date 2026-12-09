@@ -161,6 +161,14 @@ or last `x` for a table. They were recorded on 2026-12-09 from a general-simulat
 `cc87cc4` (general-simulator#213), running the decks of two tests in its `range_warnings_cli.rs`:
 the duty above one and the table read past its last point.
 
+`compile-pid-integral-time-zero.json` is this crate's refusal of an ideal-form PID whose integral
+time is $T_i = 0$, which would be an infinite integral gain $K_i = K_p / T_i$ (gsim-core#127). It
+was recorded on 2026-12-09 from this crate's own output and is reproduced by
+`the_bindings_emit_the_l4_record_156.rs` and by both bindings. On the same date
+`compile-retired-param.json` stopped being producible: its one cause, a PID asking for the ideal
+form, now compiles. It is kept, and tested against the mapping directly, until gsim-core#185
+decides whether the code is retired.
+
 ## Status
 
 This document is the contract. `gsim-core`'s two bindings emit the record (gsim-core#156): a
