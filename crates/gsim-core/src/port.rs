@@ -47,7 +47,7 @@ pub struct Port {
     ///
     /// Deserialized leniently because the `${{ }}` interpreter produces **float-backed**
     /// numbers (`range(3)` is `[0.0, 1.0, 2.0]`), so a `"dim": "${{ [count(params.x)] }}"`
-    /// contract would fail a plain `Vec<i64>` deserialization — see [`deserialize_dim`].
+    /// contract would fail a plain `Vec<i64>` deserialization — see `deserialize_dim`.
     #[serde(
         default,
         deserialize_with = "deserialize_dim",

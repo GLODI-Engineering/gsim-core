@@ -10,7 +10,7 @@
 //! simulator".
 //!
 //! So the direction is fixed here: the engine declares, the front end renders. A manifest is
-//! generated from [`REGISTRY`](super::spec::REGISTRY) rather than written by hand, which is
+//! generated from [`REGISTRY`] rather than written by hand, which is
 //! what makes drift impossible rather than merely discouraged — there is no second list to
 //! forget.
 //!

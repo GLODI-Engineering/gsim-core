@@ -310,9 +310,9 @@ pub enum FieldSpec {
         field: &'static str,
         ports: &'static [&'static str],
     },
-    /// `field=<comma-joined names of the drivers of ports `<prefix>0`..`<prefix>{n-1}`>`, where
-    /// `n` comes from an [`Arity`] rather than being fixed by the type. Every one of those
-    /// ports must be driven — an `inputs=` list is positional and cannot have a hole.
+    /// `field=<names>`, where `<names>` is the comma-joined drivers of ports `<prefix>0` to
+    /// `<prefix>{n-1}` and `n` comes from an [`Arity`] rather than being fixed by the type.
+    /// Every one of those ports must be driven — an `inputs=` list is positional and cannot have a hole.
     RefsIndexed {
         field: &'static str,
         prefix: &'static str,

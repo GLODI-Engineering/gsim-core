@@ -182,7 +182,7 @@ pub fn visible(goto: &Block, from: &Block, parents: &Parents) -> bool {
     }
 }
 
-/// Guards the chase in [`super::build_scope`] against a `Goto` whose own input is (transitively)
+/// Guards the chase in `build_scope` against a `Goto` whose own input is (transitively)
 /// driven by a `From` bound back to it.
 pub struct Chase {
     seen: BTreeSet<String>,

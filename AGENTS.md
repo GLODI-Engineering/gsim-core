@@ -7,8 +7,9 @@ out before writing code. This file lists only what mechanical checks cannot enfo
 
 ## Authority order
 
-1. **Mechanical gates** — `cargo test`, `cargo clippy -- -D warnings`, `cargo fmt --check`. If a
-   gate fails, fix the cause; never bypass.
+1. **Mechanical gates** — `cargo test`, `cargo clippy -- -D warnings`, `cargo fmt --check`,
+   `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps`. If a gate fails, fix the cause;
+   never bypass.
 2. **This file** — invariants that cannot be mechanized.
 3. **[`.agents/skills/`](.agents/skills/README.md)** — a step-by-step procedure for a given job,
    written so any model follows it the same way. Before starting a task, look for its skill.

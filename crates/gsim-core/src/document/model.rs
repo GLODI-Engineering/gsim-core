@@ -106,7 +106,7 @@ pub struct Model {
     pub blocks: Vec<Block>,
     #[serde(default)]
     pub wires: Vec<Wire>,
-    /// Reusable SPICE `.SUBCKT` definitions — see [`super::subckt`]. Defaults to empty, matching
+    /// Reusable SPICE `.SUBCKT` definitions — see [`super::SubcktDef`]. Defaults to empty, matching
     /// the forward-compatible field style every other optional field here already uses, so a
     /// document written before this field existed still loads unchanged.
     #[serde(default)]

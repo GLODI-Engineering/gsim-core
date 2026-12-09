@@ -866,7 +866,7 @@ pub trait NetlistTarget {
 /// to break: the engine registers a multi-output block's first output under the block's own
 /// card name and reads only `outputs[1..]` from the emitted list. Honouring a user-declared
 /// `outputs[0]` put a name in the netlist that the engine never registers, so the run died
-/// with `UnknownBlockInput(<that name>)` — verified by running one. [`Outputs::record`]
+/// with `UnknownBlockInput(<that name>)` — verified by running one. `Outputs::record`
 /// therefore pins index 0 to the card name and records a note saying so.
 #[derive(Debug, Default, Clone)]
 pub struct Outputs {
@@ -1382,7 +1382,7 @@ fn causal_endpoints(blocks: &[Block], wires: &[Wire]) -> Vec<Endpoint> {
 /// One list, so that adding a target is one edit here and the cross-target guarantees pick it up
 /// without their authors being told: `tests/universal_components.rs` sweeps this and asserts no
 /// target emits a component the editor owns (see [`spec::is_universal`]). A target added to
-/// [`target_for`] and not to this list gets no such sweep, which is the mistake this constant
+/// `target_for` and not to this list gets no such sweep, which is the mistake this constant
 /// exists to make visible.
 pub const TARGETS: &[&str] = &["general-simulator"];
 
@@ -1400,7 +1400,7 @@ pub fn compile(model: &Model, target: &str) -> Result<CompileOutput, CompileErro
 
 /// Compiles `model` with a [`NetlistTarget`] the caller supplies.
 ///
-/// Exists so that a target can be written and tested *outside* [`target_for`]'s match — which
+/// Exists so that a target can be written and tested *outside* `target_for`'s match — which
 /// is what `tests/universal_components.rs` does: it compiles with a deliberately naive target
 /// that emits a line for every block it is handed, and asserts no component the editor owns
 /// comes back. A guarantee about what every target receives has to be testable by a target that
