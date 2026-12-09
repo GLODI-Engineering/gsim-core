@@ -139,7 +139,47 @@ fn check_ids(blocks: &[Block], wires: &[Wire]) -> Result<(), CompileError> {
         }
         Ok(())
     }
-    walk(blocks, wires, TOP, &mut [BTreeMap::new(), BTreeMap::new()])
+    let mut seen = [BTreeMap::new(), BTreeMap::new()];
+    walk(blocks, wires, TOP, &mut seen)?;
+    let [block_level, _] = seen;
+    check_wire_levels(blocks, wires, TOP, &block_level)
+}
+
+/// §11.3: a level's wires connect that level's blocks, and only a subsystem's ports cross its
+/// boundary (gsim-core#190). Ids being unique across the file is what would let a wire name a
+/// block at another level at all, and flattening, which puts every level in one list, is what
+/// would then connect it -- silently, as if a wire had been drawn through the boundary with no
+/// port. So a wire whose endpoint names a block that exists at a *different* level is refused,
+/// in either direction and across any number of levels.
+///
+/// An endpoint naming a block that exists nowhere is not this pass's question: it behaves
+/// exactly as it does on a sheet with no subsystem at all.
+fn check_wire_levels(
+    blocks: &[Block],
+    wires: &[Wire],
+    here: &str,
+    block_level: &BTreeMap<String, String>,
+) -> Result<(), CompileError> {
+    for w in wires {
+        for end in [&w.from, &w.to] {
+            if let Some(level) = block_level.get(&end.block) {
+                if level != here {
+                    return Err(CompileError::SubsystemWireCrossesBoundary {
+                        wire: w.id.clone(),
+                        block: end.block.clone(),
+                        wire_in: here.to_string(),
+                        block_in: level.clone(),
+                    });
+                }
+            }
+        }
+    }
+    for block in blocks.iter().filter(|b| is_virtual_subsystem(b)) {
+        if let Some(body) = block.subsystem_model() {
+            check_wire_levels(body.blocks(), body.wires(), &block.id, block_level)?;
+        }
+    }
+    Ok(())
 }
 
 const TOP: &str = "<top level>";

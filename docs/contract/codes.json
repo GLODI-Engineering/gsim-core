@@ -60,6 +60,7 @@
         "subsystem-duplicate-id",
         "subsystem-unknown-port",
         "subsystem-unsupported-content",
+        "subsystem-wire-crosses-boundary",
         "unconnected-ref",
         "unconnected-subckt-port",
         "undeclared-subckt-param",

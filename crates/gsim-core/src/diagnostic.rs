@@ -514,6 +514,20 @@ fn compile_known(e: &CompileError) -> Known {
                 ("second", json!(second)),
             ]),
         ),
+        CompileError::SubsystemWireCrossesBoundary {
+            wire,
+            block,
+            wire_in,
+            block_in,
+        } => known(
+            "subsystem-wire-crosses-boundary",
+            at_block(block),
+            fields([
+                ("wire", json!(wire)),
+                ("wire_in", json!(wire_in)),
+                ("block_in", json!(block_in)),
+            ]),
+        ),
         CompileError::SubsystemUnknownPort { block, port } => known(
             "subsystem-unknown-port",
             at_block(block),

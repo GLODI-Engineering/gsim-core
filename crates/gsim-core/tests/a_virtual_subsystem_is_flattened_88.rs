@@ -469,6 +469,48 @@ fn a_wire_to_a_port_the_subsystem_does_not_declare_is_refused() {
     assert_eq!(refusal(&model), "subsystem-unknown-port");
 }
 
+/// gsim-core#190: a body wire may only name blocks of its own body. Flattening puts every
+/// level in one list, so a body wire naming a parent's block would otherwise connect to it as
+/// if a wire had crossed the boundary without a port.
+#[test]
+fn a_body_wire_naming_a_block_outside_its_body_is_refused() {
+    let mut model = grouped_rc();
+    body(&mut model)["wires"].as_array_mut().unwrap().push(wire(
+        "wx",
+        ("C1", "n"),
+        ("gnd1", "gnd"),
+        PE,
+    ));
+    assert_eq!(refusal(&model), "subsystem-wire-crosses-boundary");
+}
+
+/// The same rule from the other side: a parent wire reaching into a body past its ports.
+#[test]
+fn a_parent_wire_naming_a_block_inside_a_body_is_refused() {
+    let mut model = grouped_rc();
+    model["wires"]
+        .as_array_mut()
+        .unwrap()
+        .push(wire("wx", ("gnd1", "gnd"), ("C1", "n"), PE));
+    assert_eq!(refusal(&model), "subsystem-wire-crosses-boundary");
+}
+
+/// And between two nested levels, where neither end is at the top.
+#[test]
+fn a_wire_skipping_a_nesting_level_is_refused() {
+    let mut model = flat_sheet("global");
+    group(&mut model, &["R1", "C1"], "sub1");
+    group(&mut model, &["sub1", "gnd2"], "sub2");
+    // In sub2's body, naming R1, which lives one level further down in sub1.
+    let blocks = model["blocks"].as_array_mut().unwrap();
+    let outer = blocks.iter_mut().find(|b| b["id"] == "sub2").unwrap();
+    outer["subsystem"]["wires"]
+        .as_array_mut()
+        .unwrap()
+        .push(wire("wx", ("R1", "n"), ("gnd2", "gnd"), PE));
+    assert_eq!(refusal(&model), "subsystem-wire-crosses-boundary");
+}
+
 #[test]
 fn a_port_whose_boundary_block_is_missing_is_refused() {
     let mut model = grouped_rc();
