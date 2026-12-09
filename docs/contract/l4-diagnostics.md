@@ -143,6 +143,11 @@ tested against a shape nothing produces is not tested.
 The richer LCP record is what **general-simulator#187** delivers; the fixture grows when the engine
 does, in the same change.
 
+`solve-sample-period-below-step.json` is the one `warning`, and the first solve record from a run
+that **completed**: the engine writes it beside exit code `0`. It was recorded on 2026-12-09 from
+general-simulator's own binary running the deck of its `sample_period_below_step_cli.rs` test
+(general-simulator#183), byte-identical as JSON to what that run wrote to its event stream.
+
 ## Status
 
 This document is the contract. `gsim-core`'s two bindings emit the record (gsim-core#156): a
