@@ -644,7 +644,8 @@ fn save_document_impl(model_json: &str) -> Result<String, String> {
     doc.to_json_pretty().map_err(|e| e.to_string())
 }
 
-/// Wraps a `Model` JSON into `{"schema_version": 2, "model": ...}`, pretty-printed.
+/// Wraps a `Model` JSON into `{"schema_version": 2, "model": ...}`, written in the
+/// `.gsim_sch` canonical form -- see `gsim_core::document::canonical_json` (gsim-core#168).
 #[wasm_bindgen(js_name = saveDocument)]
 pub fn save_document(model_json: &str) -> Result<String, JsValue> {
     save_document_impl(model_json).map_err(js_err)

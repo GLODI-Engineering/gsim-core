@@ -248,8 +248,16 @@ impl GsimSchDocument {
         Ok(doc)
     }
 
+    /// This document as a `.gsim_sch`, in the format's canonical form.
+    ///
+    /// Not `serde_json::to_string_pretty`, which it was until gsim-core#168: that wrote `serde`'s
+    /// struct field order, a `BTreeMap`'s order inside [`Self::model`]'s opaque `simulation`, and
+    /// `ryu`'s exponent threshold -- none of which is what `.gsim_sch` §17.4 and §17.5 say. The
+    /// order and the number text now come from the contract in
+    /// `data/gsim-sch-canonical-form/`, copied from the repository that owns the format and read
+    /// by all three of its writers. See [`super::canonical_json`].
     pub fn to_json_pretty(&self) -> Result<String, serde_json::Error> {
-        serde_json::to_string_pretty(self)
+        super::canonical_json::to_canonical_pretty(self)
     }
 }
 

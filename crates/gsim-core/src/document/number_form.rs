@@ -21,6 +21,13 @@
 //! The owner's decision, in his words: *"enforce from the beginning the type of the number so
 //! that the type may be attached to it."*
 //!
+//! A number's **form** is this module's question; a number's **text** is
+//! [`super::canonical_json`]'s, and the two are separate on purpose. This module decides whether
+//! a value is a real or an integer, once, where it enters. That module decides how the chosen one
+//! is spelled -- `1e-9` and not `1e-09`, `48.0` and not `48` -- and never changes which it is.
+//! `data/gsim-sch-canonical-form/numbers.json` carries both texts for each value so that the
+//! composition of the two rules is tested rather than assumed (gsim-core#168).
+//!
 //! Both this crate and the editor used to decide a number's form **at write time**, which means
 //! every writer has to remember to ask, and a writer that forgets is silently wrong — there
 //! were three writers and one of them was always going to forget. Attach the form where the

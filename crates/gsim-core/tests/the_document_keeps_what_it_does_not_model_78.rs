@@ -222,23 +222,31 @@ fn a_field_no_struct_models_survives_at_every_level_of_the_tree() {
     assert_eq!(model["subckt_defs"][0]["instances"][0]["note"], "self");
 }
 
-/// A document that uses none of this must serialize exactly as it did before #78 -- not
-/// "equivalently", byte for byte.
+/// A document that uses none of this must serialize to a fixed string -- not "equivalently",
+/// byte for byte.
 ///
-/// The golden string below was produced by the 0.6.0 build, before the catch-all existed, from
-/// the input directly above it. It exercises every struct the catch-all was added to
-/// (`GsimSchDocument`, `Model`, `ModelParam`, `Block`, `Wire`, `SubcktDef`, `SubcktPort`,
-/// `SubcktInstance`), so a flattened struct that reordered or re-spelled its output would show
-/// up here rather than in a user's diff.
+/// The golden string exercises every struct the catch-all was added to (`GsimSchDocument`,
+/// `Model`, `ModelParam`, `Block`, `Wire`, `SubcktDef`, `SubcktPort`, `SubcktInstance`), so a
+/// flattened struct that reordered or re-spelled its output shows up here rather than in a user's
+/// diff. That is still what it is for.
+///
+/// **The baseline moved once, deliberately, at #168**, which is why the fixture is no longer
+/// called `document_0_6_0_output.json`. It was 0.6.0's bytes, from before the catch-all existed;
+/// 0.6.0 wrote `serde`'s struct field order and `ryu`'s exponent threshold, and neither is what
+/// `.gsim_sch` §17.4 and §17.5 say. The fixture is now what the canonical writer emits. The
+/// difference between the two is six key moves (`role`, `subckt_defs`, `wires[].kind`,
+/// `blocks[].ratings` and the two comment slots, `nets[].name`) and no number -- this fixture
+/// happens to carry none whose text the two rules spell differently. See the journal entry for
+/// 2026-12-09 and `data/gsim-sch-canonical-form/README.md`.
 #[test]
-fn a_document_using_none_of_it_serializes_byte_for_byte_as_it_did_before() {
+fn a_document_using_none_of_it_serializes_byte_for_byte_as_the_canonical_form_says() {
     const INPUT: &str = include_str!("fixtures/golden_input.json");
 
     let doc = GsimSchDocument::from_json(INPUT).unwrap();
     let got = doc.to_json_pretty().unwrap();
     assert_eq!(
         got,
-        include_str!("fixtures/document_0_6_0_output.json").trim_end(),
-        "a document using no unmodelled field must serialize exactly as 0.6.0 serialized it"
+        include_str!("fixtures/document_canonical_form_output.json").trim_end(),
+        "a document using no unmodelled field must serialize to the canonical form, byte for byte"
     );
 }

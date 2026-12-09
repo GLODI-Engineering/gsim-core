@@ -441,8 +441,8 @@ fn load_document(json: &str) -> PyResult<String> {
     to_json(&doc)
 }
 
-/// Wraps a `Model` JSON into a full `{"schema_version": 2, "model": ...}` document, pretty-
-/// printed.
+/// Wraps a `Model` JSON into a full `{"schema_version": 2, "model": ...}` document, written in
+/// the `.gsim_sch` canonical form -- see `gsim_core::document::canonical_json` (gsim-core#168).
 #[pyfunction]
 fn save_document(model_json: &str) -> PyResult<String> {
     let model: Model = parse_json(model_json, "model")?;

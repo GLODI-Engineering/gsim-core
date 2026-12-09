@@ -3,6 +3,7 @@
   "model": {
     "id": "top",
     "name": "Top",
+    "role": "library",
     "grid": 20,
     "params": [
       {
@@ -31,16 +32,16 @@
         "ic": {
           "V": 0
         },
-        "ratings": {
-          "i_max": 3
-        },
         "label": "load",
+        "comment_after": [
+          "and again"
+        ],
         "comment_before": [
           "measured"
         ],
-        "comment_after": [
-          "and again"
-        ]
+        "ratings": {
+          "i_max": 3
+        }
       }
     ],
     "wires": [
@@ -54,7 +55,6 @@
           "block": "R1",
           "port": "n"
         },
-        "kind": "physical-electrical",
         "waypoints": [
           [
             10,
@@ -63,9 +63,33 @@
         ],
         "pinned": true,
         "net": "vout",
+        "kind": "physical-electrical",
         "label": "out"
       }
     ],
+    "lines": [
+      {
+        "id": "a1",
+        "kind": "text",
+        "position": [
+          0,
+          0
+        ],
+        "text": "hello"
+      }
+    ],
+    "nets": [
+      {
+        "name": "vout",
+        "kind": "physical-electrical"
+      }
+    ],
+    "simulation": {
+      "analyses": []
+    },
+    "metadata": {
+      "author": "nobody"
+    },
     "subckt_defs": [
       {
         "id": "leaf",
@@ -82,8 +106,6 @@
             "value": 1e-9
           }
         ],
-        "blocks": [],
-        "wires": [],
         "instances": [
           {
             "id": "X1",
@@ -95,32 +117,10 @@
               "m": 2
             }
           }
-        ]
-      }
-    ],
-    "role": "library",
-    "lines": [
-      {
-        "id": "a1",
-        "kind": "text",
-        "position": [
-          0,
-          0
         ],
-        "text": "hello"
+        "blocks": [],
+        "wires": []
       }
-    ],
-    "nets": [
-      {
-        "kind": "physical-electrical",
-        "name": "vout"
-      }
-    ],
-    "simulation": {
-      "analyses": []
-    },
-    "metadata": {
-      "author": "nobody"
-    }
+    ]
   }
 }
