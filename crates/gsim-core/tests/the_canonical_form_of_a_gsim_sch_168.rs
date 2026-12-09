@@ -262,6 +262,111 @@ fn a_saved_document_carries_the_schemas_declared_key_order() {
     );
 }
 
+/// gsim-core#180: the four fields omni-schematics#375 declared are written where the schema
+/// declares them, not after every declared key as an unknown would be.
+///
+/// Before #375 the schema did not declare `model.bus_types` or a block's `ratings`,
+/// `comment_before` and `comment_after`. This writer put all four after the declared keys,
+/// lexicographically, so a sheet using one saved one way here and another way in the editor. Every
+/// object below is written out of order, and so is each of the four fields.
+#[test]
+fn the_four_fields_omni_375_declared_save_in_their_declared_position_180() {
+    let saved = GsimSchDocument::from_json(
+        r#"{
+          "model": {
+            "bus_types": [{"doc": "two signals", "members": ["a", "b"], "name": "pair"}],
+            "metadata": {},
+            "simulation": {},
+            "nets": [],
+            "lines": [],
+            "subckt_defs": [],
+            "wires": [],
+            "blocks": [
+              {
+                "comment_after": ["after"],
+                "comment_before": ["before"],
+                "label": "Rload",
+                "ratings": {"p_max": 2.0},
+                "ic": {},
+                "params": {"R": 1000.0},
+                "mirror": "none",
+                "rotation": 0,
+                "position": [0, 0],
+                "fidelity": "ideal",
+                "domain": "physical-electrical",
+                "paradigm": "physical-network",
+                "type": "passive.resistor",
+                "id": "load"
+              }
+            ],
+            "params": [],
+            "grid": 20,
+            "name": "M",
+            "id": "m"
+          },
+          "schema_version": 2
+        }"#,
+    )
+    .expect("it loads")
+    .to_json_pretty()
+    .expect("it saves");
+
+    // `bus_types` straight after `subckt_defs`, where the schema declares it. This one held under
+    // the old copy too, by coincidence: as the model's only unknown key it sorted to the same
+    // place. The block's three fields and the bus type's own keys are what the old copy got wrong.
+    assert_eq!(
+        keys_at_depth(&saved, 4),
+        vec![
+            "id",
+            "name",
+            "grid",
+            "params",
+            "blocks",
+            "wires",
+            "lines",
+            "nets",
+            "simulation",
+            "metadata",
+            "subckt_defs",
+            "bus_types",
+        ],
+        "{saved}"
+    );
+
+    // `ratings` after `ic`; `comment_before`, `comment_after` after `label`.
+    let blocks_at = saved.find("\"blocks\"").expect("a blocks key");
+    let wires_at = saved.find("\"wires\"").expect("a wires key");
+    let block = &saved[blocks_at..wires_at];
+    assert_eq!(
+        keys_at_depth(block, 8),
+        vec![
+            "id",
+            "type",
+            "paradigm",
+            "domain",
+            "fidelity",
+            "position",
+            "rotation",
+            "mirror",
+            "params",
+            "ic",
+            "ratings",
+            "label",
+            "comment_before",
+            "comment_after",
+        ],
+        "{saved}"
+    );
+
+    // A bus type is an object type of its own now, with its own declared order.
+    let bus_type = &saved[saved.find("\"bus_types\"").expect("a bus_types key")..];
+    assert_eq!(
+        keys_at_depth(bus_type, 8),
+        vec!["name", "members", "doc"],
+        "{saved}"
+    );
+}
+
 #[test]
 fn a_save_is_lossless_and_stable() {
     // The order moved and nothing else did. Compared as data, then as bytes on a second pass: a

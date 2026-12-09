@@ -122,7 +122,10 @@
         "mirror",
         "params",
         "ic",
+        "ratings",
         "label",
+        "comment_before",
+        "comment_after",
         "subckt_ref",
         "source",
         "build",
@@ -131,6 +134,14 @@
       "children": {
         "subsystem": "SubsystemModel"
       }
+    },
+    "BusType": {
+      "keys": [
+        "name",
+        "members",
+        "doc"
+      ],
+      "children": {}
     },
     "CodeBuild": {
       "keys": [
@@ -218,6 +229,7 @@
         "simulation",
         "metadata",
         "subckt_defs",
+        "bus_types",
         "code_build"
       ],
       "children": {
@@ -228,6 +240,7 @@
         "nets": "NetEntry",
         "simulation": "SimulationDirective",
         "subckt_defs": "SubcktDef",
+        "bus_types": "BusType",
         "code_build": "CodeBuild"
       }
     },
