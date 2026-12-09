@@ -505,6 +505,37 @@ fn compile_known(e: &CompileError) -> Known {
             at_block(block),
             fields([("tag", json!(tag))]),
         ),
+        CompileError::SubsystemDuplicateId { id, first, second } => known(
+            "subsystem-duplicate-id",
+            nowhere(),
+            fields([
+                ("id", json!(id)),
+                ("first", json!(first)),
+                ("second", json!(second)),
+            ]),
+        ),
+        CompileError::SubsystemUnknownPort { block, port } => known(
+            "subsystem-unknown-port",
+            at_block(block),
+            fields([("port", json!(port))]),
+        ),
+        CompileError::SubsystemBoundaryMissing {
+            block,
+            port,
+            boundary_block,
+        } => known(
+            "subsystem-boundary-missing",
+            at_block(block),
+            fields([
+                ("port", json!(port)),
+                ("boundary_block", json!(boundary_block)),
+            ]),
+        ),
+        CompileError::SubsystemUnsupportedContent { block, key } => known(
+            "subsystem-unsupported-content",
+            at_block(block),
+            fields([("key", json!(key))]),
+        ),
         CompileError::RoutingKindUnsupported {
             block,
             type_name,

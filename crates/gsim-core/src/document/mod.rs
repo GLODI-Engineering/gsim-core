@@ -4,8 +4,9 @@
 //!
 //! **Deliberately out of scope this phase**, matching the same boundary `packages/gsim-model`
 //! already drew (not a new gap introduced here):
-//! - Subsystem/hierarchy block authoring (`SubsystemModel` exists in the schema; no builder
-//!   method creates one yet, same as `gsim_model`).
+//! - Subsystem/hierarchy block authoring. A block's nested model is *read* — typed as
+//!   [`SubsystemModel`] since gsim-core#88, so the compiler can flatten a virtual subsystem —
+//!   but no builder method creates one, same as `gsim_model`.
 //! - Parsing raw `.SUBCKT` *text* into a [`SubcktDef`] (there is no SPICE text reader here).
 //!   Note the def itself is **not** opaque any more — unlike `gsim_model`'s `SubcktDef.body`,
 //!   [`subckt`]'s def has a structured `blocks`/`wires`/`instances` body; see that module's doc
@@ -28,6 +29,7 @@ mod number_form;
 mod paradigm;
 pub mod port_compat;
 mod subckt;
+mod subsystem;
 mod wire;
 
 pub use block::{deserialize_comment, Block, BlockError, Mirror, NewBlock};
@@ -47,4 +49,5 @@ pub use subckt::{
     check_no_cyclic_defs, PromotedParam, SubcktDef, SubcktError, SubcktInstance, SubcktPort,
     SUBCKT_BOUNDARY_TYPE, SUBCKT_PORT_KINDS,
 };
+pub use subsystem::{ParamAlias, SubsystemModel, SubsystemPort};
 pub use wire::{Endpoint, Wire};

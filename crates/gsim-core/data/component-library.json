@@ -3974,6 +3974,38 @@
       "compiles_to": "hierarchy.outport"
     },
     {
+      "id": "hierarchy.subsystem.virtual",
+      "name": "hierarchy.subsystem.virtual",
+      "aliases": [
+        "subsystem",
+        "virtual subsystem",
+        "group"
+      ],
+      "ports": {
+        "inputs": [],
+        "outputs": []
+      },
+      "params": [],
+      "fidelities": [
+        {
+          "doc": "Virtual subsystem \u2014 blocks drawn together (spec \u00a711.2). Pure grouping: the compiler inlines its contents and splices its ports through, so it has no card of its own. Its ports are not fixed: each is declared in the block's `subsystem.ports`, one per hierarchy.inport / hierarchy.outport inside the body.",
+          "params": [],
+          "ports": [],
+          "tier": "n_a"
+        }
+      ],
+      "behavior": {
+        "causality": "causal",
+        "domain": "mixed",
+        "equation_template": "hierarchy.subsystem.virtual",
+        "state_count": 0
+      },
+      "paradigm": "hierarchy",
+      "domain": "signal",
+      "version": 1,
+      "compiles_to": "hierarchy.subsystem.virtual"
+    },
+    {
       "id": "ideal.diode",
       "name": "ideal.diode",
       "type": "physical-electrical.semiconductor.diode",

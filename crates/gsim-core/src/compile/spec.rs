@@ -1067,6 +1067,16 @@ pub const REGISTRY: &[TypeSpec] = &[
         structural: true,
         ..TypeSpec::empty("hierarchy.outport")
     },
+    // A virtual subsystem: blocks drawn together, and nothing else. Structural because by the
+    // time any target is called there is none left -- `super::hierarchy` inlines its contents
+    // and splices its ports through as the first step of a compile -- and listed here so that
+    // `universal_types()` and the capability manifest report it, which is how the editor knows
+    // it may draw one without asking (`docs/decisions/0008` §2, gsim-core#88). The atomic,
+    // enabled and triggered variants are deliberately absent: they carry execution semantics.
+    TypeSpec {
+        structural: true,
+        ..TypeSpec::empty("hierarchy.subsystem.virtual")
+    },
     // The three bus blocks. Universal for the same reason a Goto is — bundling signals onto one
     // wire is a *wire* concept, it means the same thing on every sheet, and `super::bus`
     // resolves it into the N plain signals the bundle was built from before any target is

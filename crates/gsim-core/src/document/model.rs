@@ -236,15 +236,10 @@ impl GsimSchDocument {
         // is a parse followed by a serialize and has no policy of its own -- writes it back
         // declared. The number is unchanged; 5 and 5.0 are the same double. What changes is
         // that a Python reader is no longer told the author meant an integer.
-        for block in &mut doc.model.blocks {
-            let params = std::mem::take(&mut block.params);
-            block.params = super::number_form::attach_block_params(
-                &block.r#type,
-                &block.fidelity,
-                &block.id,
-                params,
-            )?;
-        }
+        //
+        // At every level: a block inside a subsystem body is a block, and once the compiler
+        // flattens a virtual subsystem it is emitted beside the top-level ones (gsim-core#88).
+        attach_declared_forms(&mut doc.model.blocks)?;
         Ok(doc)
     }
 
@@ -259,6 +254,25 @@ impl GsimSchDocument {
     pub fn to_json_pretty(&self) -> Result<String, serde_json::Error> {
         super::canonical_json::to_canonical_pretty(self)
     }
+}
+
+/// #107's load-time form attachment, applied to `blocks` and to every subsystem body below them.
+fn attach_declared_forms(blocks: &mut [Block]) -> Result<(), super::number_form::WrongForm> {
+    for block in blocks {
+        let params = std::mem::take(&mut block.params);
+        block.params = super::number_form::attach_block_params(
+            &block.r#type,
+            &block.fidelity,
+            &block.id,
+            params,
+        )?;
+        if let Some(Some(body)) = &mut block.subsystem {
+            if let Some(inner) = &mut body.blocks {
+                attach_declared_forms(inner)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 #[derive(Debug)]

@@ -274,7 +274,7 @@ mod tests {
         // return `null` and do nothing at all. See `docs/decisions/0007`.
         //
         // `the_registry_is_not_drifting_further_from_the_library` exempts every structural
-        // type for that reason; this counts the ten that a catalogue has to describe.
+        // type for that reason; this counts the ones a catalogue has to describe.
         //
         // The three bus blocks joined the seven in #89: a `routing.bus_creator`,
         // `routing.bus_selector` and `routing.bus_assignment` are placed from a palette and
@@ -282,7 +282,10 @@ mod tests {
         // and their `bus_type`/`select`/`assign` parameters from here -- while `super::bus`
         // resolves all three away before any target sees one. See
         // `docs/decisions/0011-the-bus-type.md`.
-        const DESCRIBED_UNIVERSALS: usize = 10;
+        //
+        // `hierarchy.subsystem.virtual` made eleven in #88: the editor draws one, and
+        // `super::hierarchy` flattens it away before any target is called.
+        const DESCRIBED_UNIVERSALS: usize = 11;
         let emittable = REGISTRY.iter().filter(|s| !s.structural).count();
         assert_eq!(
             library().len(),
