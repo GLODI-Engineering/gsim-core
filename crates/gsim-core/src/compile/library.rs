@@ -274,8 +274,15 @@ mod tests {
         // return `null` and do nothing at all. See `docs/decisions/0007`.
         //
         // `the_registry_is_not_drifting_further_from_the_library` exempts every structural
-        // type for that reason; this counts the seven that a catalogue has to describe.
-        const DESCRIBED_UNIVERSALS: usize = 7;
+        // type for that reason; this counts the ten that a catalogue has to describe.
+        //
+        // The three bus blocks joined the seven in #89: a `routing.bus_creator`,
+        // `routing.bus_selector` and `routing.bus_assignment` are placed from a palette and
+        // parametrised in an inspector, so a front end needs their ports, their pins' origin
+        // and their `bus_type`/`select`/`assign` parameters from here -- while `super::bus`
+        // resolves all three away before any target sees one. See
+        // `docs/decisions/0011-the-bus-type.md`.
+        const DESCRIBED_UNIVERSALS: usize = 10;
         let emittable = REGISTRY.iter().filter(|s| !s.structural).count();
         assert_eq!(
             library().len(),
@@ -488,6 +495,94 @@ mod tests {
             offenders.len(),
             offenders.join("\n  ")
         );
+    }
+
+    /// A bus block's pins come from where decision 0011 says they come from.
+    ///
+    /// Two ordinary variadic groups — `count_from` a parameter of the block, a selector's
+    /// `select` and an assignment's `assign` — and, for the creator, **none at all**.
+    ///
+    /// A `routing.bus_creator` has one input pin per member of the **declared type**, and
+    /// answer 4 of that record forbids the block from declaring the membership itself. The
+    /// editor's own contract (`block-metadata.schema.json`'s `variadic_inputs`, which the
+    /// catalogue is validated against in CI) requires `count_from` to name a parameter of the
+    /// block, so there is no honest value to put there: `count_from: "bus_type"` would draw one
+    /// pin per *character* of the type's name. The group is therefore absent, and the creator's
+    /// pins are a gap on the **editor** side — the follow-up issue decision 0011 records.
+    ///
+    /// Gated rather than written in prose because the absence looks like an oversight, and the
+    /// obvious repair is the one thing that must not be done.
+    #[test]
+    fn a_bus_components_pins_come_from_what_decision_0011_says() {
+        let group_of = |id: &str, group: &str| -> &'static serde_json::Value {
+            find_component(id)
+                .unwrap_or_else(|| panic!("{id} is in the library"))
+                .presentation
+                .get("ports")
+                .and_then(|ports| ports.get(group))
+                .unwrap_or_else(|| panic!("{id} declares no {group}"))
+        };
+        let params_of = |id: &str| -> Vec<String> {
+            find_component(id)
+                .unwrap_or_else(|| panic!("{id} is in the library"))
+                .presentation
+                .get("params")
+                .and_then(|p| p.as_array())
+                .map(|list| {
+                    list.iter()
+                        .filter_map(|p| p.get("name")?.as_str().map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+
+        for id in [
+            "routing.bus_creator",
+            "routing.bus_selector",
+            "routing.bus_assignment",
+        ] {
+            assert!(
+                params_of(id).contains(&"bus_type".to_string()),
+                "{id} must carry the parameter that names its declared type"
+            );
+        }
+
+        let creator_ports = find_component("routing.bus_creator")
+            .expect("the creator is in the library")
+            .presentation
+            .get("ports")
+            .expect("it declares ports");
+        assert!(
+            creator_ports.get("variadic_inputs").is_none(),
+            "a creator's pin count is the declared type's member count, which no parameter of \
+             the block may carry (decision 0011, answer 4) and `count_from` can only name one. \
+             Do not add the group: `count_from: \"bus_type\"` draws a pin per character of the \
+             type's name"
+        );
+        assert!(
+            creator_ports
+                .get("outputs")
+                .and_then(|outputs| outputs.as_array())
+                .is_some_and(|outputs| outputs.len() == 1),
+            "the creator declares exactly one port a catalogue can describe: the bundle"
+        );
+
+        for (id, group, param) in [
+            ("routing.bus_selector", "variadic_outputs", "select"),
+            ("routing.bus_assignment", "variadic_inputs", "assign"),
+        ] {
+            assert_eq!(
+                group_of(id, group)
+                    .get("count_from")
+                    .and_then(|v| v.as_str()),
+                Some(param),
+                "{id}'s pins are one per entry of its own '{param}' list"
+            );
+            assert!(
+                params_of(id).contains(&param.to_string()),
+                "{id} must declare the '{param}' list its pins are counted from"
+            );
+        }
     }
 
     #[test]

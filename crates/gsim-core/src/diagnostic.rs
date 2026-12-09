@@ -552,6 +552,75 @@ fn compile_known(e: &CompileError) -> Known {
             at_block(block),
             fields([("field", json!(field)), ("reason", json!(reason))]),
         ),
+        // The five bus refusals, one code each, because the fix differs every time: declare the
+        // type, repair the declaration, correct a name, agree on one type, rewire the source.
+        // `bus_type` is in `fields` and never in `where`: it is a document-level declaration,
+        // not a block, and `where.blocks` holds blocks.
+        CompileError::UnknownBusType {
+            block,
+            bus_type,
+            declared,
+        } => known(
+            "unknown-bus-type",
+            at_block(block),
+            fields([("bus_type", json!(bus_type)), ("declared", json!(declared))]),
+        ),
+        CompileError::InvalidBusType {
+            block,
+            bus_type,
+            reason,
+        } => known(
+            "invalid-bus-type",
+            at_block(block),
+            fields([("bus_type", json!(bus_type)), ("reason", json!(reason))]),
+        ),
+        CompileError::UnknownBusMember(m) => known(
+            "unknown-bus-member",
+            at_block(&m.block),
+            fields([
+                ("param", json!(m.param)),
+                ("member", json!(m.member)),
+                ("bus_type", json!(m.bus_type)),
+                ("declared", json!(m.declared)),
+            ]),
+        ),
+        // Both blocks: the mismatch is a relationship, and an editor outlines the pair.
+        CompileError::BusTypeMismatch {
+            block,
+            bus_type,
+            source_block,
+            source_bus_type,
+        } => known(
+            "bus-type-mismatch",
+            at_blocks(&[block, source_block]),
+            fields([
+                ("bus_type", json!(bus_type)),
+                ("source_block", json!(source_block)),
+                ("source_bus_type", json!(source_bus_type)),
+            ]),
+        ),
+        CompileError::NotABusSource {
+            block,
+            port,
+            source_block,
+            source_type,
+        } => known(
+            "not-a-bus-source",
+            Where {
+                blocks: vec![block.clone(), source_block.clone()],
+                port: Some(port.clone()),
+                ..Where::default()
+            },
+            fields([
+                ("source_block", json!(source_block)),
+                ("source_type", json!(source_type)),
+            ]),
+        ),
+        CompileError::CyclicBus { block, member } => known(
+            "cyclic-bus",
+            at_block(block),
+            fields([("member", json!(member))]),
+        ),
     }
 }
 

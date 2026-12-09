@@ -347,3 +347,71 @@ fn pid_sheet_asking_for_the_ideal_form() -> Model {
         .expect("the sheet wires up");
     builder.into_model()
 }
+
+/// A bus member no declared type has: the case an editor has to be able to outline, so the
+/// record names the block the name was typed on.
+///
+/// The three bus blocks resolve in the compile layer and reach no netlist, so this refusal is
+/// the only thing a consumer ever sees about them going wrong — which is why it is recorded as
+/// bytes rather than described.
+#[test]
+fn an_undeclared_bus_member_produces_the_recorded_compile_record() {
+    let model = bus_sheet_selecting_a_member_that_does_not_exist();
+    let refusal = compile(&model, "general-simulator")
+        .expect_err("a selector naming a member the declared type does not have is refused");
+    assert!(
+        matches!(refusal, CompileError::UnknownBusMember(_)),
+        "refused for the wrong reason: {refusal}"
+    );
+
+    let produced = serde_json::to_value(Diagnostic::from_compile_error(&refusal)).unwrap();
+    agrees_with(
+        &produced,
+        &fixture("compile-unknown-bus-member.json"),
+        &[],
+        &[],
+    );
+}
+
+fn bus_sheet_selecting_a_member_that_does_not_exist() -> Model {
+    let mut b = ModelBuilder::new("m", "A bus with a mistyped member", 10);
+    b.declare_bus_type("meas", ["v_out", "i_l"]).unwrap();
+    for (id, type_name, params) in [
+        ("v_sense", "source.const", json!({"value": 1.0})),
+        ("i_sense", "source.const", json!({"value": 1.0})),
+        ("bundle", "routing.bus_creator", json!({"bus_type": "meas"})),
+        (
+            "taps",
+            "routing.bus_selector",
+            json!({"bus_type": "meas", "select": ["v_out", "i_1"]}),
+        ),
+    ] {
+        b.add_block(NewBlockSpec {
+            r#type: type_name.to_string(),
+            paradigm: if type_name.starts_with("routing.") {
+                Paradigm::Routing
+            } else {
+                Paradigm::SignalFlow
+            },
+            domain: "signal".to_string(),
+            id: Some(id.to_string()),
+            params: params.as_object().cloned().unwrap_or_default(),
+            ..Default::default()
+        })
+        .unwrap();
+    }
+    for (from, to, kind) in [
+        (("v_sense", "out"), ("bundle", "in0"), "signal"),
+        (("i_sense", "out"), ("bundle", "in1"), "signal"),
+        (("bundle", "out"), ("taps", "in"), "signal-bus"),
+    ] {
+        b.connect(
+            Endpoint::new(from.0, from.1),
+            Endpoint::new(to.0, to.1),
+            kind,
+            ConnectOptions::default(),
+        )
+        .unwrap();
+    }
+    b.into_model()
+}

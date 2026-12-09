@@ -229,6 +229,34 @@ const KNOWN_BROKEN: &[(&str, &str, &str)] = &[
         "n_a",
         "structural: needs a partner routing.goto in scope",
     ),
+    // The same shape as `routing.from`, one level up: a bus block refers to a bus type declared
+    // at **document** level (`model.bus_types`, decision 0011's answer 4), and this sweep
+    // builds a document from one tier's own ports and parameters -- it has no way to author a
+    // declaration, so every one of the three is refused with `unknown-bus-type` before any
+    // wiring is considered. Not a library defect and not a user-facing one: the refusal is the
+    // decision record enforced, and `tests/universal_components.rs` compiles all three on a
+    // sheet that does declare a type.
+    //
+    // `routing.bus_assignment` does not even reach that refusal: it has two `signal-bus` ports,
+    // and the harness grounds every non-signal port, so its second one is refused as fan-in on
+    // the ground pin. A bundle port is not a terminal to ground; teaching the sweep that is a
+    // change to the harness, not to the component.
+    (
+        "routing.bus_assignment",
+        "n_a",
+        "structural: needs a model.bus_types declaration, and its bundle ports are not terminals \
+         the sweep can ground",
+    ),
+    (
+        "routing.bus_creator",
+        "n_a",
+        "structural: needs a model.bus_types declaration this one-block sweep cannot author",
+    ),
+    (
+        "routing.bus_selector",
+        "n_a",
+        "structural: needs a model.bus_types declaration this one-block sweep cannot author",
+    ),
 ];
 
 fn known_broken(id: &str, tier: &str) -> bool {

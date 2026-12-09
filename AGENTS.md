@@ -86,8 +86,10 @@ docs/journal/        chronological continuity log, one file per month
    `general-simulator` can emit it, and `compile::spec::REGISTRY` is the proof. There is no
    "shown but unsupported" state and no `planned` flag — roadmap belongs in an issue, where it
    carries a reason and can be closed. The one exception is a universal component (invariant in
-   `docs/decisions/0006`): the seven a front end has to be told **how to draw** have library
-   entries, while `routing.junction` (drawn as a dot by the editor's own wire renderer) and
+   `docs/decisions/0006`): the ten a front end has to be told **how to draw** have library
+   entries — the seven of `docs/decisions/0007`'s amendment plus the three bus blocks of
+   `docs/decisions/0011`, which resolve into N plain signals in the compile layer and reach no
+   netlist — while `routing.junction` (drawn as a dot by the editor's own wire renderer) and
    `spice-subckt.boundary` (a pseudo-block no front end ever receives) deliberately do not. The
    line is the data, not the gesture: nobody *places* a boundary port either, but grouping
    blocks builds one from its catalogue entry, and drawing that line at the gesture is what

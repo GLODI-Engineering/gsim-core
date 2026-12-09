@@ -527,6 +527,29 @@ impl ModelBuilder {
         Ok(())
     }
 
+    /// Declares a bus type at document level — the one place a bundle's membership is written
+    /// down (`docs/decisions/0011-the-bus-type.md`).
+    ///
+    /// `members` is ordered and the order is kept. A second declaration under the same name is
+    /// refused rather than merged, for the reason [`Self::add_model_param`] refuses one: two
+    /// declarations of one name make the answer depend on which was consulted.
+    ///
+    /// What is *not* checked here: whether the members are unique and non-blank. That is
+    /// [`crate::compile::CompileError::InvalidBusType`], raised at compile time, so a sheet
+    /// authored through a front end that never calls this builder is held to the same rule.
+    pub fn declare_bus_type(
+        &mut self,
+        name: impl Into<String>,
+        members: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Result<(), BuilderError> {
+        let bus = super::model::BusType::new(name, members);
+        if self.model.bus_types.iter().any(|b| b.name == bus.name) {
+            return Err(BuilderError::DuplicateId(bus.name));
+        }
+        self.model.bus_types.push(bus);
+        Ok(())
+    }
+
     /// Arranges every block via [`crate::layout::layered_layout`] using wire connectivity, so a
     /// caller building a schematic entirely in code doesn't have to hand-pick every coordinate.
     /// `bbox_of` supplies each block's `(w, h)` — this module doesn't depend on `crate::contract`

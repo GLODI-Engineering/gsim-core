@@ -6,8 +6,10 @@
 //! cannot model one may legitimately refuse it. A Goto does not. It is not a part anyone could
 //! buy — it is a way of saying *this signal continues over there*, and it means the same thing
 //! on every sheet whatever engine the sheet is bound for. So are a ground symbol, a wire
-//! junction, a scope, a `.SUBCKT` boundary and the two ports that mark a subsystem's boundary
-//! from the inside.
+//! junction, a scope, a `.SUBCKT` boundary, the two ports that mark a subsystem's boundary
+//! from the inside, and the three bus blocks — a bundle is a way of drawing N signals on one
+//! wire, and it resolves into those N signals before any target is called
+//! (`docs/decisions/0011-the-bus-type.md`).
 //!
 //! Those are the schematic's own vocabulary, the editor owns them, and the consequence this
 //! crate is responsible for is that **every target must support them** — they are not the
@@ -59,11 +61,21 @@ fn add(b: &mut ModelBuilder, id: &str, r#type: &str, paradigm: Paradigm, p: Map<
     .unwrap_or_else(|e| panic!("adding {type}: {e}", type = r#type));
 }
 
+/// The block whose `in=` field is the proof that bus lowering happened: it is wired to a
+/// selector's pin and must compile to a reference to the member's *real* driver.
+const BUS_READER: &str = "gain1";
+/// What really drives the member that reader selects — the signal wired into the
+/// `routing.bus_assignment` that replaced it, two bundle hops upstream.
+const REPLACED_MEMBER_DRIVER: &str = "i_meas";
+
 /// A sheet carrying every universal component a user can place, plus one real device so the
 /// netlist is not trivially empty.
 ///
 /// The Goto/From pair is matched and driven: an unmatched `From` is `UnresolvedFromTag`, which
-/// would fail this test for the wrong reason.
+/// would fail this test for the wrong reason. The three bus blocks are wired as a complete
+/// bundle for the same reason — a bundle nothing can resolve is a refusal, not a netlist — and
+/// against a bus type this document declares, since a bus type is declared at document level
+/// and never inferred (`docs/decisions/0011-the-bus-type.md`).
 fn sheet_with_every_universal_component() -> gsim_core::document::Model {
     let mut b = ModelBuilder::new("m", "Universal components", 10);
 
@@ -146,6 +158,73 @@ fn sheet_with_every_universal_component() -> gsim_core::document::Model {
         params(&[("id", json!("out1")), ("kind", json!("signal"))]),
     );
 
+    // The bus: a two-member type declared at document level, a creator bundling both members,
+    // an assignment replacing one of them, and a selector breaking that one back out into a
+    // block whose card carries an `in=` reference -- which is where the resolution shows.
+    b.declare_bus_type("meas", ["v", "i"])
+        .expect("declaring the bus type");
+    for (id, value) in [("v_meas", 2.0), ("i_meas", 3.0), ("v_raw", 1.0)] {
+        add(
+            &mut b,
+            id,
+            "source.const",
+            Paradigm::SignalFlow,
+            params(&[("value", json!(value))]),
+        );
+    }
+    add(
+        &mut b,
+        "bus1",
+        "routing.bus_creator",
+        Paradigm::Routing,
+        params(&[("bus_type", json!("meas"))]),
+    );
+    add(
+        &mut b,
+        "busasg1",
+        "routing.bus_assignment",
+        Paradigm::Routing,
+        params(&[("bus_type", json!("meas")), ("assign", json!(["i"]))]),
+    );
+    add(
+        &mut b,
+        "bussel1",
+        "routing.bus_selector",
+        Paradigm::Routing,
+        params(&[("bus_type", json!("meas")), ("select", json!(["i", "v"]))]),
+    );
+    add(
+        &mut b,
+        BUS_READER,
+        "control.gain",
+        Paradigm::SignalFlow,
+        params(&[("k", json!(2.0))]),
+    );
+
+    // The creator's pins are the declared members in declared order: `in0` is `v`, `in1` is
+    // `i`. The assignment then replaces `i` with its own `set0`, so the member the selector
+    // reads comes from `i_meas` and not from the `i` the creator was handed.
+    for (from, to, kind) in [
+        (("v_meas", "out"), ("bus1", "in0"), "signal"),
+        (("v_raw", "out"), ("bus1", "in1"), "signal"),
+        (("bus1", "out"), ("busasg1", "in"), "signal-bus"),
+        (
+            (REPLACED_MEMBER_DRIVER, "out"),
+            ("busasg1", "set0"),
+            "signal",
+        ),
+        (("busasg1", "out"), ("bussel1", "in"), "signal-bus"),
+        (("bussel1", "out0"), (BUS_READER, "in"), "signal"),
+    ] {
+        b.connect(
+            Endpoint::new(from.0, from.1),
+            Endpoint::new(to.0, to.1),
+            kind,
+            ConnectOptions::default(),
+        )
+        .unwrap_or_else(|e| panic!("wiring {}.{} -> {}.{}: {e}", from.0, from.1, to.0, to.1));
+    }
+
     b.connect(
         Endpoint::new("src", "out"),
         Endpoint::new("g1", "in"),
@@ -215,6 +294,13 @@ fn the_registry_names_every_universal_component_once() {
         types.contains(&"hierarchy.inport") && types.contains(&"hierarchy.outport"),
         "the subsystem boundary ports only mark an interface, like a .SUBCKT boundary: {types:?}"
     );
+    assert!(
+        types.contains(&"routing.bus_creator")
+            && types.contains(&"routing.bus_selector")
+            && types.contains(&"routing.bus_assignment"),
+        "a bundle is a wire concept that resolves into N plain signals, and those three are \
+         the only bus blocks there are -- decision 0011: {types:?}"
+    );
 
     let mut sorted = types.clone();
     sorted.sort_unstable();
@@ -260,7 +346,9 @@ fn no_target_emits_a_component_the_editor_owns() {
             out.netlist
         );
 
-        for block_id in ["gnd", "scope1", "g1", "f1", "j1", "in1", "out1"] {
+        for block_id in [
+            "gnd", "scope1", "g1", "f1", "j1", "in1", "out1", "bus1", "busasg1", "bussel1",
+        ] {
             for line in out.netlist.lines() {
                 let card = line.trim();
                 assert!(
@@ -344,7 +432,9 @@ fn a_target_that_filters_nothing_still_emits_no_universal_component() {
             out.netlist
         );
     }
-    for block_id in ["gnd", "scope1", "g1", "f1", "j1", "in1", "out1"] {
+    for block_id in [
+        "gnd", "scope1", "g1", "f1", "j1", "in1", "out1", "bus1", "busasg1", "bussel1",
+    ] {
         assert!(
             !out.netlist
                 .lines()
@@ -368,6 +458,40 @@ fn resolution_happens_before_any_target_sees_the_document() {
             !out.netlist.contains("f1"),
             "{target}: the From should have been resolved away:\n{}",
             out.netlist
+        );
+    }
+}
+
+/// A bundle resolves into the signal it was built from, by name, through an assignment.
+///
+/// The companion of `resolution_happens_before_any_target_sees_the_document` one level up: that
+/// one asserts a `routing.from` is gone, this one asserts what a bus block's *pin* became. The
+/// selector's `out0` carries the member `i`, which the `routing.bus_assignment` replaced — so
+/// the reader's `in=` must name the signal wired into that assignment, not the member the
+/// creator was handed and not any of the three bus blocks, none of which exists in the netlist
+/// to be named.
+#[test]
+fn a_bundle_resolves_into_the_signal_it_was_built_from() {
+    let model = sheet_with_every_universal_component();
+
+    for target in TARGETS {
+        let out = compile(&model, target).expect("the sheet compiles");
+        let card = out
+            .netlist
+            .lines()
+            .map(str::trim)
+            .find(|line| line.split_whitespace().next() == Some(BUS_READER))
+            .unwrap_or_else(|| panic!("{target}: no card for {BUS_READER}:\n{}", out.netlist));
+        assert!(
+            card.contains(&format!("in={REPLACED_MEMBER_DRIVER}")),
+            "{target}: the selected member must resolve to its real driver, not to a bus \
+             block:\n  {card}"
+        );
+        // The member the creator was handed for `i` is the one the assignment replaced. It
+        // must not be what the reader ends up referencing.
+        assert!(
+            !card.contains("in=v_raw"),
+            "{target}: the assignment's replacement was dropped:\n  {card}"
         );
     }
 }

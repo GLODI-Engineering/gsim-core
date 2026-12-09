@@ -907,14 +907,28 @@ mod tests {
         // Neither is a conserving domain, so `physical_domain_of` says nothing about either --
         // this case is reachable only through an exact per-port declaration.
         //
-        // The contract below is hand-registered, so the name is a stand-in for "something that
-        // drives a signal bus" and not a component the library has: #59 removed
-        // `routing.bus_creator` along with everything no target could emit, and #61 is what
-        // decides whether a bus is the editor's own vocabulary and comes back as a universal.
+        // `routing.bus_creator` was a stand-in when this test was written: #59 had removed it
+        // along with everything no target could emit, so the name stood for "something that
+        // drives a signal bus" rather than a component this crate had. #89 answered that --
+        // the three bus blocks are universal components with library entries and a resolution
+        // pass (`compile::bus`, `docs/decisions/0011-the-bus-type.md`) -- so the premise has
+        // changed and the component is real.
+        //
+        // The contract is still **hand-registered**, and that is not a leftover: this module
+        // resolves an endpoint through a `ContractRegistry` the caller supplies, never through
+        // the component library (see the three sources in the module doc), so a test about the
+        // per-port rule has to register the port it is about. What it must not do is describe a
+        // block that does not exist, so the port it declares is the one the library declares,
+        // asserted below rather than assumed.
+        assert_eq!(
+            crate::compile::library::port_domain("routing.bus_creator", "out"),
+            Some("signal-bus"),
+            "the library's own bundle port is what this contract should be standing in for"
+        );
         let bus = contract(json!({
             "name": "routing.bus_creator",
             "label": "Bus creator",
-            "ports": [{"id": "bus", "side": "right", "kind": "signal-bus", "direction": "out"}],
+            "ports": [{"id": "out", "side": "right", "kind": "signal-bus", "direction": "out"}],
             "geometry": {"bbox": [20, 20], "primitives": []}
         }));
         let mut b = builder();
@@ -929,17 +943,17 @@ mod tests {
         );
         add(&mut b, "g1", Paradigm::SignalFlow, "control.gain", "signal");
 
-        let err = connect(&mut b, ("bus1", "bus"), ("g1", "in"), "signal").unwrap_err();
+        let err = connect(&mut b, ("bus1", "out"), ("g1", "in"), "signal").unwrap_err();
         assert_eq!(reason(&err), "kind-mismatch");
         assert!(
             err.to_string()
-                .contains("'bus1.bus' is declared 'signal-bus'"),
+                .contains("'bus1.out' is declared 'signal-bus'"),
             "{err}"
         );
 
         // ...and declaring the wire a `signal-bus` instead now fails on the *other* endpoint,
         // which proves both sides are genuinely being consulted rather than one.
-        let err = connect(&mut b, ("bus1", "bus"), ("g1", "in"), "signal-bus").unwrap_err();
+        let err = connect(&mut b, ("bus1", "out"), ("g1", "in"), "signal-bus").unwrap_err();
         assert_eq!(reason(&err), "kind-mismatch");
         assert!(
             err.to_string().contains("'g1.in' is declared 'signal'"),
