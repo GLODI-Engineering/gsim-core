@@ -1,0 +1,153 @@
+{
+  "$comment": "A contract, not a generated file. Hand-written, and read by all three writers' test suites; gsim-core copies it byte for byte (gsim-core#168). Edit it only to add a vector, never to accommodate a writer.",
+  "format": "gsim_sch",
+  "schema_version": 2,
+  "spec": "docs/specs/gsim-sch-format.md#175-canonical-number-text-writer",
+  "rule": {
+    "digits": "the shortest decimal digits that read back as the same IEEE-754 double",
+    "presentation": "ECMAScript Number::toString, ECMA-262 7th+ edition, clause 6.1.6.1.20 (radix 10)",
+    "exponential_when": "the decimal exponent n of the ECMA-262 algorithm is n < -6 or n >= 21, equivalently |x| < 1e-6 or |x| >= 1e21",
+    "exponent_marker": "lowercase e, then + or - according to the sign of the exponent, then its decimal digits with no zero padding",
+    "zero": "both +0 and -0 are written 0; the sign of a zero is not part of the format",
+    "non_finite": "no NaN and no infinity: JSON has no form for them, and a writer must refuse rather than invent one",
+    "columns": {
+      "json": "the value, written so that it parses as a double in JavaScript, Python and Rust alike (every one of them carries a '.' or an 'e')",
+      "text": "the number's text when nothing requires it to look real: an integer-typed value, or a value no declaration pins to a form",
+      "real_text": "the number's text when the value must present as real -- the rule of omni-schematics#268 / gsim-core#107, which appends '.0' when and only when `text` carries no '.' and no 'e'"
+    }
+  },
+  "vectors": [
+    {
+      "json": 1e-9,
+      "text": "1e-9",
+      "real_text": "1e-9",
+      "why": "the issue's first hard case: Python pads this to 1e-09, Rust and ECMAScript do not"
+    },
+    {
+      "json": 1e-5,
+      "text": "0.00001",
+      "real_text": "0.00001",
+      "why": "the issue's second: Python writes 1e-05, Rust and ECMAScript write it out"
+    },
+    {
+      "json": 5e-6,
+      "text": "0.000005",
+      "real_text": "0.000005",
+      "why": "the issue's third: Python 5e-06, Rust 5e-6, ECMAScript positional -- all three differ"
+    },
+    {
+      "json": 4.000000000000001e-6,
+      "text": "0.000004000000000000001",
+      "real_text": "0.000004000000000000001",
+      "why": "the issue's fourth: 16 significant digits still written positionally, because the rule turns on the exponent and not on the digit count"
+    },
+    {
+      "json": 1e-6,
+      "text": "0.000001",
+      "real_text": "0.000001",
+      "why": "boundary: the smallest magnitude still written positionally"
+    },
+    {
+      "json": 1e-7,
+      "text": "1e-7",
+      "real_text": "1e-7",
+      "why": "boundary: one decade further down is exponential"
+    },
+    {
+      "json": 9.99999999999999e-7,
+      "text": "9.99999999999999e-7",
+      "real_text": "9.99999999999999e-7",
+      "why": "boundary from below: the largest double under 1e-6 that 15 digits name, exponential however many digits it has"
+    },
+    {
+      "json": 1e20,
+      "text": "100000000000000000000",
+      "real_text": "100000000000000000000.0",
+      "why": "boundary: the largest magnitude still written positionally, 21 integer digits -- and still integral, so a real-valued one takes the '.0'"
+    },
+    {
+      "json": 1e21,
+      "text": "1e+21",
+      "real_text": "1e+21",
+      "why": "boundary: one decade further up is exponential, and the exponent carries a '+'"
+    },
+    {
+      "json": 1.5e22,
+      "text": "1.5e+22",
+      "real_text": "1.5e+22",
+      "why": "an exponential form with more than one digit takes a '.' after the first"
+    },
+    {
+      "json": -0.0,
+      "text": "0",
+      "real_text": "0.0",
+      "why": "negative zero loses its sign, and a real-valued one is still written 0.0 rather than 0"
+    },
+    {
+      "json": 0.0,
+      "text": "0",
+      "real_text": "0.0",
+      "why": "zero is the one value whose text the algorithm states outright"
+    },
+    {
+      "json": 48.0,
+      "text": "48",
+      "real_text": "48.0",
+      "why": "an integral-valued real: the whole of omni-schematics#268 in one row, and the reason a writer needs both columns"
+    },
+    {
+      "json": -100.0,
+      "text": "-100",
+      "real_text": "-100.0",
+      "why": "an integral-valued real with a sign; the sign belongs to the number, not to the exponent"
+    },
+    {
+      "json": -1e-9,
+      "text": "-1e-9",
+      "real_text": "-1e-9",
+      "why": "a negative value whose exponent is also negative: two '-' signs, one meaning each"
+    },
+    {
+      "json": 0.6,
+      "text": "0.6",
+      "real_text": "0.6",
+      "why": "a value from the committed examples (a body diode's forward drop)"
+    },
+    {
+      "json": 0.005,
+      "text": "0.005",
+      "real_text": "0.005",
+      "why": "a value from the committed examples (a transient window, in seconds)"
+    },
+    {
+      "json": 0.0001,
+      "text": "0.0001",
+      "real_text": "0.0001",
+      "why": "positional, and the decade where Python's own threshold switches to exponential form"
+    },
+    {
+      "json": 1e16,
+      "text": "10000000000000000",
+      "real_text": "10000000000000000.0",
+      "why": "17 integer digits: long is not the same as exponential, and the real form is decided by the text and not by the magnitude"
+    },
+    {
+      "json": 1.7976931348623157e308,
+      "text": "1.7976931348623157e+308",
+      "real_text": "1.7976931348623157e+308",
+      "why": "the largest finite double: a three-digit exponent, unpadded"
+    },
+    {
+      "json": 5e-324,
+      "text": "5e-324",
+      "real_text": "5e-324",
+      "why": "the smallest subnormal: one digit is enough to read it back, and a writer that pads the exponent would write 5e-0324 nowhere and 5e-324 here, which is the padding rule collapsing"
+    },
+    {
+      "json": 1.2345678901234568e21,
+      "text": "1.2345678901234568e+21",
+      "real_text": "1.2345678901234568e+21",
+      "why": "17 digits at the upper boundary: exponential, so the '.0' question never arises"
+    }
+  ]
+}

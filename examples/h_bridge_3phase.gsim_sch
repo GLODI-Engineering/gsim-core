@@ -150,10 +150,10 @@
           "block": "lega_low",
           "port": "d"
         },
-        "kind": "physical-electrical",
         "waypoints": [],
         "pinned": false,
-        "net": null
+        "net": null,
+        "kind": "physical-electrical"
       },
       {
         "id": "wire2",
@@ -165,10 +165,10 @@
           "block": "legb_low",
           "port": "d"
         },
-        "kind": "physical-electrical",
         "waypoints": [],
         "pinned": false,
-        "net": null
+        "net": null,
+        "kind": "physical-electrical"
       },
       {
         "id": "wire3",
@@ -180,10 +180,10 @@
           "block": "legc_low",
           "port": "d"
         },
-        "kind": "physical-electrical",
         "waypoints": [],
         "pinned": false,
-        "net": null
+        "net": null,
+        "kind": "physical-electrical"
       },
       {
         "id": "wire4",
@@ -195,7 +195,6 @@
           "block": "legb_high",
           "port": "d"
         },
-        "kind": "physical-electrical",
         "waypoints": [
           [
             20,
@@ -207,7 +206,8 @@
           ]
         ],
         "pinned": false,
-        "net": null
+        "net": null,
+        "kind": "physical-electrical"
       },
       {
         "id": "wire5",
@@ -219,7 +219,6 @@
           "block": "legc_high",
           "port": "d"
         },
-        "kind": "physical-electrical",
         "waypoints": [
           [
             170,
@@ -231,7 +230,8 @@
           ]
         ],
         "pinned": false,
-        "net": null
+        "net": null,
+        "kind": "physical-electrical"
       },
       {
         "id": "wire6",
@@ -243,7 +243,6 @@
           "block": "legb_low",
           "port": "s"
         },
-        "kind": "physical-electrical",
         "waypoints": [
           [
             20,
@@ -255,7 +254,8 @@
           ]
         ],
         "pinned": false,
-        "net": null
+        "net": null,
+        "kind": "physical-electrical"
       },
       {
         "id": "wire7",
@@ -267,7 +267,6 @@
           "block": "legc_low",
           "port": "s"
         },
-        "kind": "physical-electrical",
         "waypoints": [
           [
             170,
@@ -279,13 +278,14 @@
           ]
         ],
         "pinned": false,
-        "net": null
+        "net": null,
+        "kind": "physical-electrical"
       }
     ],
-    "subckt_defs": [],
     "lines": [],
     "nets": [],
     "simulation": {},
-    "metadata": {}
+    "metadata": {},
+    "subckt_defs": []
   }
 }

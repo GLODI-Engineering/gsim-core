@@ -21,6 +21,7 @@
 
 mod block;
 mod builder;
+pub mod canonical_json;
 mod code_build;
 mod model;
 mod number_form;
@@ -34,6 +35,7 @@ pub use builder::{
     BuilderError, ConnectOptions, ModelBuilder, NewBlockSpec, NewSubcktInstanceSpec,
     SUBCKT_INSTANCE_TYPE,
 };
+pub use canonical_json::{ecma_number_text, to_canonical_pretty};
 pub use code_build::{CodeBuild, CodeBuildStep, CodeDefine};
 pub use model::{
     BusType, DocumentLoadError, GsimSchDocument, Model, ModelParam, ModelRole, WrongSchemaVersion,
