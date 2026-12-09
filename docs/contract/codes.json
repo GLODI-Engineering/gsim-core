@@ -69,7 +69,7 @@
       ]
     },
     "solve": {
-      "source": "general-simulator crates/dae-runtime (DaeError, Diagnostic::sample_period_below_step, Diagnostic::non_finite_block_output)",
+      "source": "general-simulator crates/dae-runtime (DaeError, Diagnostic::sample_period_below_step, Diagnostic::non_finite_block_output, Diagnostic::duty_out_of_range, Diagnostic::table_input_out_of_range)",
       "gated_here": false,
       "codes": [
         "adaptive-step-stalled",
@@ -84,6 +84,7 @@
         "checkpoint-format",
         "checkpoint-unsupported-block",
         "duplicate-block-name",
+        "duty-out-of-range",
         "evaluate",
         "gate-target-not-sig2-voltage",
         "initial-condition",
@@ -104,13 +105,14 @@
         "sig2phys-used-as-circuit-node",
         "source-not-sig2-physical-converter",
         "stop-requested",
+        "table-input-out-of-range",
         "unknown-block-input",
         "unknown-diode-input",
         "vector-signal-not-supported",
         "vector-signal-size-mismatch",
         "wave-capture-too-short"
       ],
-      "status": "Declared by general-simulator in its own docs/contract/solve-codes.json and gated there by scripts/check-diagnostic-codes.sh, which re-extracts them from the mapping and fails in either direction. Every code here is derived from DaeError except two: sample-period-below-step, a warning that is not a failure, raised by Diagnostic::sample_period_below_step on a run that completed; and non-finite-block-output, an error raised by Diagnostic::non_finite_block_output when the CLI's per-row check finds a block output that is not a finite number, which the solver cannot see because a block output is not part of the solved state. Not gated here: this repository does not contain DaeError. `build` stays a solve code deliberately - the build STAGE names this repository's document builder, and one word must not mean two things across two producers."
+      "status": "Declared by general-simulator in its own docs/contract/solve-codes.json and gated there by scripts/check-diagnostic-codes.sh, which re-extracts them from the mapping and fails in either direction. Every code here is derived from DaeError except four, each raised by its own Diagnostic constructor: sample-period-below-step, duty-out-of-range and table-input-out-of-range, three warnings that are not failures, each reported once per block on a run that continues; and non-finite-block-output, an error raised when the CLI's per-row check finds a block output that is not a finite number, which the solver cannot see because a block output is not part of the solved state. Not gated here: this repository does not contain DaeError. `build` stays a solve code deliberately - the build STAGE names this repository's document builder, and one word must not mean two things across two producers."
     },
     "parse": {
       "source": "general-simulator crates/dae-runtime (DaeError)",
