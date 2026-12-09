@@ -4,7 +4,9 @@
     "The code vocabulary of the L4 diagnostics contract. See l4-diagnostics.md.",
     "Derived from the variants that exist, never invented: scripts/check-diagnostic-codes.sh",
     "re-extracts these from the bindings and fails when the two disagree.",
-    "'solve' is declared here but gated in general-simulator, which owns DaeError."
+    "'solve' is declared here but gated in general-simulator, which owns DaeError.",
+    "schema_version follows the table in l4-diagnostics.md: a code added to a stage leaves it",
+    "unchanged (rule 4 covers it); a code removed or respelled bumps it."
   ],
   "stages": {
     "build": {
@@ -87,6 +89,7 @@
         "initial-condition",
         "lcp",
         "linear",
+        "non-finite-state",
         "oct-block-does-not-support-adaptive-step",
         "oct-block-missing-required-file",
         "oct-block-requires-next-sample-hit-for-variable-sample-time",
