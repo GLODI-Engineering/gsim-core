@@ -47,7 +47,7 @@
 //!
 //! # What this does not decide
 //!
-//! Whether a number must *look* real — `48.0` rather than `48` — is [`super::number_form`]'s
+//! Whether a number must *look* real — `48.0` rather than `48` — is the `number_form` module's
 //! question and is settled before a value ever reaches here, at the boundary where the document
 //! enters (#107). This module writes an `f64` as an `f64` and an integer as an integer; it never
 //! widens or narrows one. The two meet only in the trailing `.0` that an integral `f64` takes,

@@ -170,7 +170,7 @@ pub struct ScopeOptions<'a> {
     /// `physical-electrical` while the switch's `g` port is declared `signal`, so a net was
     /// invented for a causal reference — the shape of #80, from the other side.
     ///
-    /// Supplied by [`super::build_scope`], which reads [`super::library::port_domain`]. Empty
+    /// Supplied by `build_scope`, which reads [`super::library::port_domain`]. Empty
     /// here by default, so a caller with no catalogue in hand behaves exactly as before.
     pub causal_endpoints: &'a [Endpoint],
 }

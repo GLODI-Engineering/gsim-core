@@ -55,8 +55,12 @@ jobs:
           cargo clippy -p gsim-py --all-targets --no-default-features -- -D warnings
           cargo test -p gsim-py --no-default-features
 
+      # Denied, not printed: 18 warnings piled up here unseen while every gate was green,
+      # including a broken intra-doc link and public docs linking to private items (#177).
       - name: cargo doc
         run: cargo doc --workspace --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
 
   python-bindings:
     name: gsim-py (maturin build)

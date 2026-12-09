@@ -201,7 +201,7 @@ pub fn validate_scope(blocks: &[Block], model: &Model) -> Result<(), CompileErro
 
 /// Resolves every selector output in one scope to the endpoint that really drives that member.
 ///
-/// Runs as part of [`super::build_scope`], after Goto/From lowering (the chase follows a
+/// Runs as part of `build_scope`, after Goto/From lowering (the chase follows a
 /// `signal-bus` wire through a matched pair) and before any target can call
 /// [`super::Scope::ref_name`].
 pub fn resolve_scope(scope: &Scope<'_>, model: &Model) -> Result<BusSources, CompileError> {

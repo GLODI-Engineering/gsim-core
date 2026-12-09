@@ -48,7 +48,7 @@ pub enum BuilderError {
     /// A value cannot carry the form the library declares for the parameter it was written to —
     /// a fractional value for an `integer`, today the only way to reach this. Refused here,
     /// where the value was introduced, rather than at compile or not at all: see
-    /// [`super::number_form`] and #107.
+    /// the `number_form` module and #107.
     WrongNumberForm(WrongForm),
 }
 
@@ -183,7 +183,7 @@ pub struct NewSubcktInstanceSpec {
     pub position: (i64, i64),
     #[serde(default)]
     pub rotation: i64,
-    /// Defaults from the referenced def's own port kinds — see [`default_subckt_domain`].
+    /// Defaults from the referenced def's own port kinds — see `default_subckt_domain`.
     #[serde(default)]
     pub domain: Option<String>,
     #[serde(default)]

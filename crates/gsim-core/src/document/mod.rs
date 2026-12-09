@@ -9,7 +9,7 @@
 //!   but no builder method creates one, same as `gsim_model`.
 //! - Parsing raw `.SUBCKT` *text* into a [`SubcktDef`] (there is no SPICE text reader here).
 //!   Note the def itself is **not** opaque any more — unlike `gsim_model`'s `SubcktDef.body`,
-//!   [`subckt`]'s def has a structured `blocks`/`wires`/`instances` body; see that module's doc
+//!   the `subckt` module's def has a structured `blocks`/`wires`/`instances` body; see that module's doc
 //!   for why that divergence was necessary.
 //! - `lines` (annotations), `nets` (named nets), `simulation` (analysis directives) — round-
 //!   tripped as opaque JSON, not modeled in detail.

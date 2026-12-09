@@ -8,7 +8,7 @@
 //!
 //! So the engine owns both halves. [`catalog`] is the one description: each component's
 //! presentation *and* whether this engine can compile it, which it answers by looking the
-//! component's `compiles_to` up in [`REGISTRY`](super::spec::REGISTRY) rather than by
+//! component's `compiles_to` up in [`REGISTRY`] rather than by
 //! storing a second opinion about it.
 //!
 //! The data lives in `data/component-library.json`, embedded at build time. It is generated
@@ -27,7 +27,7 @@
 //! has to be the card's. A SPICE `E`/`G` card is `Exxx n+ n- nc+ nc-`, so
 //! `source.dependent.vcvs` declares `p` under `inputs` and `n`, `cp`, `cn` under `outputs`:
 //! the output pair first and the controlling pair second, matching
-//! [`REGISTRY`](super::spec::REGISTRY)'s `node_ports` exactly. It was the other way round until
+//! [`REGISTRY`]'s `node_ports` exactly. It was the other way round until
 //! #281, and the grouping is what made that look tidy — the controlling pair is "input-like",
 //! so it was declared first, and the catalogue then described an order the netlist does not
 //! use. `tests/the_two_answers_agree_about_a_components_terminals_281.rs` holds every
@@ -198,7 +198,7 @@ pub fn find_component(name: &str) -> Option<&'static Component> {
 /// catalogue — and a duplicate can be wrong. Real documents spell a wire into a signal port
 /// `physical-electrical`, this repository's own `buck_state_space_pi` example among them, and a
 /// net invented for a causal connection is a node `general-simulator`'s grammar cannot express
-/// (#80, #77). This is how [`super::build_scope`] asks the one description that cannot be wrong.
+/// (#80, #77). This is how `build_scope` asks the one description that cannot be wrong.
 ///
 /// Variadic ports resolve through their group's template: `resolve-ports.ts` names an expanded
 /// port `<template.id><index>`, so `in3` on a `control.sum` answers with the template's domain.
