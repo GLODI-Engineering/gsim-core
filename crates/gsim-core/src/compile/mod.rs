@@ -287,6 +287,22 @@ pub enum CompileError {
         port: String,
         declared: Vec<String>,
     },
+    /// [`Self::UnknownPort`] on a subcircuit instance (gsim-core#209): a wire on a port the
+    /// instance's definition does not declare. `declared` is that definition's `ports`.
+    ///
+    /// Its own variant rather than a field on `UnknownPort` because the record names a
+    /// definition, not a type, and a `CompileError` variant is held under 128 bytes. The L4
+    /// code is the same, `unknown-port`, so a consumer branches on one code for both.
+    ///
+    /// Before it, `X1.zz` wired beside both of an instance's real ports compiled -- the `X`
+    /// card reads only the declared ones, so the stray end joined a net and nothing said so --
+    /// and `X1.zz` wired instead of `X1.n` failed as [`Self::UnconnectedSubcktPort`] on `n`.
+    SubcktInstanceUnknownPort {
+        block: String,
+        definition: String,
+        port: String,
+        declared: Vec<String>,
+    },
     /// A wire on a virtual subsystem's port that its `subsystem.ports` does not declare
     /// (§11.3). Flattened, the wire would land on a block that no longer exists.
     SubsystemUnknownPort {
@@ -737,6 +753,16 @@ impl std::fmt::Display for CompileError {
             } => write!(
                 f,
                 "a wire lands on port '{port}' of block '{block}', which its type '{type}' does not declare (declared: {})",
+                declared.join(", ")
+            ),
+            CompileError::SubcktInstanceUnknownPort {
+                block,
+                definition,
+                port,
+                declared,
+            } => write!(
+                f,
+                "a wire lands on port '{port}' of subcircuit instance '{block}', which its definition '{definition}' does not declare (declared: {})",
                 declared.join(", ")
             ),
             CompileError::SubsystemUnknownPort { block, port } => write!(
@@ -1195,33 +1221,63 @@ pub struct CompileContext<'a> {
 /// Block types that only *name* the reference net rather than emitting anything.
 const GROUND_TYPES: &[&str] = &["routing.ground", "physical_electrical.ground"];
 
+/// A block, its ports when they can be decided, and the definition they come from when it is
+/// a subcircuit instance.
+type Declared<'a> = (&'a Block, Option<Vec<String>>, Option<&'a str>);
+
 /// Refuses the first wire end that names a port its block does not have
-/// ([`CompileError::UnknownPort`], gsim-core#201 for ground, #205 for every block).
+/// ([`CompileError::UnknownPort`], gsim-core#201 for ground, #205 for every block;
+/// [`CompileError::SubcktInstanceUnknownPort`] on a subcircuit instance, #209).
 ///
 /// "Does not have" is [`library::block_ports`]: the block as configured -- its fidelity tier,
-/// its variadic counts, and every port the compiler itself reads. A block it cannot decide for
-/// (a subcircuit instance, a type the library does not describe, a count that is still an
-/// expression) is not checked. Runs first in [`build_scope`], so an undeclared port is reported
+/// its variadic counts, and every port the compiler itself reads. A subcircuit instance has its
+/// definition's `ports` instead (#209). A block neither can decide for (a type the library does
+/// not describe, a count that is still an expression, an instance of a definition the document
+/// does not hold) is not checked. Runs first in [`build_scope`], so an undeclared port is reported
 /// before anything that follows from it: `R1.zz` wired in place of `R1.n` is `unknown-port` on
 /// `zz`, not `floating-port` on the `n` it left empty.
-fn check_ports(blocks: &[Block], wires: &[Wire]) -> Result<(), CompileError> {
-    let declared: BTreeMap<&str, (&Block, Option<Vec<String>>)> = blocks
+fn check_ports(blocks: &[Block], wires: &[Wire], model: &Model) -> Result<(), CompileError> {
+    let declared: BTreeMap<&str, Declared> = blocks
         .iter()
-        .map(|b| (b.id.as_str(), (b, library::block_ports(b))))
+        .map(|b| {
+            let (ports, definition) = match b.subckt_ref.as_deref() {
+                // An instance's ports are its definition's, which the library cannot see
+                // (#209). A reference to no definition is refused elsewhere, by the emitter.
+                Some(def_id) => (
+                    model
+                        .subckt_defs
+                        .iter()
+                        .find(|d| d.id == def_id)
+                        .map(|d| d.ports.iter().map(|p| p.id.clone()).collect()),
+                    Some(def_id),
+                ),
+                None => (library::block_ports(b), None),
+            };
+            (b.id.as_str(), (b, ports, definition))
+        })
         .collect();
     for w in wires {
         for ep in [&w.from, &w.to] {
-            let Some((block, Some(ports))) = declared.get(ep.block.as_str()) else {
+            let Some((block, Some(ports), definition)) = declared.get(ep.block.as_str()) else {
                 continue;
             };
-            if !ports.contains(&ep.port) && !vector_element(block, &ep.port) {
-                return Err(CompileError::UnknownPort {
+            if ports.contains(&ep.port) || vector_element(block, &ep.port) {
+                continue;
+            }
+            return Err(match definition {
+                Some(definition) => CompileError::SubcktInstanceUnknownPort {
+                    block: block.id.clone(),
+                    definition: definition.to_string(),
+                    port: ep.port.clone(),
+                    declared: ports.clone(),
+                },
+                None => CompileError::UnknownPort {
                     block: block.id.clone(),
                     r#type: block.r#type.clone(),
                     port: ep.port.clone(),
                     declared: ports.clone(),
-                });
-            }
+                },
+            });
         }
     }
     Ok(())
@@ -1289,7 +1345,7 @@ fn build_scope<'a>(
     parents: &hierarchy::Parents,
     notes: &mut Vec<String>,
 ) -> Result<Scope<'a>, CompileError> {
-    check_ports(blocks, wires)?;
+    check_ports(blocks, wires, model)?;
     let refs = reference_endpoints(blocks, wires, model);
     let scope_label = def.map(|d| d.id.as_str()).unwrap_or("<top level>");
     if refs.is_empty() && def.is_none() && !wires.is_empty() {

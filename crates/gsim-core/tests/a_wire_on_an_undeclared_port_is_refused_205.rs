@@ -13,12 +13,12 @@
 //! declared port is the symptom.
 //!
 //! "Its ports" is the block as configured: the fidelity tier it is at, and for a variadic
-//! group the count its parameter gives. Anything that cannot be decided -- a subcircuit
-//! instance, whose ports its definition declares; a count still written as an unresolved
+//! group the count its parameter gives. A subcircuit instance's are its definition's `ports`
+//! (#209). Anything that cannot be decided -- a count still written as an unresolved
 //! expression -- is not checked, and the cases below that accept real ports are as much the
 //! point as the ones that refuse.
 
-use gsim_core::compile::{compile, CompileError};
+use gsim_core::compile::compile;
 use gsim_core::diagnostic::{Diagnostic, Stage};
 use gsim_core::document::{
     ConnectOptions, Endpoint, GsimSchDocument, Model, ModelBuilder, NewBlockSpec,
@@ -335,17 +335,38 @@ fn the_check_reaches_inside_a_subcircuit_body() {
     assert_unknown_port(&d, "R", "passive.resistor", "zz", &["p", "n"]);
 }
 
+/// `d` is `unknown-port` at instance `X1`.`port`, for an instance of `RPART`.
+fn assert_unknown_instance_port(d: &Diagnostic, port: &str) {
+    assert_eq!(d.code, "unknown-port", "{d:?}");
+    let at = d.at.as_ref().expect("an unknown port is located");
+    assert_eq!(at.blocks, ["X1"]);
+    assert_eq!(at.port.as_deref(), Some(port));
+    assert_eq!(d.fields.get("definition"), Some(&json!("rpart")), "{d:?}");
+    assert_eq!(d.fields.get("declared"), Some(&json!(["p", "n"])), "{d:?}");
+    assert!(
+        d.message.contains(port) && d.message.contains("rpart"),
+        "the message names the port and the definition: {}",
+        d.message
+    );
+}
+
 #[test]
-fn a_subcircuit_instance_is_not_checked_against_the_library() {
-    // An instance's ports are its definition's, which the library cannot see, so a wire on
-    // `X1.zz` is not `unknown-port`. Whatever else it is refused as (if anything), it is not
-    // this check's.
-    if let Err(e) = compile(&with_instance(rpart("n"), "zz"), "general-simulator") {
-        assert!(
-            !matches!(e, CompileError::UnknownPort { .. }),
-            "an instance is not checked against the library: {e}"
-        );
-    }
+fn a_made_up_port_in_place_of_an_instances_declared_one_is_refused() {
+    // #209. Before: `unconnected-subckt-port` on `n`, the port the wire did not reach.
+    let d = refusal(&with_instance(rpart("n"), "zz"));
+    assert_unknown_instance_port(&d, "zz");
+}
+
+#[test]
+fn a_made_up_port_beside_an_instances_declared_ones_is_refused() {
+    // #209. Before: compiled, the stray end joining the source's net with no note.
+    let mut model = with_instance(rpart("n"), "n");
+    let mut stray = model.wires[0].clone();
+    stray.id = "stray".to_string();
+    stray.to = Endpoint::new("X1", "zz");
+    model.wires.push(stray);
+    let d = refusal(&model);
+    assert_unknown_instance_port(&d, "zz");
 }
 
 fn block_json(id: &str, r#type: &str, paradigm: &str, domain: &str, params: Value) -> Value {
