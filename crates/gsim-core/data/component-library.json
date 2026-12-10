@@ -351,7 +351,7 @@
               1
             ]
           ],
-          "description": "Output matrix C; its row count sets the output-port count.",
+          "description": "Output matrix C; its row count is the width of the one vector output y.",
           "label": "C",
           "name": "c",
           "type": "matrix"
@@ -376,6 +376,10 @@
           "type": "number"
         }
       ],
+      "port_sigs": {
+        "in*": "[1]",
+        "out0": "rows(c)"
+      },
       "fidelities": [
         {
           "doc": "Discrete-time linear state-space block x[k+1] = Ax[k] + Bu[k], y = Cx + Du.",
@@ -406,7 +410,7 @@
                   1
                 ]
               ],
-              "doc": "Output matrix C; its row count sets the output-port count.",
+              "doc": "Output matrix C; its row count is the width of the one vector output y.",
               "id": "c",
               "type": "matrix"
             },
@@ -1300,7 +1304,7 @@
               1
             ]
           ],
-          "description": "Output matrix C; its row count sets the output-port count.",
+          "description": "Output matrix C; its row count is the width of the one vector output y.",
           "label": "C",
           "name": "c",
           "type": "matrix"
@@ -1317,6 +1321,10 @@
           "type": "matrix"
         }
       ],
+      "port_sigs": {
+        "in*": "[1]",
+        "out0": "rows(c)"
+      },
       "fidelities": [
         {
           "doc": "Continuous-time linear state-space block dx/dt = Ax + Bu, y = Cx + Du.",
@@ -1347,7 +1355,7 @@
                   1
                 ]
               ],
-              "doc": "Output matrix C; its row count sets the output-port count.",
+              "doc": "Output matrix C; its row count is the width of the one vector output y.",
               "id": "c",
               "type": "matrix"
             },
@@ -8105,7 +8113,7 @@
       "params": [
         {
           "default": 1.0,
-          "description": "Constant output value.",
+          "description": "Constant output value: one number. A constant holds a single value; a vector constant waits for vector signals as a whole (#96), because a vector source obliges every block downstream to handle vectors.",
           "label": "Value",
           "name": "value",
           "type": "number"
@@ -8120,7 +8128,7 @@
           "params": [
             {
               "default": 1.0,
-              "doc": "Constant output value.",
+              "doc": "Constant output value: one number. A constant holds a single value; a vector constant waits for vector signals as a whole (#96), because a vector source obliges every block downstream to handle vectors.",
               "id": "value",
               "type": "number"
             }

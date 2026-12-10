@@ -24,6 +24,7 @@ pub mod code_build;
 pub mod hierarchy;
 pub mod library;
 pub mod nets;
+pub mod port_sig;
 pub mod provenance;
 pub mod routing;
 pub mod spec;
