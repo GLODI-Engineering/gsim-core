@@ -207,13 +207,29 @@ impl Diagnostic {
 /// Exhaustive, and the gate reads this body — see the module doc before restructuring it.
 fn builder_known(e: &BuilderError) -> Known {
     match e {
-        // `DuplicateId` covers a block id and a `SubcktDef` id, and does not record which. The
-        // id goes in `blocks` either way: it is the name the document uses for the object at
-        // fault, and `blocks` is the only document-term slot the contract has. A consumer that
-        // finds no block of that id has learnt that it was a definition -- which is a lookup to
-        // recover something the producer knew, so gsim-core#163 is about recording it.
+        // A block id: the one duplicate that is a block, so the one that goes in `blocks`. The
+        // other four kinds have their own codes since gsim-core#163, and carry their name in
+        // `fields` with no `where`: none of them is a block, a port or a net.
         BuilderError::DuplicateId(id) => {
             known("duplicate", at_block(id), fields([("id", json!(id))]))
+        }
+        BuilderError::DuplicateSubcktDef(id) => known(
+            "duplicate-subckt-def",
+            nowhere(),
+            fields([("id", json!(id))]),
+        ),
+        BuilderError::DuplicateParam(name) => known(
+            "duplicate-param",
+            nowhere(),
+            fields([("name", json!(name))]),
+        ),
+        BuilderError::DuplicateBusType(name) => known(
+            "duplicate-bus-type",
+            nowhere(),
+            fields([("name", json!(name))]),
+        ),
+        BuilderError::DuplicateWireId(id) => {
+            known("duplicate-wire", nowhere(), fields([("id", json!(id))]))
         }
         BuilderError::DanglingWire { block } => known("dangling", at_block(block), no_fields()),
         // No block: the variant records the two paradigms and not the endpoints.

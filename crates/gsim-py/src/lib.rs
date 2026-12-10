@@ -240,7 +240,7 @@ struct AddSubcktDefResult {
 /// "blocks"?, "wires"?, "instances"? : [{"id", "def_ref", "connections"?, "params"?}]}`.
 /// Returns `{"model": <updated Model JSON>, "def_id": "<id>"}`, mirroring `add_block`'s
 /// `{"model", "block_id"}` shape. Raises on an invalid id pattern (`invalid-subckt: ...`), an
-/// invalid port kind (`invalid-subckt: ...`), a duplicate def id (`duplicate: ...`), or a
+/// invalid port kind (`invalid-subckt: ...`), a duplicate def id (`duplicate-subckt-def: ...`), or a
 /// cyclic `def_ref` graph (`cyclic-subckt-def: Cyclic SubcktDef reference: a -> b -> a`).
 #[pyfunction]
 fn add_subckt_def(model_json: &str, def_json: &str) -> PyResult<String> {
@@ -382,7 +382,8 @@ fn add_model_param(model_json: &str, name: &str, value_json: &str) -> PyResult<S
 /// **Shared JSON contract** (identical in `gsim-wasm`'s `declareBusType`): `members_json` is a
 /// JSON array of member names, e.g. `'["v_out", "i_l"]'`, kept in the order given, which is the
 /// order a `routing.bus_creator`'s `in0`..`in{n-1}` pins are read in. A second declaration of
-/// the same name raises with the stage-`build` record `duplicate`, as `add_model_param` does.
+/// the same name raises with the stage-`build` record `duplicate-bus-type`, as `add_model_param`
+/// does with `duplicate-param`.
 ///
 /// The members are **not** checked here, exactly as `ModelBuilder::declare_bus_type` does not
 /// check them: a blank or repeated member is the compile-time refusal `invalid-bus-type`, so a
@@ -749,7 +750,7 @@ mod tests {
         let err = declare_bus_type(&model, "meas", r#"["x"]"#).unwrap_err();
         let record = attached_record(err);
         assert_eq!(record["stage"], "build", "{record}");
-        assert_eq!(record["code"], "duplicate", "{record}");
+        assert_eq!(record["code"], "duplicate-bus-type", "{record}");
     }
 
     #[test]
@@ -1455,7 +1456,7 @@ mod tests {
             serde_json::from_str(&add_subckt_def(&model, LEAF_DEF).unwrap()).unwrap();
         let model = serde_json::to_string(&added["model"]).unwrap();
         let msg = err_msg(add_subckt_def(&model, LEAF_DEF).unwrap_err());
-        assert!(msg.starts_with("duplicate:"), "got: {msg}");
+        assert!(msg.starts_with("duplicate-subckt-def:"), "got: {msg}");
     }
 
     #[test]
