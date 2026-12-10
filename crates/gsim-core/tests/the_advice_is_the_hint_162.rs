@@ -37,7 +37,7 @@ fn samples() -> Vec<(Diagnostic, &'static str)> {
                 block: "r1".to_string(),
                 type_name: "passive.resistance".to_string(),
             }),
-            "Add a TypeSpec",
+            "Check the type name against the component library",
         ),
     ]
 }

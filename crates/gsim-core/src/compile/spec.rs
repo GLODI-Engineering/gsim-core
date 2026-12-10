@@ -2459,6 +2459,83 @@ pub const REGISTRY: &[TypeSpec] = &[
     ),
 ];
 
+/// The hint for a block whose type no emitter knows, written for the person who drew the sheet
+/// (gsim-core#221): never "add an emitter", which is advice for whoever builds this crate.
+///
+/// A type the component library lists but this engine cannot compile says so, because no
+/// spelling fixes it. Any other type is checked against the compilable ones, and up to three
+/// close spellings are named.
+pub fn unknown_type_hint(type_name: &str) -> String {
+    if lookup(type_name).is_none() && super::library::find_component(type_name).is_some() {
+        return format!(
+            "'{type_name}' is in the component library, but this engine cannot compile it yet. \
+             Replace the block with a component that compiles, or remove it."
+        );
+    }
+    let close = closest_types(type_name, 3);
+    if close.is_empty() {
+        format!(
+            "Check the type name against the component library: no compilable type is close to \
+             '{type_name}'."
+        )
+    } else {
+        format!(
+            "Check the type name against the component library. The closest compilable {}: {}.",
+            if close.len() == 1 {
+                "type is"
+            } else {
+                "types are"
+            },
+            close
+                .iter()
+                .map(|t| format!("'{t}'"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+    }
+}
+
+/// Up to `n` compilable type names close to `type_name`, nearest first: one whose last segment
+/// is `type_name` itself (`resistor` for `passive.resistor`), then by edit distance within a
+/// third of the name's length.
+pub fn closest_types(type_name: &str, n: usize) -> Vec<&'static str> {
+    let wanted = type_name.to_ascii_lowercase();
+    let limit = (wanted.chars().count() / 3).max(2);
+    let mut scored: Vec<(usize, &'static str)> = REGISTRY
+        .iter()
+        .filter_map(|spec| {
+            let name = spec.type_name;
+            let distance = if name.rsplit('.').next() == Some(wanted.as_str()) {
+                0
+            } else {
+                edit_distance(&wanted, &name.to_ascii_lowercase())
+            };
+            (distance <= limit).then_some((distance, name))
+        })
+        .collect();
+    scored.sort();
+    scored.dedup_by_key(|(_, name)| *name);
+    scored.into_iter().take(n).map(|(_, name)| name).collect()
+}
+
+/// Levenshtein distance, by characters.
+fn edit_distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut diagonal = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let above = row[j + 1];
+            row[j + 1] = (above + 1)
+                .min(row[j] + 1)
+                .min(diagonal + usize::from(ca != *cb));
+            diagonal = above;
+        }
+    }
+    row[b.len()]
+}
+
 pub fn lookup(type_name: &str) -> Option<&'static TypeSpec> {
     if let Some(exact) = REGISTRY.iter().find(|s| s.type_name == type_name) {
         return Some(exact);
