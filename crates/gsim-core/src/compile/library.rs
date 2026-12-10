@@ -266,6 +266,219 @@ pub fn declared_ports(type_name: &str) -> Option<Vec<&'static str>> {
     Some(ids)
 }
 
+/// Library types whose ports the document declares, so [`block_ports`] cannot list them.
+///
+/// A `routing.bus_creator` has one `in<i>` pin per member of the bus type it names, and bus
+/// types are declared in the document (`model.bus_types`), not here. The library lists only its
+/// `out`. Kept by name on purpose: `block_ports_leaves_what_it_cannot_decide_unchecked` holds it.
+pub const DOCUMENT_DECLARED_PORTS: &[&str] = &["routing.bus_creator"];
+
+/// Every port id `block` has as it is configured, or `None` when that cannot be decided.
+///
+/// The list a wire endpoint is checked against before it is allowed into a net
+/// (`compile::check_ports`, gsim-core#205). It is meant to be a *superset* of the truth, so
+/// that a port missing from it is certainly not a port of the block: a refusal built on it must
+/// never turn a valid sheet away. So it is the union of two descriptions of the block, each
+/// read for this instance:
+///
+/// * **The library's**, as the editor reads it (`resolve-ports.ts`): the ports of the fidelity
+///   tier the block is at -- or, at a tier the component does not declare, of every tier and
+///   the component together -- plus each variadic group expanded to `<template><i>` for
+///   `i < count`, the count read from the group's `count_from` parameter (its default when the
+///   block does not carry it).
+/// * **The compiler's** ([`spec::lookup`](super::spec::lookup)): every port a card reads,
+///   including an indexed list's `<prefix><i>` for `i <` its [`Arity`](super::spec::Arity).
+///   `logic.gate` and the state-space blocks are why this half is needed: the library lists a
+///   fixed `in0`/`in1` and `in0`, while the compiler reads as many inputs as `n_operands` or
+///   the `b` matrix says.
+///
+/// `None` -- the block is not checked -- when:
+///
+/// * it is a subcircuit instance (`subckt_ref`), whose ports its definition declares, or one
+///   of [`DOCUMENT_DECLARED_PORTS`], whose pins a bus type in the document declares;
+/// * the library does not describe its type (`routing.junction`, `spice-subckt.boundary`, an
+///   unknown type, which is refused as such elsewhere);
+/// * a count cannot be read: its parameter holds an unresolved expression or a value of the
+///   wrong shape, so how many ports the group has is not known until the solver binds it.
+///
+/// A virtual subsystem's ports are its document's, too, but it is flattened away before this
+/// is asked (`hierarchy::flatten`, which refuses an undeclared subsystem port itself).
+pub fn block_ports(block: &crate::document::Block) -> Option<Vec<String>> {
+    if block.subckt_ref.is_some() {
+        return None;
+    }
+    if DOCUMENT_DECLARED_PORTS.contains(&block.r#type.as_str()) {
+        return None;
+    }
+    component_ports(find_component(&block.r#type)?, block)
+}
+
+/// [`block_ports`] for a given component: the half that reads a library entry, split out so a
+/// test can hand it an entry the embedded library does not hold (one whose tiers disagree).
+fn component_ports<'a>(
+    component: &'a Component,
+    block: &crate::document::Block,
+) -> Option<Vec<String>> {
+    // Each port with where it sorts in the reported list: inputs, then outputs, then the ports
+    // only the compiler names. The first mention of an id decides its place.
+    const INPUT: u8 = 0;
+    const OUTPUT: u8 = 1;
+    const COMPILER: u8 = 2;
+    let mut ports: Vec<(String, u8)> = Vec::new();
+    let push = |ports: &mut Vec<(String, u8)>, id: &str, rank: u8| {
+        if !ports.iter().any(|(p, _)| p == id) {
+            ports.push((id.to_string(), rank));
+        }
+    };
+    let ids_of = |list: Option<&'a serde_json::Value>| -> Vec<(&'a str, Option<&'a str>)> {
+        list.and_then(|l| l.as_array())
+            .map(|l| {
+                l.iter()
+                    .filter_map(|p| {
+                        let id = p.get("id")?.as_str()?;
+                        Some((id, p.get("direction").and_then(|d| d.as_str())))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    // A tier's ports are one flat list, each saying its direction.
+    let tier_rank = |direction: Option<&str>| {
+        if direction == Some("in") {
+            INPUT
+        } else {
+            OUTPUT
+        }
+    };
+    let groups = component.presentation.get("ports");
+    let tiers: Vec<&serde_json::Value> = component
+        .presentation
+        .get("fidelities")
+        .and_then(|f| f.as_array())
+        .map(|f| f.iter().collect())
+        .unwrap_or_default();
+    let own_tier = tiers.iter().find(|t| {
+        t.get("tier").and_then(|v| v.as_str()) == Some(block.fidelity.as_str())
+            && t.get("ports").is_some_and(|p| p.is_array())
+    });
+    match own_tier {
+        Some(tier) => {
+            for (id, direction) in ids_of(tier.get("ports")) {
+                push(&mut ports, id, tier_rank(direction));
+            }
+        }
+        None => {
+            for (group, rank) in [("inputs", INPUT), ("outputs", OUTPUT)] {
+                for (id, _) in ids_of(groups.and_then(|g| g.get(group))) {
+                    push(&mut ports, id, rank);
+                }
+            }
+            for tier in &tiers {
+                for (id, direction) in ids_of(tier.get("ports")) {
+                    push(&mut ports, id, tier_rank(direction));
+                }
+            }
+        }
+    }
+    for (group, rank) in [("variadic_inputs", INPUT), ("variadic_outputs", OUTPUT)] {
+        let Some(variadic) = groups.and_then(|g| g.get(group)).filter(|v| !v.is_null()) else {
+            continue;
+        };
+        let prefix = variadic.get("template")?.get("id")?.as_str()?;
+        let param = variadic.get("count_from")?.as_str()?;
+        let declaration = component
+            .presentation
+            .get("params")
+            .and_then(|p| p.as_array())
+            .and_then(|p| {
+                p.iter()
+                    .find(|d| d.get("name").and_then(|v| v.as_str()) == Some(param))
+            });
+        let value = block
+            .params
+            .get(param)
+            .or_else(|| declaration.and_then(|d| d.get("default")));
+        let integral = declaration
+            .and_then(|d| d.get("type"))
+            .and_then(|t| t.as_str())
+            == Some("integer");
+        let count = variadic_count(value?, integral)?;
+        for i in 0..count {
+            push(&mut ports, &format!("{prefix}{i}"), rank);
+        }
+    }
+    if let Some(spec) = super::spec::lookup(&block.r#type) {
+        for id in spec_ports(spec, block)? {
+            push(&mut ports, &id, COMPILER);
+        }
+    }
+    ports.sort_by_key(|(_, rank)| *rank);
+    Some(ports.into_iter().map(|(id, _)| id).collect())
+}
+
+/// How many ports a `count_from` value gives, the way the editor counts them
+/// (`resolve-ports.ts`' `variadicCount`): a number is the count, a string one port per
+/// character, an array one per entry.
+///
+/// `None` for anything else, and for a string that is still an expression (`{n}`), or one
+/// standing in for an integer: its characters say nothing about the count it will resolve to.
+fn variadic_count(value: &serde_json::Value, integral: bool) -> Option<usize> {
+    match value {
+        serde_json::Value::Number(n) => {
+            let n = n.as_f64()?;
+            (n.is_finite() && n >= 0.0).then_some(n.trunc() as usize)
+        }
+        serde_json::Value::String(s) if !integral && !s.contains('{') => Some(s.chars().count()),
+        serde_json::Value::Array(items) => Some(items.len()),
+        _ => None,
+    }
+}
+
+/// Every port a [`TypeSpec`] reads for `block`, or `None` when an indexed list's length
+/// cannot be read off the block.
+fn spec_ports(spec: &TypeSpec, block: &crate::document::Block) -> Option<Vec<String>> {
+    use super::spec::{FieldSpec, SubNode};
+    let mut ports: Vec<String> = spec
+        .node_ports
+        .iter()
+        .chain(spec.unstamped_ports)
+        .chain(spec.output_ports)
+        .map(|p| p.to_string())
+        .collect();
+    let indexed = |ports: &mut Vec<String>, prefix: &str, n: usize| {
+        ports.extend((0..n).map(|i| format!("{prefix}{i}")));
+    };
+    if let Some(dynamic) = spec.dynamic_outputs {
+        indexed(&mut ports, dynamic.prefix, dynamic.arity.count(block)?);
+    }
+    let mut fields: Vec<&FieldSpec> = spec.element_fields.iter().collect();
+    if let Some(kind) = &spec.kind {
+        fields.extend(kind.fields.iter());
+    }
+    while let Some(field) = fields.pop() {
+        match field {
+            FieldSpec::NetOrParam { port, .. }
+            | FieldSpec::Ref { port, .. }
+            | FieldSpec::PrevRef { port, .. }
+            | FieldSpec::OptionalRef { port, .. } => ports.push(port.to_string()),
+            FieldSpec::Refs { ports: refs, .. } => ports.extend(refs.iter().map(|p| p.to_string())),
+            FieldSpec::RefsIndexed { prefix, arity, .. } => {
+                indexed(&mut ports, prefix, arity.count(block)?)
+            }
+            FieldSpec::Guarded { inner, .. } => fields.push(inner),
+            _ => {}
+        }
+    }
+    for element in spec.expansion.unwrap_or_default() {
+        for node in element.nodes {
+            if let SubNode::Port(port) = node {
+                ports.push(port.to_string());
+            }
+        }
+    }
+    Some(ports)
+}
+
 /// [`catalog`] as JSON.
 pub fn catalog_json() -> String {
     serde_json::to_string_pretty(&catalog()).expect("Catalog serialises")
@@ -1110,5 +1323,118 @@ mod tests {
             wrong.len(),
             wrong.join("\n  ")
         );
+    }
+
+    /// A block of `type_name` at `fidelity`, carrying `params` and, when given, `subckt_ref`.
+    fn placed(
+        type_name: &str,
+        fidelity: &str,
+        params: serde_json::Value,
+        subckt_ref: Option<&str>,
+    ) -> crate::document::Block {
+        serde_json::from_value(serde_json::json!({
+            "id": "B1", "type": type_name, "paradigm": "signal-flow", "domain": "signal",
+            "fidelity": fidelity, "position": [0, 0], "params": params,
+            "subckt_ref": subckt_ref,
+        }))
+        .expect("a minimal block deserialises")
+    }
+
+    #[test]
+    fn block_ports_leaves_what_it_cannot_decide_unchecked() {
+        // gsim-core#205: each of these is unchecked on purpose. Refusing a wire on them would
+        // need a declaration the library does not hold, so `None` is the honest answer.
+        let none = serde_json::json!({});
+        let cases = [
+            // Its ports are its definition's.
+            placed("passive.resistor", "ideal", none.clone(), Some("rpart")),
+            // Not described by the library at all.
+            placed("routing.junction", "ideal", none.clone(), None),
+            placed("spice-subckt.boundary", "ideal", none.clone(), None),
+            placed("no.such.type", "ideal", none.clone(), None),
+            // One pin per member of a bus type the document declares.
+            placed("routing.bus_creator", "n_a", none, None),
+            // A count that is still an expression: how many ports, the solver decides.
+            placed(
+                "control.sum",
+                "ideal",
+                serde_json::json!({"signs": "{s}"}),
+                None,
+            ),
+            placed(
+                "control.product",
+                "ideal",
+                serde_json::json!({"n_inputs": "{n}"}),
+                None,
+            ),
+            placed(
+                "logic.gate",
+                "ideal",
+                serde_json::json!({"op": "and", "n_operands": "{n}"}),
+                None,
+            ),
+        ];
+        for block in &cases {
+            assert_eq!(block_ports(block), None, "{} is decided", block.r#type);
+        }
+        assert_eq!(DOCUMENT_DECLARED_PORTS, ["routing.bus_creator"]);
+    }
+
+    #[test]
+    fn block_ports_reads_the_block_as_configured() {
+        let ports = |t: &str, params: serde_json::Value| {
+            block_ports(&placed(t, "ideal", params, None)).expect("decidable")
+        };
+        assert_eq!(ports("passive.resistor", serde_json::json!({})), ["p", "n"]);
+        assert_eq!(ports("routing.ground", serde_json::json!({})), ["gnd"]);
+        // A variadic group counts from its parameter.
+        assert_eq!(
+            ports("control.sum", serde_json::json!({"signs": "+-+"})),
+            ["in0", "in1", "in2", "out"]
+        );
+        assert_eq!(
+            ports("control.product", serde_json::json!({"n_inputs": 2})),
+            ["in0", "in1", "out"]
+        );
+        // The compiler's own indexed list counts too, where the library lists a fixed two.
+        assert_eq!(
+            ports(
+                "logic.gate",
+                serde_json::json!({"op": "and", "n_operands": 4})
+            ),
+            ["in0", "in1", "out", "in2", "in3"]
+        );
+    }
+
+    #[test]
+    fn a_tier_decides_its_own_ports_and_an_undeclared_tier_takes_every_one() {
+        // No component in the library has tiers that disagree about ports today, so this one
+        // is made up: a two-terminal part whose `sensed` tier adds a sense pin.
+        let component: Component = serde_json::from_value(serde_json::json!({
+            "id": "test.tiered", "name": "test.tiered",
+            "ports": {
+                "inputs": [{"id": "p"}],
+                "outputs": [{"id": "n"}]
+            },
+            "fidelities": [
+                {"tier": "ideal", "ports": [
+                    {"id": "p", "direction": "in"}, {"id": "n", "direction": "out"}
+                ]},
+                {"tier": "sensed", "ports": [
+                    {"id": "p", "direction": "in"}, {"id": "s", "direction": "out"},
+                    {"id": "n", "direction": "out"}
+                ]}
+            ]
+        }))
+        .unwrap();
+        let at = |tier: &str| {
+            component_ports(
+                &component,
+                &placed("test.tiered", tier, serde_json::json!({}), None),
+            )
+        };
+        assert_eq!(at("ideal").unwrap(), ["p", "n"]);
+        assert_eq!(at("sensed").unwrap(), ["p", "s", "n"]);
+        assert_eq!(at("nonesuch").unwrap(), ["p", "n", "s"]);
     }
 }

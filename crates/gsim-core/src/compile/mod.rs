@@ -273,12 +273,14 @@ pub enum CompileError {
         first: String,
         second: String,
     },
-    /// A wire on a port the block's library entry does not declare (gsim-core#201).
+    /// A wire on a port its block does not have (gsim-core#201, #205).
     ///
-    /// Raised today for a ground block, the one place the compiler used to accept any port name:
-    /// every endpoint on a `routing.ground` was taken as node 0, so `gnd.p` or `gnd.zz` compiled
-    /// while the editor's port check refused the same wire. `declared` is what the library
-    /// lists for `type`, so the fix can be read off the record.
+    /// First raised for a ground block, whose every endpoint used to be taken as node 0, so
+    /// `gnd.p` compiled while the editor's port check refused the same wire. Since #205 it is
+    /// raised for any block whose ports [`library::block_ports`] can decide: `R1.zz` used to
+    /// join a net silently, or fail as `floating-port` on the declared port it left empty.
+    /// `declared` is every port the block has as configured, so the fix can be read off the
+    /// record.
     UnknownPort {
         block: String,
         r#type: String,
@@ -1193,36 +1195,69 @@ pub struct CompileContext<'a> {
 /// Block types that only *name* the reference net rather than emitting anything.
 const GROUND_TYPES: &[&str] = &["routing.ground", "physical_electrical.ground"];
 
+/// Refuses the first wire end that names a port its block does not have
+/// ([`CompileError::UnknownPort`], gsim-core#201 for ground, #205 for every block).
+///
+/// "Does not have" is [`library::block_ports`]: the block as configured -- its fidelity tier,
+/// its variadic counts, and every port the compiler itself reads. A block it cannot decide for
+/// (a subcircuit instance, a type the library does not describe, a count that is still an
+/// expression) is not checked. Runs first in [`build_scope`], so an undeclared port is reported
+/// before anything that follows from it: `R1.zz` wired in place of `R1.n` is `unknown-port` on
+/// `zz`, not `floating-port` on the `n` it left empty.
+fn check_ports(blocks: &[Block], wires: &[Wire]) -> Result<(), CompileError> {
+    let declared: BTreeMap<&str, (&Block, Option<Vec<String>>)> = blocks
+        .iter()
+        .map(|b| (b.id.as_str(), (b, library::block_ports(b))))
+        .collect();
+    for w in wires {
+        for ep in [&w.from, &w.to] {
+            let Some((block, Some(ports))) = declared.get(ep.block.as_str()) else {
+                continue;
+            };
+            if !ports.contains(&ep.port) && !vector_element(block, &ep.port) {
+                return Err(CompileError::UnknownPort {
+                    block: block.id.clone(),
+                    r#type: block.r#type.clone(),
+                    port: ep.port.clone(),
+                    declared: ports.clone(),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether `port` names a later element of a vector-output block's one output (`out1` on a
+/// `control.state_space`).
+///
+/// Not a port, but not [`CompileError::UnknownPort`] either: the reader's reference to it is
+/// refused as [`CompileError::VectorOutputPort`], which says what the port would have meant and
+/// why it cannot be addressed. [`check_ports`] leaves it to that refusal.
+fn vector_element(block: &Block, port: &str) -> bool {
+    let Some(spec) = spec::lookup(&block.r#type).filter(|s| s.vector_output) else {
+        return false;
+    };
+    let Some(first) = spec.output_ports.first() else {
+        return false;
+    };
+    let prefix = first.trim_end_matches(|c: char| c.is_ascii_digit());
+    port.strip_prefix(prefix)
+        .is_some_and(|i| !i.is_empty() && i.chars().all(|c| c.is_ascii_digit()))
+}
+
 /// Every endpoint that is node 0: each wire end on a ground block, and each wire assigned to a
 /// `nets[]` entry marked `is_reference`.
 ///
-/// A wire end on a ground block counts only at a port the library declares for that type; any
-/// other name is [`CompileError::UnknownPort`] (gsim-core#201). Before that, every endpoint on a
-/// ground was taken as node 0 whatever port it named, so `gnd.p` compiled while the editor's
-/// port check refused it. A ground type the library does not describe is not checked, since
-/// there is no declaration to check against.
-fn reference_endpoints(
-    blocks: &[Block],
-    wires: &[Wire],
-    model: &Model,
-) -> Result<Vec<Endpoint>, CompileError> {
+/// Every wire end on a ground block is at a port it declares by the time this runs, because
+/// [`check_ports`] ran first: before gsim-core#201 any port name on a ground was taken as node
+/// 0, so `gnd.p` compiled while the editor's port check refused it.
+fn reference_endpoints(blocks: &[Block], wires: &[Wire], model: &Model) -> Vec<Endpoint> {
     let mut eps: Vec<Endpoint> = Vec::new();
     for b in blocks {
         if GROUND_TYPES.contains(&b.r#type.as_str()) {
-            let declared = library::declared_ports(&b.r#type);
             for w in wires {
                 for ep in [&w.from, &w.to] {
                     if ep.block == b.id {
-                        if let Some(declared) = &declared {
-                            if !declared.contains(&ep.port.as_str()) {
-                                return Err(CompileError::UnknownPort {
-                                    block: b.id.clone(),
-                                    r#type: b.r#type.clone(),
-                                    port: ep.port.clone(),
-                                    declared: declared.iter().map(|p| p.to_string()).collect(),
-                                });
-                            }
-                        }
                         eps.push(ep.clone());
                     }
                 }
@@ -1243,7 +1278,7 @@ fn reference_endpoints(
             }
         }
     }
-    Ok(eps)
+    eps
 }
 
 fn build_scope<'a>(
@@ -1254,7 +1289,8 @@ fn build_scope<'a>(
     parents: &hierarchy::Parents,
     notes: &mut Vec<String>,
 ) -> Result<Scope<'a>, CompileError> {
-    let refs = reference_endpoints(blocks, wires, model)?;
+    check_ports(blocks, wires)?;
+    let refs = reference_endpoints(blocks, wires, model);
     let scope_label = def.map(|d| d.id.as_str()).unwrap_or("<top level>");
     if refs.is_empty() && def.is_none() && !wires.is_empty() {
         notes.push(format!(
