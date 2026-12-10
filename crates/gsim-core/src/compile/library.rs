@@ -1397,13 +1397,22 @@ mod tests {
             ports("control.product", serde_json::json!({"n_inputs": 2})),
             ["in0", "in1", "out"]
         );
-        // The compiler's own indexed list counts too, where the library lists a fixed two.
+        // A gate's inputs are a variadic group counted by `n_operands` since #210.
         assert_eq!(
             ports(
                 "logic.gate",
                 serde_json::json!({"op": "and", "n_operands": 4})
             ),
-            ["in0", "in1", "out", "in2", "in3"]
+            ["in0", "in1", "in2", "in3", "out"]
+        );
+        // The compiler's own indexed list counts too, where the library cannot declare it: a
+        // state-space block takes one input per column of `b` (#213).
+        assert_eq!(
+            ports(
+                "control.state_space",
+                serde_json::json!({"a": [[0, 0], [0, 0]], "b": [[1, 0], [0, 1]], "c": [[1, 0]]})
+            ),
+            ["in0", "out0", "in1"]
         );
     }
 
@@ -1437,5 +1446,91 @@ mod tests {
         assert_eq!(at("ideal").unwrap(), ["p", "n"]);
         assert_eq!(at("sensed").unwrap(), ["p", "s", "n"]);
         assert_eq!(at("nonesuch").unwrap(), ["p", "n", "s"]);
+    }
+
+    /// Component types whose indexed ports the library cannot declare yet, each with why.
+    ///
+    /// The state-space pair takes one input per **column** of `b`, and the block-metadata
+    /// contract's `count_from` counts a parameter's entries: for a matrix that is its rows. No
+    /// spelling of the existing contract says "columns", so declaring a variadic group here
+    /// would make the editor draw as many inputs as `b` has states. See gsim-core#213.
+    const UNDECLARABLE_INDEXED_PORTS: &[(&str, &str)] = &[
+        (
+            "control.state_space",
+            "#213: one input per column of b; count_from counts rows",
+        ),
+        (
+            "control.discrete_state_space",
+            "#213: one input per column of b; count_from counts rows",
+        ),
+    ];
+
+    #[test]
+    fn every_indexed_port_list_the_compiler_reads_is_declared_as_a_variadic_group() {
+        // gsim-core#210. The editor draws a component's ports from this library
+        // (`resolve-ports.ts`), so an `in0..in{n-1}` list the compiler reads has to be a
+        // variadic group here, counted by the same parameter, or the editor draws too few
+        // pins and refuses a wire to the rest. `logic.gate` was declared with a fixed
+        // `in0`/`in1` while the compiler read `n_operands` of them.
+        use super::super::spec::FieldSpec;
+        let mut wrong = Vec::new();
+        for spec in REGISTRY {
+            let mut lists: Vec<(&str, &str, &str)> = Vec::new();
+            if let Some(dynamic) = spec.dynamic_outputs {
+                lists.push(("variadic_outputs", dynamic.prefix, dynamic.arity.param()));
+            }
+            let mut fields: Vec<&FieldSpec> = spec.element_fields.iter().collect();
+            if let Some(kind) = &spec.kind {
+                fields.extend(kind.fields.iter());
+            }
+            while let Some(field) = fields.pop() {
+                match field {
+                    FieldSpec::RefsIndexed { prefix, arity, .. } => {
+                        lists.push(("variadic_inputs", prefix, arity.param()))
+                    }
+                    FieldSpec::Guarded { inner, .. } => fields.push(inner),
+                    _ => {}
+                }
+            }
+            if lists.is_empty()
+                || UNDECLARABLE_INDEXED_PORTS
+                    .iter()
+                    .any(|(t, _)| *t == spec.type_name)
+            {
+                continue;
+            }
+            let Some(component) = find_component(spec.type_name) else {
+                continue;
+            };
+            for (group, prefix, param) in lists {
+                let declared = component
+                    .presentation
+                    .get("ports")
+                    .and_then(|p| p.get(group))
+                    .filter(|g| !g.is_null());
+                let template = declared
+                    .and_then(|g| g.get("template"))
+                    .and_then(|t| t.get("id"))
+                    .and_then(|v| v.as_str());
+                let count_from = declared
+                    .and_then(|g| g.get("count_from"))
+                    .and_then(|v| v.as_str());
+                if template != Some(prefix) || count_from != Some(param) {
+                    wrong.push(format!(
+                        "{}: the compiler reads {prefix}0..{prefix}{{n-1}} counted by `{param}`, \
+                         the library's {group} is template {template:?} counted by {count_from:?}",
+                        spec.type_name
+                    ));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        // An exemption that has become declarable is a stale one.
+        for (t, _) in UNDECLARABLE_INDEXED_PORTS {
+            assert!(
+                super::super::spec::lookup(t).is_some(),
+                "{t} is exempt but no longer in the registry"
+            );
+        }
     }
 }
