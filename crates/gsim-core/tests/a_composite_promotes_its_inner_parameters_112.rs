@@ -186,8 +186,8 @@ fn two_real_resistors_from(
     }
     wire(&mut b, ("Vin", "p"), ("X1", "p"), Some("VIN"));
     wire(&mut b, ("X1", "n"), ("X2", "p"), Some("MID"));
-    wire(&mut b, ("X2", "n"), ("gnd", "p"), None);
-    wire(&mut b, ("Vin", "n"), ("gnd", "p"), None);
+    wire(&mut b, ("X2", "n"), ("gnd", "gnd"), None);
+    wire(&mut b, ("Vin", "n"), ("gnd", "gnd"), None);
     b.into_model()
 }
 

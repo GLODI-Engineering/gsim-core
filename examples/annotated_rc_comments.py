@@ -98,8 +98,8 @@ def build():
 
     model = connect(model, ("Vin", "p"), ("R1", "p"), "physical-electrical")
     model = connect(model, ("R1", "n"), ("C1", "p"), "physical-electrical")
-    model = connect(model, ("C1", "n"), ("gnd", "p"), "physical-electrical")
-    model = connect(model, ("Vin", "n"), ("gnd", "p"), "physical-electrical")
+    model = connect(model, ("C1", "n"), ("gnd", "gnd"), "physical-electrical")
+    model = connect(model, ("Vin", "n"), ("gnd", "gnd"), "physical-electrical")
     model = connect(model, ("U1", "out"), ("K1", "in"), "signal")
     return model
 

@@ -146,8 +146,8 @@ fn two_instances_valued(
     }
     elec(&mut b, ("Vin", "p"), ("X1", "p"), Some("VIN"));
     elec(&mut b, ("X1", "n"), ("X2", "p"), Some("MID"));
-    elec(&mut b, ("X2", "n"), ("gnd", "p"), None);
-    elec(&mut b, ("Vin", "n"), ("gnd", "p"), None);
+    elec(&mut b, ("X2", "n"), ("gnd", "gnd"), None);
+    elec(&mut b, ("Vin", "n"), ("gnd", "gnd"), None);
     compile(&b.into_model(), "general-simulator").map(|out| out.netlist)
 }
 
@@ -328,8 +328,8 @@ fn a_nested_instance_carries_its_tail_too() {
     );
     b.instantiate_subckt(NewSubcktInstanceSpec::new("outer", (0, 0)).with_id("X1"))
         .unwrap();
-    elec(&mut b, ("X1", "p"), ("gnd", "p"), None);
-    elec(&mut b, ("X1", "n"), ("gnd", "p"), None);
+    elec(&mut b, ("X1", "p"), ("gnd", "gnd"), None);
+    elec(&mut b, ("X1", "n"), ("gnd", "gnd"), None);
 
     let netlist = compile(&b.into_model(), "general-simulator")
         .expect("the sheet compiles")
@@ -372,8 +372,8 @@ fn a_nested_instances_undeclared_parameter_is_refused_as_well() {
     );
     b.instantiate_subckt(NewSubcktInstanceSpec::new("outer", (0, 0)).with_id("X1"))
         .unwrap();
-    elec(&mut b, ("X1", "p"), ("gnd", "p"), None);
-    elec(&mut b, ("X1", "n"), ("gnd", "p"), None);
+    elec(&mut b, ("X1", "p"), ("gnd", "gnd"), None);
+    elec(&mut b, ("X1", "n"), ("gnd", "gnd"), None);
     let said = compile(&b.into_model(), "general-simulator")
         .expect_err("an undeclared parameter is refused")
         .to_string();
@@ -406,8 +406,8 @@ fn a_value_written_as_a_sheet_reference_reaches_the_card_as_a_number() {
         ..NewSubcktInstanceSpec::new("rpart", (0, 0)).with_id("X1")
     })
     .unwrap();
-    elec(&mut b, ("X1", "p"), ("gnd", "p"), None);
-    elec(&mut b, ("X1", "n"), ("gnd", "p"), None);
+    elec(&mut b, ("X1", "p"), ("gnd", "gnd"), None);
+    elec(&mut b, ("X1", "n"), ("gnd", "gnd"), None);
     let netlist = compile(&b.into_model(), "general-simulator")
         .expect("the sheet compiles")
         .netlist;

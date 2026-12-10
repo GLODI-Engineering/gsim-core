@@ -116,9 +116,9 @@ def power_stage_and_control(model):
     model = add(model, "Rload", "passive.resistor", "physical-network", (240, 200),
                 {"R": RLOAD})
     model = wire(model, ("Vdc", "p"), ("DSW", "d"), e, net="VDCP")
-    model = wire(model, ("Vdc", "n"), ("gnd", "p"), e)
+    model = wire(model, ("Vdc", "n"), ("gnd", "gnd"), e)
     model = wire(model, ("DSW", "s"), ("Rload", "p"), e, net="SW")
-    model = wire(model, ("Rload", "n"), ("gnd", "p"), e)
+    model = wire(model, ("Rload", "n"), ("gnd", "gnd"), e)
 
     model = add(model, "CMD", "source.const", "signal-flow", (-200, 0), {"value": GATE_CMD})
     model = add(model, "KGATE", "control.gain", "signal-flow", (-100, 0), {"k": 1.0})

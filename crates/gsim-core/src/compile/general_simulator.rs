@@ -1532,8 +1532,8 @@ mod tests {
             json!({}),
         );
         elec(&mut b, "Vin", "p", "L1", "p");
-        elec(&mut b, "L1", "n", "gnd", "p");
-        elec(&mut b, "Vin", "n", "gnd", "p");
+        elec(&mut b, "L1", "n", "gnd", "gnd");
+        elec(&mut b, "Vin", "n", "gnd", "gnd");
         compile(&b.into_model(), "general-simulator")
     }
 
@@ -1600,8 +1600,8 @@ mod tests {
             json!({}),
         );
         elec(&mut b, "Vin", "p", "C1", "p");
-        elec(&mut b, "C1", "n", "gnd", "p");
-        elec(&mut b, "Vin", "n", "gnd", "p");
+        elec(&mut b, "C1", "n", "gnd", "gnd");
+        elec(&mut b, "Vin", "n", "gnd", "gnd");
         let out = compile(&b.into_model(), "general-simulator").unwrap();
         assert!(out.netlist.contains("v_max=400"), "{}", out.netlist);
 
@@ -1643,8 +1643,8 @@ mod tests {
             json!({}),
         );
         elec(&mut b, "Vin", "p", "R1", "p");
-        elec(&mut b, "R1", "n", "gnd", "p");
-        elec(&mut b, "Vin", "n", "gnd", "p");
+        elec(&mut b, "R1", "n", "gnd", "gnd");
+        elec(&mut b, "Vin", "n", "gnd", "gnd");
         let error = compile(&b.into_model(), "general-simulator").unwrap_err();
         let message = error.to_string();
         assert!(message.contains("block 'R1'"), "{message}");
@@ -1767,8 +1767,8 @@ mod tests {
         );
         elec(&mut b, "Vin", "p", "R1", "p");
         elec(&mut b, "R1", "n", "R2", "p");
-        elec(&mut b, "R2", "n", "gnd", "p");
-        elec(&mut b, "Vin", "n", "gnd", "p");
+        elec(&mut b, "R2", "n", "gnd", "gnd");
+        elec(&mut b, "Vin", "n", "gnd", "gnd");
 
         let out = compile(&b.into_model(), "general-simulator").unwrap();
         assert!(
@@ -1817,9 +1817,9 @@ mod tests {
         elec(&mut b, "R1", "p", "J1", "node");
         elec(&mut b, "R2", "p", "J1", "node");
         elec(&mut b, "R3", "p", "J1", "node");
-        elec(&mut b, "R1", "n", "gnd", "p");
-        elec(&mut b, "R2", "n", "gnd", "p");
-        elec(&mut b, "R3", "n", "gnd", "p");
+        elec(&mut b, "R1", "n", "gnd", "gnd");
+        elec(&mut b, "R2", "n", "gnd", "gnd");
+        elec(&mut b, "R3", "n", "gnd", "gnd");
 
         let out = compile(&b.into_model(), "general-simulator").unwrap();
         // The junction emits no card of its own.
@@ -1874,8 +1874,8 @@ mod tests {
             json!({}),
         );
         elec(&mut b, "VIN", "p", "T1", "p1");
-        elec(&mut b, "VIN", "n", "gnd", "p");
-        elec(&mut b, "T1", "n1", "gnd", "p");
+        elec(&mut b, "VIN", "n", "gnd", "gnd");
+        elec(&mut b, "T1", "n1", "gnd", "gnd");
         elec(&mut b, "T1", "p2", "CO", "p"); // secondary: only a capacitor, which blocks DC
         elec(&mut b, "T1", "n2", "CO", "n");
         let out = compile(&b.into_model(), "general-simulator").unwrap();
@@ -1924,8 +1924,8 @@ mod tests {
             json!({}),
         );
         elec(&mut b, "VIN", "p", "R1", "p");
-        elec(&mut b, "R1", "n", "gnd", "p");
-        elec(&mut b, "VIN", "n", "gnd", "p");
+        elec(&mut b, "R1", "n", "gnd", "gnd");
+        elec(&mut b, "VIN", "n", "gnd", "gnd");
         let out = compile(&b.into_model(), "general-simulator").unwrap();
         assert!(!out.netlist.contains("dcref"), "{}", out.netlist);
         assert!(out.notes.is_empty(), "{:?}", out.notes);
@@ -1962,7 +1962,7 @@ mod tests {
                 json!({"R": 1.0}),
             );
             elec(&mut b, "T1", port, &r, "p");
-            elec(&mut b, &r, "n", "gnd", "p");
+            elec(&mut b, &r, "n", "gnd", "gnd");
         }
         let out = compile(&b.into_model(), "general-simulator").unwrap();
         let net = |blk: &str| {
@@ -2011,7 +2011,7 @@ mod tests {
             json!({}),
         );
         for port in ["p1", "n1", "p2", "n2"] {
-            elec(&mut b, "LK", port, "gnd", "p");
+            elec(&mut b, "LK", port, "gnd", "gnd");
         }
         let out = compile(&b.into_model(), "general-simulator").unwrap();
         assert!(out.netlist.contains("LLK_a 0 0 0.001"), "{}", out.netlist);
@@ -2042,8 +2042,8 @@ mod tests {
             Paradigm::PhysicalNetwork,
             json!({}),
         );
-        elec(&mut b, "load", "p", "gnd", "p");
-        elec(&mut b, "load", "n", "gnd", "p");
+        elec(&mut b, "load", "p", "gnd", "gnd");
+        elec(&mut b, "load", "n", "gnd", "gnd");
         let out = compile(&b.into_model(), "general-simulator").unwrap();
         // general-mna dispatches on the first character; "load" would be an unsupported device.
         assert!(out.netlist.contains("Rload 0 0 50"), "{}", out.netlist);
@@ -2082,8 +2082,8 @@ mod tests {
             json!({}),
         );
         elec(&mut b, "GATE", "out", "DEV", "g");
-        elec(&mut b, "DEV", "d", "gnd", "p");
-        elec(&mut b, "DEV", "s", "gnd", "p");
+        elec(&mut b, "DEV", "d", "gnd", "gnd");
+        elec(&mut b, "DEV", "s", "gnd", "gnd");
         b.connect(
             Endpoint::new("MOD", "out"),
             Endpoint::new("GATE", "in"),
@@ -2160,8 +2160,8 @@ mod tests {
             json!({}),
         );
         elec(&mut b, "drv", "out", "lega_high", "g");
-        elec(&mut b, "lega_high", "d", "gnd", "p");
-        elec(&mut b, "lega_high", "s", "gnd", "p");
+        elec(&mut b, "lega_high", "d", "gnd", "gnd");
+        elec(&mut b, "lega_high", "s", "gnd", "gnd");
         b.connect(
             Endpoint::new("one", "out"),
             Endpoint::new("drv", "in"),
@@ -2240,8 +2240,8 @@ mod tests {
             json!({}),
         );
         elec(&mut b, "X1", "b", "X2", "a");
-        elec(&mut b, "X1", "a", "gnd", "p");
-        elec(&mut b, "X2", "b", "gnd", "p");
+        elec(&mut b, "X1", "a", "gnd", "gnd");
+        elec(&mut b, "X2", "b", "gnd", "gnd");
         for x in ["X1", "X2"] {
             b.connect(
                 Endpoint::new("C1", "out"),
@@ -2313,8 +2313,8 @@ mod tests {
             Paradigm::PhysicalNetwork,
             json!({}),
         );
-        elec(&mut b, "R1", "p", "gnd", "p");
-        elec(&mut b, "R1", "n", "gnd", "p");
+        elec(&mut b, "R1", "p", "gnd", "gnd");
+        elec(&mut b, "R1", "n", "gnd", "gnd");
         let err = compile(&b.into_model(), "general-simulator").unwrap_err();
         assert_eq!(
             err,
@@ -2877,8 +2877,8 @@ mod tests {
             Paradigm::PhysicalNetwork,
             json!({}),
         );
-        elec(&mut b, "X1", "p", "gnd", "p");
-        elec(&mut b, "X1", "q", "gnd", "p");
+        elec(&mut b, "X1", "p", "gnd", "gnd");
+        elec(&mut b, "X1", "q", "gnd", "gnd");
 
         let out = compile(&b.into_model(), "general-simulator").unwrap();
         assert!(out.netlist.contains(".subckt OUTER p q"), "{}", out.netlist);
@@ -2949,8 +2949,8 @@ mod tests {
             json!({}),
         );
         elec(&mut b, "R1", "p", "R2", "p");
-        elec(&mut b, "R1", "n", "gnd", "p");
-        elec(&mut b, "R2", "n", "gnd", "p");
+        elec(&mut b, "R1", "n", "gnd", "gnd");
+        elec(&mut b, "R2", "n", "gnd", "gnd");
 
         let out = compile(&b.into_model(), "general-simulator").unwrap();
         assert!(
@@ -3059,8 +3059,8 @@ mod tests {
             json!({}),
         );
         elec(&mut b, "GATE", "out", "DEV", "g");
-        elec(&mut b, "DEV", "d", "gnd", "p");
-        elec(&mut b, "DEV", "s", "gnd", "p");
+        elec(&mut b, "DEV", "d", "gnd", "gnd");
+        elec(&mut b, "DEV", "s", "gnd", "gnd");
         sig(&mut b, "MOD", "out", "GATE", "in");
 
         let out = compile(&b.into_model(), "general-simulator").unwrap();
@@ -3132,8 +3132,8 @@ mod tests {
             Paradigm::PhysicalNetwork,
             json!({}),
         );
-        elec(&mut b, "X1", "a", "gnd", "p");
-        elec(&mut b, "X1", "b", "gnd", "p");
+        elec(&mut b, "X1", "a", "gnd", "gnd");
+        elec(&mut b, "X1", "b", "gnd", "gnd");
 
         let out = compile(&b.into_model(), "general-simulator").unwrap();
         assert!(
@@ -3510,8 +3510,8 @@ mod tests {
         );
         elec(&mut b, "V1", "p", "R1", "p");
         elec(&mut b, "R1", "n", "R2", "p");
-        elec(&mut b, "R2", "n", "GND", "p");
-        elec(&mut b, "V1", "n", "GND", "p");
+        elec(&mut b, "R2", "n", "GND", "gnd");
+        elec(&mut b, "V1", "n", "GND", "gnd");
         if wire_the_probe {
             // The midpoint: the thing a user points at, rather than a name they predict.
             elec(&mut b, "PROBE", "in", "R1", "n");
@@ -3557,8 +3557,8 @@ mod tests {
         );
         sig(&mut b, "MOD", "out", "GATE", "in");
         elec(&mut b, "GATE", "out", "DSW", "g");
-        elec(&mut b, "DSW", "d", "gnd", "p");
-        elec(&mut b, "DSW", "s", "gnd", "p");
+        elec(&mut b, "DSW", "d", "gnd", "gnd");
+        elec(&mut b, "DSW", "s", "gnd", "gnd");
         if with_gate_resistor {
             add(
                 &mut b,
@@ -3568,7 +3568,7 @@ mod tests {
                 json!({"R": 10}),
             );
             elec(&mut b, "GATE", "out", "Rg", "p");
-            elec(&mut b, "Rg", "n", "gnd", "p");
+            elec(&mut b, "Rg", "n", "gnd", "gnd");
         }
         compile(&b.into_model(), "general-simulator").map(|out| out.netlist)
     }
@@ -3706,8 +3706,8 @@ mod tests {
             json!({}),
         );
         elec(&mut b, "V1", "p", "R1", "p");
-        elec(&mut b, "R1", "n", "GND", "p");
-        elec(&mut b, "V1", "n", "GND", "p");
+        elec(&mut b, "R1", "n", "GND", "gnd");
+        elec(&mut b, "V1", "n", "GND", "gnd");
         // The probe's own little island: wired to a second probe's sense port and to nothing
         // that stamps. `FLOAT` is on the sheet but not on this net.
         add(
@@ -3771,9 +3771,9 @@ mod tests {
             json!({}),
         );
         elec(&mut b, "V1", "p", "R1", "p");
-        elec(&mut b, "R1", "n", "GND", "p");
-        elec(&mut b, "V1", "n", "GND", "p");
-        elec(&mut b, "PROBE", "in", "GND", "p");
+        elec(&mut b, "R1", "n", "GND", "gnd");
+        elec(&mut b, "V1", "n", "GND", "gnd");
+        elec(&mut b, "PROBE", "in", "GND", "gnd");
         let netlist = compile(&b.into_model(), "general-simulator")
             .unwrap_or_else(|e| panic!("a probe on the reference net must compile: {e}"))
             .netlist;
@@ -3805,7 +3805,7 @@ mod tests {
             Paradigm::Converter,
             json!({}),
         );
-        elec(&mut b, "PROBE", "in", "GND", "p");
+        elec(&mut b, "PROBE", "in", "GND", "gnd");
         let netlist = compile(&b.into_model(), "general-simulator")
             .unwrap_or_else(|e| panic!("a probe on a declared reference must compile: {e}"))
             .netlist;
@@ -3846,8 +3846,8 @@ mod tests {
             json!({"node": "VOUT"}),
         );
         elec(&mut b, "V1", "p", "R1", "p");
-        elec(&mut b, "R1", "n", "GND", "p");
-        elec(&mut b, "V1", "n", "GND", "p");
+        elec(&mut b, "R1", "n", "GND", "gnd");
+        elec(&mut b, "V1", "n", "GND", "gnd");
         let netlist = compile(&b.into_model(), "general-simulator")
             .unwrap_or_else(|e| panic!("{e}"))
             .netlist;
@@ -4043,8 +4043,8 @@ mod tests {
             json!({}),
         );
         elec(&mut b, "VPWL", "p", "R1", "p");
-        elec(&mut b, "R1", "n", "gnd", "p");
-        elec(&mut b, "VPWL", "n", "gnd", "p");
+        elec(&mut b, "R1", "n", "gnd", "gnd");
+        elec(&mut b, "VPWL", "n", "gnd", "gnd");
 
         let out = compile(&b.into_model(), "general-simulator").unwrap();
         assert!(
@@ -4080,8 +4080,8 @@ mod tests {
             json!({}),
         );
         elec(&mut b, "IPWL", "p", "R1", "p");
-        elec(&mut b, "R1", "n", "gnd", "p");
-        elec(&mut b, "IPWL", "n", "gnd", "p");
+        elec(&mut b, "R1", "n", "gnd", "gnd");
+        elec(&mut b, "IPWL", "n", "gnd", "gnd");
 
         let out = compile(&b.into_model(), "general-simulator").unwrap();
         assert!(
@@ -4110,8 +4110,8 @@ mod tests {
             Paradigm::PhysicalNetwork,
             json!({}),
         );
-        elec(&mut b, "VPWL", "p", "gnd", "p");
-        elec(&mut b, "VPWL", "n", "gnd", "p");
+        elec(&mut b, "VPWL", "p", "gnd", "gnd");
+        elec(&mut b, "VPWL", "n", "gnd", "gnd");
 
         let err = compile(&b.into_model(), "general-simulator").unwrap_err();
         assert!(
@@ -4149,8 +4149,8 @@ mod tests {
             json!({"R": 1000.0}),
         );
         elec(&mut b, "V1", "p", "R1", "p");
-        elec(&mut b, "R1", "n", "GND", "p");
-        elec(&mut b, "V1", "n", "GND", "p");
+        elec(&mut b, "R1", "n", "GND", "gnd");
+        elec(&mut b, "V1", "n", "GND", "gnd");
         let netlist = compile(&b.into_model(), "general-simulator")
             .unwrap_or_else(|e| panic!("{e}"))
             .netlist;
@@ -4189,8 +4189,8 @@ mod tests {
             json!({"R": 1000.0}),
         );
         elec(&mut b, "V1", "p", "R1", "p");
-        elec(&mut b, "R1", "n", "GND", "p");
-        elec(&mut b, "V1", "n", "GND", "p");
+        elec(&mut b, "R1", "n", "GND", "gnd");
+        elec(&mut b, "V1", "n", "GND", "gnd");
         assert!(compile(&b.into_model(), "general-simulator").is_err());
     }
 
@@ -4219,8 +4219,8 @@ mod tests {
             json!({"R": 1000.0}),
         );
         elec(&mut b, "EA", "p", "R1", "p");
-        elec(&mut b, "R1", "n", "GND", "p");
-        elec(&mut b, "EA", "n", "GND", "p");
+        elec(&mut b, "R1", "n", "GND", "gnd");
+        elec(&mut b, "EA", "n", "GND", "gnd");
         let netlist = compile(&b.into_model(), "general-simulator")
             .unwrap_or_else(|e| panic!("{e}"))
             .netlist;
@@ -4570,8 +4570,8 @@ mod tests {
         elec(&mut b, "DS1A", "d", "DS1B", "s");
         elec(&mut b, "Vdc", "p", "DS1B", "d");
         elec(&mut b, "DS1A", "s", "Rload", "p");
-        elec(&mut b, "Rload", "n", "gnd", "p");
-        elec(&mut b, "Vdc", "n", "gnd", "p");
+        elec(&mut b, "Rload", "n", "gnd", "gnd");
+        elec(&mut b, "Vdc", "n", "gnd", "gnd");
         sig(&mut b, "PWM", "out", "GATE", "in");
         elec(&mut b, "GATE", "out", "DS1B", "g");
         if chain_gate_to_gate {

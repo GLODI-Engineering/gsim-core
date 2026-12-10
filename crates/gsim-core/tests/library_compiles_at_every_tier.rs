@@ -182,7 +182,7 @@ fn compile_at_tier(
         } else if needs_ground {
             b.connect(
                 Endpoint::new("dut", &port.id),
-                Endpoint::new("gnd", "p"),
+                Endpoint::new("gnd", "gnd"),
                 &port.kind,
                 ConnectOptions::default(),
             )

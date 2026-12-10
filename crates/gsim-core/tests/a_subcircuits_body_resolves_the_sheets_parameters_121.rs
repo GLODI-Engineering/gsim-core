@@ -111,8 +111,8 @@ fn netlist_with_body_resistor(written: Value, formals: Vec<ModelParam>) -> Resul
         Paradigm::PhysicalNetwork,
         json!({}),
     );
-    elec(&mut b, ("X1", "p"), ("gnd", "p"));
-    elec(&mut b, ("X1", "n"), ("gnd", "p"));
+    elec(&mut b, ("X1", "p"), ("gnd", "gnd"));
+    elec(&mut b, ("X1", "n"), ("gnd", "gnd"));
 
     compile(&b.into_model(), "general-simulator")
         .map(|out| out.netlist)
@@ -162,8 +162,8 @@ fn and_the_same_value_one_line_outside_a_definition_always_resolved() {
         Paradigm::PhysicalNetwork,
         json!({}),
     );
-    elec(&mut b, ("Rin", "p"), ("gnd", "p"));
-    elec(&mut b, ("Rin", "n"), ("gnd", "p"));
+    elec(&mut b, ("Rin", "p"), ("gnd", "gnd"));
+    elec(&mut b, ("Rin", "n"), ("gnd", "gnd"));
     let netlist = compile(&b.into_model(), "general-simulator")
         .expect("the sheet compiles")
         .netlist;

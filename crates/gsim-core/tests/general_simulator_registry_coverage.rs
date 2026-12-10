@@ -152,7 +152,7 @@ fn compile_one(type_name: &str, contract: &ComponentContract) -> Result<String, 
             // Every physical pin gets a net so element cards have their positional nodes.
             b.connect(
                 Endpoint::new("dut", &port.id),
-                Endpoint::new("gnd", "p"),
+                Endpoint::new("gnd", "gnd"),
                 &port.kind,
                 ConnectOptions::default(),
             )

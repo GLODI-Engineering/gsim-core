@@ -527,8 +527,8 @@ mod tests {
         add(&mut b, "gnd", "routing.ground", json!({}));
         elec(&mut b, "Vdc", "p", "Rload", "p");
         elec(&mut b, "Rload", "n", "load", "p");
-        elec(&mut b, "load", "n", "gnd", "p");
-        elec(&mut b, "Vdc", "n", "gnd", "p");
+        elec(&mut b, "load", "n", "gnd", "gnd");
+        elec(&mut b, "Vdc", "n", "gnd", "gnd");
         b
     }
 
@@ -562,8 +562,8 @@ mod tests {
         add(&mut b, "gnd", "routing.ground", json!({}));
         elec(&mut b, "Vdc", "p", "Rtop", "p");
         elec(&mut b, "Rtop", "n", "Rbot", "p");
-        elec(&mut b, "Rbot", "n", "gnd", "p");
-        elec(&mut b, "Vdc", "n", "gnd", "p");
+        elec(&mut b, "Rbot", "n", "gnd", "gnd");
+        elec(&mut b, "Vdc", "n", "gnd", "gnd");
         let out = compile(&b.into_model(), "general-simulator").unwrap();
         assert!(out.netlist.contains("Rtop "), "{}", out.netlist);
         assert!(out.netlist.contains("Rbot "), "{}", out.netlist);
@@ -580,8 +580,8 @@ mod tests {
         add(&mut b, "gnd", "routing.ground", json!({}));
         elec(&mut b, "Vdc", "p", "Rload", "p");
         elec(&mut b, "Rload", "n", "rload", "p");
-        elec(&mut b, "rload", "n", "gnd", "p");
-        elec(&mut b, "Vdc", "n", "gnd", "p");
+        elec(&mut b, "rload", "n", "gnd", "gnd");
+        elec(&mut b, "Vdc", "n", "gnd", "gnd");
         let message = compile(&b.into_model(), "general-simulator")
             .unwrap_err()
             .to_string();
@@ -595,8 +595,8 @@ mod tests {
         resistor(&mut b, "load", 20.0);
         add(&mut b, "gnd", "routing.ground", json!({}));
         elec(&mut b, "Vdc", "p", "load", "p");
-        elec(&mut b, "load", "n", "gnd", "p");
-        elec(&mut b, "Vdc", "n", "gnd", "p");
+        elec(&mut b, "load", "n", "gnd", "gnd");
+        elec(&mut b, "Vdc", "n", "gnd", "gnd");
         let out = compile(&b.into_model(), "general-simulator").unwrap();
 
         // The prefixed name is the one the netlist, a result file and an event all carry -- and
@@ -629,8 +629,8 @@ mod tests {
         resistor(&mut b, "R1", 20.0);
         add(&mut b, "gnd", "routing.ground", json!({}));
         elec(&mut b, "Vdc", "p", "R1", "p");
-        elec(&mut b, "R1", "n", "gnd", "p");
-        elec(&mut b, "Vdc", "n", "gnd", "p");
+        elec(&mut b, "R1", "n", "gnd", "gnd");
+        elec(&mut b, "Vdc", "n", "gnd", "gnd");
         let out = compile(&b.into_model(), "general-simulator").unwrap();
 
         assert!(out.provenance.elements.iter().all(|e| e.element != "gnd"));
@@ -644,7 +644,7 @@ mod tests {
             reference
                 .ports
                 .iter()
-                .any(|p| p.blocks == ["gnd"] && p.port == "p"),
+                .any(|p| p.blocks == ["gnd"] && p.port == "gnd"),
             "{reference:?}"
         );
         // And the live node names the ports that sit on it, so a waveform `V(n_R1_p)` can be
@@ -701,8 +701,8 @@ mod tests {
         );
         add(&mut b, "gnd", "routing.ground", json!({}));
         elec(&mut b, "GATE", "out", "DEV", "g");
-        elec(&mut b, "DEV", "d", "gnd", "p");
-        elec(&mut b, "DEV", "s", "gnd", "p");
+        elec(&mut b, "DEV", "d", "gnd", "gnd");
+        elec(&mut b, "DEV", "s", "gnd", "gnd");
         b.connect(
             Endpoint::new("MOD", "out"),
             Endpoint::new("GATE", "in"),
@@ -748,7 +748,7 @@ mod tests {
             let r = format!("R{i}");
             resistor(&mut b, &r, 1.0);
             elec(&mut b, "T1", port, &r, "p");
-            elec(&mut b, &r, "n", "gnd", "p");
+            elec(&mut b, &r, "n", "gnd", "gnd");
         }
 
         let out = compile(&b.into_model(), "general-simulator").unwrap();
@@ -808,8 +808,8 @@ mod tests {
             .unwrap();
         add(&mut b, "gnd", "routing.ground", json!({}));
         elec(&mut b, "X1", "b", "X2", "a");
-        elec(&mut b, "X1", "a", "gnd", "p");
-        elec(&mut b, "X2", "b", "gnd", "p");
+        elec(&mut b, "X1", "a", "gnd", "gnd");
+        elec(&mut b, "X2", "b", "gnd", "gnd");
 
         let out = compile(&b.into_model(), "general-simulator").unwrap();
         let names: Vec<&str> = out

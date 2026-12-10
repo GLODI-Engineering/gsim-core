@@ -76,8 +76,8 @@ def build():
     model = add(model, "Vdc", "source.voltage.dc", "physical-network", "electrical",
                 (-200, 60), {"V": 400.0})
     model = connect_elec(model, {"block": "Vdc", "port": "p"}, boundary["dc_plus"])
-    model = connect_elec(model, {"block": "Vdc", "port": "n"}, {"block": "gnd", "port": "p"})
-    model = connect_elec(model, boundary["dc_minus"], {"block": "gnd", "port": "p"})
+    model = connect_elec(model, {"block": "Vdc", "port": "n"}, {"block": "gnd", "port": "gnd"})
+    model = connect_elec(model, boundary["dc_minus"], {"block": "gnd", "port": "gnd"})
 
     # -- gate drive: one modulator per leg, high side on `main`, low side on `comp` --
     model = add(model, "FSW", "source.const", "signal-flow", "signal",

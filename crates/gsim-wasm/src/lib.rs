@@ -1572,7 +1572,7 @@ mod tests {
                 &connect_impl(
                     &model,
                     &format!(r#"{{"block":"R1","port":"{port}"}}"#),
-                    r#"{"block":"gnd","port":"p"}"#,
+                    r#"{"block":"gnd","port":"gnd"}"#,
                     "physical-electrical",
                     "{}",
                     None,
