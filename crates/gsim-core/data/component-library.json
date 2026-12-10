@@ -7448,7 +7448,19 @@
             "offset": 20,
             "side": "right"
           }
-        ]
+        ],
+        "variadic_inputs": {
+          "count_from": "bus_type",
+          "count_of": "bus_members",
+          "template": {
+            "id": "in",
+            "kind": {
+              "domain": "signal"
+            },
+            "label": "",
+            "side": "left"
+          }
+        }
       },
       "params": [
         {
@@ -7492,7 +7504,10 @@
       "paradigm": "routing",
       "domain": "signal",
       "version": 1,
-      "compiles_to": "routing.bus_creator"
+      "compiles_to": "routing.bus_creator",
+      "port_sigs": {
+        "in*": "[1]"
+      }
     },
     {
       "id": "routing.bus_selector",

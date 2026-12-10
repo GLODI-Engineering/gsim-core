@@ -266,11 +266,15 @@ pub fn declared_ports(type_name: &str) -> Option<Vec<&'static str>> {
     Some(ids)
 }
 
-/// Library types whose ports the document declares, so [`block_ports`] cannot list them.
+/// Library types whose pins the document's bus types count, so only [`block_ports_in`], which
+/// is handed the model, can list them.
 ///
-/// A `routing.bus_creator` has one `in<i>` pin per member of the bus type it names, and bus
-/// types are declared in the document (`model.bus_types`), not here. The library lists only its
-/// `out`. Kept by name on purpose: `block_ports_leaves_what_it_cannot_decide_unchecked` holds it.
+/// A `routing.bus_creator` has one `in<i>` pin per member of the bus type it names, in declared
+/// order, and bus types are declared in the document (`model.bus_types`), not here. Since
+/// gsim-core#226 the library says so in the contract's own words: its `variadic_inputs` is
+/// counted `count_of: "bus_members"` (omni-schematics#454). This list is the set of components
+/// declaring such a group, and `the_document_declared_ports_are_the_bus_member_groups` holds it
+/// to that.
 pub const DOCUMENT_DECLARED_PORTS: &[&str] = &["routing.bus_creator"];
 
 /// Every port id `block` has as it is configured, or `None` when that cannot be decided.
@@ -295,8 +299,11 @@ pub const DOCUMENT_DECLARED_PORTS: &[&str] = &["routing.bus_creator"];
 /// `None` -- the library cannot say -- when:
 ///
 /// * it is a subcircuit instance (`subckt_ref`), whose ports its definition declares (the
-///   compiler checks those against the definition instead, gsim-core#209), or one of
-///   [`DOCUMENT_DECLARED_PORTS`], whose pins a bus type in the document declares;
+///   compiler checks those against the definition instead, gsim-core#209);
+/// * a group is counted by a bus type's members (`count_of: "bus_members"`,
+///   [`DOCUMENT_DECLARED_PORTS`]) and no model was given to read the bus types from -- use
+///   [`block_ports_in`] -- or the block names no bus type the model declares, which the
+///   compiler refuses as `unknown-bus-type` rather than as a port;
 /// * the library does not describe its type (`routing.junction`, `spice-subckt.boundary`, an
 ///   unknown type, which is refused as such elsewhere);
 /// * a count cannot be read: its parameter holds an unresolved expression or a value of the
@@ -308,10 +315,24 @@ pub fn block_ports(block: &crate::document::Block) -> Option<Vec<String>> {
     if block.subckt_ref.is_some() {
         return None;
     }
-    if DOCUMENT_DECLARED_PORTS.contains(&block.r#type.as_str()) {
+    component_ports(find_component(&block.r#type)?, block, None)
+}
+
+/// [`block_ports`] for a block on `model`'s sheet, which is what a group counted by a bus
+/// type's members needs: `routing.bus_creator`'s `in0`..`in{n-1}`, one per member of the type
+/// its `bus_type` names, as `compile::bus` reads them (gsim-core#226).
+pub fn block_ports_in(
+    block: &crate::document::Block,
+    model: &crate::document::Model,
+) -> Option<Vec<String>> {
+    if block.subckt_ref.is_some() {
         return None;
     }
-    component_ports(find_component(&block.r#type)?, block)
+    component_ports(
+        find_component(&block.r#type)?,
+        block,
+        Some(&model.bus_types),
+    )
 }
 
 /// [`block_ports`] for a given component: the half that reads a library entry, split out so a
@@ -319,6 +340,7 @@ pub fn block_ports(block: &crate::document::Block) -> Option<Vec<String>> {
 fn component_ports<'a>(
     component: &'a Component,
     block: &crate::document::Block,
+    bus_types: Option<&[crate::document::BusType]>,
 ) -> Option<Vec<String>> {
     // Each port with where it sorts in the reported list: inputs, then outputs, then the ports
     // only the compiler names. The first mention of an id decides its place.
@@ -403,11 +425,10 @@ fn component_ports<'a>(
             .and_then(|d| d.get("type"))
             .and_then(|t| t.as_str())
             == Some("integer");
-        let columns = variadic.get("count_of").and_then(|v| v.as_str()) == Some("columns");
-        let count = if columns {
-            matrix_columns(value?)?
-        } else {
-            variadic_count(value?, integral)?
+        let count = match variadic.get("count_of").and_then(|v| v.as_str()) {
+            Some("columns") => matrix_columns(value?)?,
+            Some("bus_members") => bus_members(value?, bus_types?)?,
+            _ => variadic_count(value?, integral)?,
         };
         for i in 0..count {
             push(&mut ports, &format!("{prefix}{i}"), rank);
@@ -420,6 +441,21 @@ fn component_ports<'a>(
     }
     ports.sort_by_key(|(_, rank)| *rank);
     Some(ports.into_iter().map(|(id, _)| id).collect())
+}
+
+/// The member count of the bus type `value` names, for a group declared
+/// `count_of: "bus_members"` (gsim-core#226), read the way `compile::bus::declared_type` reads
+/// it: the name trimmed, an exact match in `model.bus_types`.
+///
+/// `None` for a blank or undeclared name: the compiler refuses that block as
+/// `unknown-bus-type`, which says what is wrong; refusing its wires as unknown ports first
+/// would bury that under a symptom.
+fn bus_members(value: &serde_json::Value, bus_types: &[crate::document::BusType]) -> Option<usize> {
+    let named = value.as_str()?.trim();
+    bus_types
+        .iter()
+        .find(|declared| !named.is_empty() && declared.name == named)
+        .map(|declared| declared.members.len())
 }
 
 /// A matrix's column count, for a group declared `count_of: "columns"` (gsim-core#213): its
@@ -906,13 +942,18 @@ mod tests {
             .presentation
             .get("ports")
             .expect("it declares ports");
-        assert!(
-            creator_ports.get("variadic_inputs").is_none(),
-            "a creator's pin count is the declared type's member count, which no parameter of \
-             the block may carry (decision 0011, answer 4) and `count_from` can only name one. \
-             Do not add the group: `count_from: \"bus_type\"` draws a pin per character of the \
-             type's name"
-        );
+        // A creator's pin count is the declared type's member count, which no parameter of
+        // the block may carry (decision 0011, answer 4). Until omni-schematics#454 the contract
+        // could only count the block's own parameter, and `count_from: "bus_type"` would have
+        // drawn a pin per character of the type's name, so this asserted the group *absent*.
+        // `count_of: "bus_members"` says what is counted, and the group is now required, so the
+        // declaration cannot quietly disappear (gsim-core#226).
+        let group = creator_ports
+            .get("variadic_inputs")
+            .expect("the creator declares one input per member of its bus type");
+        assert_eq!(group["count_from"], "bus_type", "{group}");
+        assert_eq!(group["count_of"], "bus_members", "{group}");
+        assert_eq!(group["template"]["id"], "in", "{group}");
         assert!(
             creator_ports
                 .get("outputs")
@@ -1493,6 +1534,23 @@ mod tests {
     }
 
     #[test]
+    fn the_document_declared_ports_are_the_bus_member_groups() {
+        let counted_by_members: Vec<&str> = library()
+            .iter()
+            .filter(|c| {
+                c.presentation
+                    .get("ports")
+                    .and_then(|p| p.get("variadic_inputs"))
+                    .and_then(|g| g.get("count_of"))
+                    .and_then(|v| v.as_str())
+                    == Some("bus_members")
+            })
+            .map(|c| c.id.as_str())
+            .collect();
+        assert_eq!(counted_by_members, DOCUMENT_DECLARED_PORTS);
+    }
+
+    #[test]
     fn block_ports_reads_the_block_as_configured() {
         let ports = |t: &str, params: serde_json::Value| {
             block_ports(&placed(t, "ideal", params, None)).expect("decidable")
@@ -1559,6 +1617,7 @@ mod tests {
             component_ports(
                 &component,
                 &placed("test.tiered", tier, serde_json::json!({}), None),
+                None,
             )
         };
         assert_eq!(at("ideal").unwrap(), ["p", "n"]);
