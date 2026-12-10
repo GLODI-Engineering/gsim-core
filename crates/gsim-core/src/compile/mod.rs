@@ -1331,7 +1331,7 @@ fn check_ports(blocks: &[Block], wires: &[Wire], model: &Model) -> Result<(), Co
                         .map(|d| d.ports.iter().map(|p| p.id.clone()).collect()),
                     Some(def_id),
                 ),
-                None => (library::block_ports(b), None),
+                None => (library::block_ports_in(b, model), None),
             };
             (b.id.as_str(), (b, ports, definition))
         })
