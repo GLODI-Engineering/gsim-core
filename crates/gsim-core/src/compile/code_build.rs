@@ -261,7 +261,22 @@ pub fn resolve(model: &Model) -> Result<Option<ResolvedCodeBuild>, CompileError>
             defines,
             omitted_defines,
             header_defines,
-        } = resolve_defines(model, plan, step_id, &step.defines)?;
+        } = resolve_defines(model, plan, step_id, &step.defines).map_err(|err| match err {
+            // The define is resolved from the sheet's table, but it is for these blocks: they
+            // are what a front end can highlight (#161).
+            CompileError::UnderivableDefine {
+                define,
+                param,
+                reason,
+                ..
+            } => CompileError::UnderivableDefine {
+                define,
+                param,
+                reason,
+                blocks: blocks.clone(),
+            },
+            other => other,
+        })?;
         let header = (!header_defines.is_empty()).then(|| ResolvedHeader {
             path: header_path(artifact),
             defines: header_defines,
@@ -549,6 +564,7 @@ fn resolve_from_param(
         return Err(CompileError::UnderivableDefine {
             define: define.name.clone(),
             param: param.to_string(),
+            blocks: Vec::new(),
             reason: format!("{ABSENT} -- {declared}"),
         });
     };
@@ -563,6 +579,7 @@ fn resolve_from_param(
         Value::String(text) => Err(CompileError::UnderivableDefine {
             define: define.name.clone(),
             param: param.to_string(),
+            blocks: Vec::new(),
             reason: format!(
                 "its value is still the unresolved text '{text}'; a build is resolved from a model whose §5.2 expressions have been evaluated"
             ),
@@ -570,6 +587,7 @@ fn resolve_from_param(
         other => Err(CompileError::UnderivableDefine {
             define: define.name.clone(),
             param: param.to_string(),
+            blocks: Vec::new(),
             reason: format!("its value is {other}, which is not a value a macro can expand to"),
         }),
     }

@@ -262,25 +262,22 @@ fn the_retired_parameter_record_still_maps_to_its_recorded_shape() {
     agrees_with(&produced, &fixture("compile-retired-param.json"), &[], &[]);
 }
 
-/// `compile-underivable-define.json`, which this producer cannot reproduce whole — and the two
-/// reasons are the point of the test.
+/// `compile-underivable-define.json`. Since gsim-core#161 the variant carries the blocks the
+/// define is compiled into, so `where.blocks` is reproduced like every other field.
 #[test]
-fn an_underivable_define_produces_what_the_variant_knows() {
+fn an_underivable_define_produces_the_fixture() {
     let refusal = CompileError::UnderivableDefine {
         define: "L_F".to_string(),
         param: "L_f".to_string(),
         reason: "this sheet declares no parameters at all".to_string(),
+        blocks: vec!["buck1".to_string(), "L_F".to_string()],
     };
     let produced = serde_json::to_value(Diagnostic::from_compile_error(&refusal)).unwrap();
     agrees_with(
         &produced,
         &fixture("compile-underivable-define.json"),
-        // `CompileError::UnderivableDefine` carries the define and the parameter it could not
-        // find a value for, and no block: a define is resolved against the *sheet's* parameter
-        // table, so there is no block to name. Rule 3 says that is spelled by omitting the
-        // field — see gsim-core#161, which is about giving the variant the block.
-        &["where.blocks"],
-        // And it says more than the fixture does, which the contract allows: `fields` has no
+        &[],
+        // It says more than the fixture does, which the contract allows: `fields` has no
         // shape per code, so a consumer displays what it recognises and ignores the rest.
         &["fields.reason"],
     );
