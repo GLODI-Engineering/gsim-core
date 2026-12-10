@@ -971,9 +971,7 @@ impl CompileError {
             CompileError::ConflictingMeasurementPoint { .. } => {
                 "Remove one: the wire is the drawing, and the parameter is the older way of naming a net by hand.".to_string()
             }
-            CompileError::UnknownType { .. } => {
-                "Add a TypeSpec for it in compile::spec::REGISTRY.".to_string()
-            }
+            CompileError::UnknownType { type_name, .. } => spec::unknown_type_hint(type_name),
             CompileError::UnderivableDefine { param, reason, .. } => {
                 if reason.starts_with(code_build::ABSENT) {
                     format!("Declare a sheet parameter named '{param}', or change the define's 'from' to name one this sheet declares.")
@@ -1007,11 +1005,11 @@ impl CompileError {
             CompileError::RefNotAnOutput { .. } => {
                 "Fan out from the driving block's own output port instead of chaining from another consumer's input.".to_string()
             }
-            CompileError::InvalidBusType { .. } => {
-                "Fix the declaration in model.bus_types.".to_string()
+            CompileError::InvalidBusType { bus_type, .. } => {
+                format!("Fix the sheet's declaration of bus type '{bus_type}'.")
             }
             CompileError::UnknownBusMember(m) => format!(
-                "Correct the name, or add '{}' to bus type '{}' in model.bus_types.",
+                "Correct the name, or add '{}' to the sheet's declaration of bus type '{}'.",
                 m.member, m.bus_type
             ),
             CompileError::BusTypeMismatch { .. } => {
