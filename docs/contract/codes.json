@@ -58,6 +58,7 @@
         "sig2phys-drives-a-node",
         "subsystem-bad-param",
         "subsystem-boundary-missing",
+        "subsystem-bus-type-clash",
         "subsystem-code-build-clash",
         "subsystem-duplicate-id",
         "subsystem-param-clash",

@@ -48,7 +48,7 @@ pub struct SubsystemModel {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_param_aliases: Option<Vec<ParamAlias>>,
     /// See [`super::Model::extra`]: `id`, `name`, `grid`, `lines`, `simulation`, `metadata`,
-    /// `subckt_defs`, `code_build` (both hoisted to the sheet by flattening), `bus_types`, and
+    /// `subckt_defs`, `code_build`, `bus_types` (all three hoisted to the sheet by flattening), and
     /// anything a newer writer adds, kept verbatim.
     #[serde(flatten)]
     pub extra: Map<String, Value>,

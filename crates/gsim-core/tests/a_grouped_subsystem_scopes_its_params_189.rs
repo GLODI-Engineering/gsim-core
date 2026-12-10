@@ -441,13 +441,18 @@ fn a_build_define_reading_a_group_local_param_is_refused_rather_than_given_the_s
     assert_eq!(d.code, "subsystem-bad-param", "{}", d.message);
 }
 
+/// Was refused here until gsim-core#197 decided that a body's bus types are hoisted too; the
+/// rules are tested in `a_grouped_subsystem_hoists_its_bus_types_197.rs`. What stays here is
+/// that the table is neither refused nor dropped: it reaches the sheet's one table.
 #[test]
-fn a_body_bus_type_table_is_still_refused_not_dropped() {
+fn a_body_bus_type_table_is_hoisted_not_refused_or_dropped() {
     let mut model = sheet(json!(1.0), json!(1.0), json!(1.0));
     body(&mut model, "sub1")["bus_types"] = json!([{ "name": "B", "members": ["x"] }]);
+    out(&model);
+    // Declared again on the sheet with other members, it is now a clash, not a silent pick.
+    model["bus_types"] = json!([{ "name": "B", "members": ["y"] }]);
     let d = refusal(&model);
-    assert_eq!(d.code, "subsystem-unsupported-content", "{}", d.message);
-    assert_eq!(d.fields["key"], json!("bus_types"));
+    assert_eq!(d.code, "subsystem-bus-type-clash", "{}", d.message);
 }
 
 // --- End to end ---------------------------------------------------------------------------------

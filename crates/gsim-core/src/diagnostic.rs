@@ -593,6 +593,17 @@ fn compile_known(e: &CompileError) -> Known {
                 ("second", json!(second)),
             ]),
         ),
+        CompileError::SubsystemBusTypeClash(c) => known(
+            "subsystem-bus-type-clash",
+            at_owners(&c.first, &c.second),
+            fields([
+                ("name", json!(c.name)),
+                ("first", json!(c.first)),
+                ("first_members", json!(c.first_members)),
+                ("second", json!(c.second)),
+                ("second_members", json!(c.second_members)),
+            ]),
+        ),
         CompileError::RoutingKindUnsupported {
             block,
             type_name,
