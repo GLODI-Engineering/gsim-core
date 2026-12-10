@@ -542,7 +542,7 @@ mod tests {
         assert!(
             message.starts_with(
                 "netlist name 'Rload' is claimed twice: by 'Rload' as an element card, and by \
-                 'load' as an element card -- rename one block."
+                 'load' as an element card -- a netlist name identifies exactly one device"
             ),
             "{message}"
         );
@@ -550,6 +550,11 @@ mod tests {
         assert!(
             message.contains("'load' and 'Rload' both compile to 'Rload'"),
             "{message}"
+        );
+        assert_eq!(
+            error.hint().as_deref(),
+            Some("Rename one of the two blocks."),
+            "the advice is the hint, not the message (#162)"
         );
     }
 

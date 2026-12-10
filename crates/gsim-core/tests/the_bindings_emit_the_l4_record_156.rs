@@ -5,24 +5,28 @@
 //! what this type serialises, and the shape itself is pinned down here, against the same bytes
 //! a consumer in another repository tests against.
 //!
-//! # What is compared, and what deliberately is not
+//! # What is compared
 //!
-//! `stage`, `code`, `severity`, `where` and `fields` are compared exactly: they are the API
-//! (contract rule 1). `message` and `hint` are prose for a person and are parsed by nobody, so a
-//! fixture's wording is an example rather than a thing to reproduce — the fixtures were written
-//! as a contract for consumers, not transcribed from this compiler's output. What is checked
-//! about `message` is that it is there and non-empty, and (in the unit tests of
-//! `gsim_core::diagnostic`) that it is the error's own `Display`.
+//! The `build` and `compile` fixtures are **this producer's own bytes**: each one is generated
+//! from a real refusal (or, for the producer-less `retired-param`, from the variant built
+//! directly) and compared whole, `message` and `hint` included (gsim-core#162). A consumer still
+//! parses neither (contract rule 1), and rewording one is still not a breaking change; it is a
+//! regeneration here:
 //!
-//! Where this producer cannot fill a field the fixture carries, the test names that field and
-//! says why rather than relaxing the comparison, so the exemption has to be deleted on the day
-//! the data arrives.
+//! ```text
+//! GSIM_REGENERATE_FIXTURES=1 cargo test -p gsim-core --test the_bindings_emit_the_l4_record_156
+//! ```
+//!
+//! A fixture written by hand was how `compile-underivable-define.json` came to describe a
+//! refusal this compiler cannot produce (a define bound to a block parameter, which is
+//! `bad-code-build`); a generated one cannot drift that way.
 
 use gsim_core::compile::{compile, CompileError, RetiredValue};
 use gsim_core::contract::{ComponentContract, ContractRegistry};
 use gsim_core::diagnostic::{Diagnostic, Severity, Stage, RECORD};
 use gsim_core::document::{
-    BuilderError, ConnectOptions, Endpoint, Model, ModelBuilder, NewBlockSpec, Paradigm,
+    BuilderError, ConnectOptions, Endpoint, GsimSchDocument, Model, ModelBuilder, NewBlockSpec,
+    Paradigm,
 };
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
@@ -40,80 +44,65 @@ fn fixture(name: &str) -> Value {
     serde_json::from_str(&text).unwrap_or_else(|e| panic!("{path:?} is not JSON: {e}"))
 }
 
-/// Compares the machine-readable half of a produced record against a recorded one.
-///
-/// `not_carried_here` names fields the fixture has and this producer does not, and `also_carries`
-/// names fields this producer adds, both as dotted paths (`where.blocks`, `fields.reason`). The
-/// contract defines no `fields` shape per code — a consumer displays what it recognises — so
-/// carrying more is legal; naming each one here is what keeps it deliberate. Every entry in
-/// either list must really be so: an exemption that has become untrue fails, so nobody has to
-/// remember to remove it.
-fn agrees_with(
-    produced: &Value,
-    recorded: &Value,
-    not_carried_here: &[&str],
-    also_carries: &[&str],
-) {
+/// The produced record is the fixture, byte for byte as JSON; with `GSIM_REGENERATE_FIXTURES=1`
+/// it becomes the fixture instead.
+fn produces_the_fixture(produced: &Diagnostic, name: &str) {
+    let produced = serde_json::to_value(produced).unwrap();
     assert_eq!(produced["record"], json!(RECORD));
-    for key in ["stage", "code", "severity"] {
-        assert_eq!(
-            produced[key], recorded[key],
-            "{key} differs — this is the API half of the record"
-        );
-    }
     assert!(
         produced["message"].as_str().is_some_and(|m| !m.is_empty()),
         "a record without a message leaves a person nothing to read: {produced}"
     );
-
-    let named_in = |list: &[&str], section: &str| -> Vec<String> {
-        list.iter()
-            .filter_map(|path| path.strip_prefix(section).and_then(|r| r.strip_prefix('.')))
-            .map(str::to_string)
-            .collect()
-    };
-
-    for section in ["where", "fields"] {
-        let mut expected = recorded
-            .get(section)
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
-        let mut got = produced
-            .get(section)
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
-
-        for field in named_in(not_carried_here, section) {
-            assert!(
-                expected.remove(&field).is_some(),
-                "'{section}.{field}' is exempted but the fixture does not carry it"
-            );
-            assert!(
-                !got.contains_key(&field),
-                "'{section}.{field}' is exempted but this producer now fills it — \
-                 delete the exemption and compare it"
-            );
-        }
-        for field in named_in(also_carries, section) {
-            assert!(
-                got.remove(&field).is_some(),
-                "'{section}.{field}' is declared as extra but this producer does not send it"
-            );
-            assert!(
-                !expected.contains_key(&field),
-                "'{section}.{field}' is declared as extra but the fixture records it — \
-                 compare it instead"
-            );
-        }
-
-        assert_eq!(
-            Value::Object(got),
-            Value::Object(expected),
-            "'{section}' differs from the recorded record"
-        );
+    if std::env::var_os("GSIM_REGENERATE_FIXTURES").is_some() {
+        let path = fixtures_dir().join(name);
+        std::fs::write(&path, render(&produced))
+            .unwrap_or_else(|e| panic!("writing {path:?}: {e}"));
+        return;
     }
+    assert_eq!(
+        produced,
+        fixture(name),
+        "{name} is not what this producer emits. If the change is meant, regenerate it with\n  \
+         GSIM_REGENERATE_FIXTURES=1 cargo test -p gsim-core --test the_bindings_emit_the_l4_record_156\n\
+         and say in the change which consumers re-copy it"
+    );
+}
+
+/// A fixture's layout: one top-level key per line, each value on that line, which is how the
+/// hand-written ones were laid out and keeps a diff to the field that moved.
+fn render(record: &Value) -> String {
+    fn inline(v: &Value) -> String {
+        match v {
+            Value::Object(m) => format!(
+                "{{ {} }}",
+                m.iter()
+                    .map(|(k, v)| format!("{}: {}", json!(k), inline(v)))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            Value::Array(a) => format!("[{}]", a.iter().map(inline).collect::<Vec<_>>().join(", ")),
+            other => other.to_string(),
+        }
+    }
+    let Value::Object(top) = record else {
+        panic!("a record is an object: {record}")
+    };
+    // The contract's own order (`l4-diagnostics.md`, "The record"); a `Value` keeps none.
+    const ORDER: [&str; 9] = [
+        "record", "stage", "code", "severity", "where", "when", "fields", "message", "hint",
+    ];
+    assert!(
+        top.keys().all(|k| ORDER.contains(&k.as_str())),
+        "a top-level key the contract does not list: {record}"
+    );
+    let lines: Vec<String> = ORDER
+        .iter()
+        .filter_map(|k| {
+            top.get(*k)
+                .map(|v| format!("  {}: {}", json!(k), inline(v)))
+        })
+        .collect();
+    format!("{{\n{}\n}}\n", lines.join(",\n"))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -211,13 +200,9 @@ fn a_refused_connection_produces_the_recorded_build_record() {
         "refused for the wrong reason: {refusal}"
     );
 
-    let produced = serde_json::to_value(Diagnostic::from_builder_error(&refusal)).unwrap();
-    // Reproduced whole: nothing exempted, nothing extra.
-    agrees_with(
-        &produced,
-        &fixture("build-port-kind-mismatch.json"),
-        &[],
-        &[],
+    produces_the_fixture(
+        &Diagnostic::from_builder_error(&refusal),
+        "build-port-kind-mismatch.json",
     );
 }
 
@@ -233,12 +218,9 @@ fn an_ideal_pid_with_no_integral_time_produces_the_recorded_compile_record() {
         "refused for the wrong reason: {refusal}"
     );
 
-    let produced = serde_json::to_value(Diagnostic::from_compile_error(&refusal)).unwrap();
-    agrees_with(
-        &produced,
-        &fixture("compile-pid-integral-time-zero.json"),
-        &[],
-        &[],
+    produces_the_fixture(
+        &Diagnostic::from_compile_error(&refusal),
+        "compile-pid-integral-time-zero.json",
     );
 }
 
@@ -258,33 +240,60 @@ fn the_retired_parameter_record_still_maps_to_its_recorded_shape() {
         value: "ideal".to_string(),
         supported: vec!["parallel".to_string()],
     }));
-    let produced = serde_json::to_value(Diagnostic::from_compile_error(&refusal)).unwrap();
-    agrees_with(&produced, &fixture("compile-retired-param.json"), &[], &[]);
+    produces_the_fixture(
+        &Diagnostic::from_compile_error(&refusal),
+        "compile-retired-param.json",
+    );
 }
 
-/// `compile-underivable-define.json`. Since gsim-core#161 the variant carries the blocks the
-/// define is compiled into, so `where.blocks` is reproduced like every other field.
+/// `compile-underivable-define.json`, produced by compiling the sheet it describes: a C block
+/// whose build plan derives `L_F` from a sheet parameter `L_f` the sheet does not declare. The
+/// record names the block (gsim-core#161) and lists what the sheet does declare.
 #[test]
-fn an_underivable_define_produces_the_fixture() {
-    let refusal = CompileError::UnderivableDefine {
-        define: "L_F".to_string(),
-        param: "L_f".to_string(),
-        reason: "this sheet declares no parameters at all".to_string(),
-        blocks: vec!["buck1".to_string(), "L_F".to_string()],
-    };
-    let produced = serde_json::to_value(Diagnostic::from_compile_error(&refusal)).unwrap();
-    agrees_with(
-        &produced,
-        &fixture("compile-underivable-define.json"),
-        &[],
-        // It says more than the fixture does, which the contract allows: `fields` has no
-        // shape per code, so a consumer displays what it recognises and ignores the rest.
-        &["fields.reason"],
+fn an_underivable_define_produces_the_recorded_compile_record() {
+    let model = sheet_whose_define_names_an_undeclared_parameter();
+    let refusal = compile(&model, "general-simulator")
+        .expect_err("a define with no parameter behind it is refused rather than omitted");
+    assert!(
+        matches!(refusal, CompileError::UnderivableDefine { .. }),
+        "refused for the wrong reason: {refusal}"
     );
-    assert_eq!(
-        produced["fields"]["reason"],
-        json!("this sheet declares no parameters at all")
+    produces_the_fixture(
+        &Diagnostic::from_compile_error(&refusal),
+        "compile-underivable-define.json",
     );
+}
+
+/// Generic by construction (`AGENTS.md` invariant 8): an LC filter's two values on the sheet,
+/// and a controller whose plan asks for the inductance under a misspelt name.
+fn sheet_whose_define_names_an_undeclared_parameter() -> Model {
+    let doc = json!({
+      "schema_version": 2,
+      "model": {
+        "id": "top", "name": "A define with no parameter behind it", "grid": 10,
+        "params": [{ "name": "L_out", "value": 1e-4 }, { "name": "C_out", "value": 1e-5 }],
+        "code_build": {
+          "defines": [{ "name": "L_F", "from": "L_f" }],
+          "steps": [{ "id": "ctrl", "kind": "shared-library", "lang": "c",
+                      "sources": ["code/ctrl.c"] }]
+        },
+        "blocks": [
+          { "id": "ref", "type": "source.const", "paradigm": "signal-flow",
+            "domain": "signal", "position": [0, 0], "params": { "value": 1.0 } },
+          { "id": "ctrl1", "type": "extensibility.cscript", "paradigm": "signal-flow",
+            "domain": "signal", "position": [100, 0],
+            "params": { "lib": "build/ctrl", "input_names": ["e"], "output_names": ["d"] },
+            "source": "code/ctrl.c", "build": "ctrl" }
+        ],
+        "wires": [
+          { "id": "w1", "kind": "signal", "net": "",
+            "from": { "block": "ref", "port": "out" }, "to": { "block": "ctrl1", "port": "in0" } }
+        ]
+      }
+    });
+    GsimSchDocument::from_json(&doc.to_string())
+        .expect("the sheet parses")
+        .model
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -387,12 +396,9 @@ fn an_undeclared_bus_member_produces_the_recorded_compile_record() {
         "refused for the wrong reason: {refusal}"
     );
 
-    let produced = serde_json::to_value(Diagnostic::from_compile_error(&refusal)).unwrap();
-    agrees_with(
-        &produced,
-        &fixture("compile-unknown-bus-member.json"),
-        &[],
-        &[],
+    produces_the_fixture(
+        &Diagnostic::from_compile_error(&refusal),
+        "compile-unknown-bus-member.json",
     );
 }
 

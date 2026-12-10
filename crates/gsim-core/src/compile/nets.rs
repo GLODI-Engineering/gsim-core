@@ -511,10 +511,13 @@ mod tests {
         // Both nets are identified by their ports, because a net has no id of its own.
         assert!(message.contains("C1.p1, R1.p2"), "{message}");
         assert!(message.contains("C2.p1, R2.p2"), "{message}");
-        // And the message says why two different spellings became one name.
+        // And the hint says why two different spellings became one name, beside what to do
+        // about it (#162).
+        let hint = error.hint().expect("a collision says what to rename");
+        assert!(hint.starts_with("Rename one net."), "{hint}");
         assert!(
-            message.contains("'V-OUT' and 'V_OUT' are the same name"),
-            "{message}"
+            hint.contains("'V-OUT' and 'V_OUT' are the same name"),
+            "{hint}"
         );
     }
 

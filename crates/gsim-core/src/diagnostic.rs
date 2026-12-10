@@ -150,10 +150,9 @@ pub struct Diagnostic {
     pub fields: Map<String, Value>,
     /// For a person. Parsed by nobody — see rule 1.
     pub message: String,
-    /// What to do about it, when the producer has something to say. Omitted otherwise — which
-    /// is what this crate does today: half of these errors already end their message with the
-    /// fix, and splitting each one into a message and a hint is a reading job per variant, not
-    /// a mechanical one (gsim-core#162).
+    /// What to do about it, when the producer has something to say; omitted otherwise. Filled
+    /// from the error's own `hint()` ([`CompileError::hint`], [`BuilderError::hint`]), so the
+    /// `message` says what happened and the advice is never inside it (gsim-core#162).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hint: Option<String>,
 }
@@ -172,13 +171,13 @@ impl Diagnostic {
     /// always a refusal; nothing here is advisory).
     pub fn from_builder_error(e: &BuilderError) -> Diagnostic {
         let (code, at, fields) = builder_known(e);
-        Diagnostic::new(Stage::Build, code, at, fields, e.to_string())
+        Diagnostic::new(Stage::Build, code, at, fields, e.to_string(), e.hint())
     }
 
     /// The record for a [`CompileError`] — stage `compile`, severity `error`.
     pub fn from_compile_error(e: &CompileError) -> Diagnostic {
         let (code, at, fields) = compile_known(e);
-        Diagnostic::new(Stage::Compile, code, at, fields, e.to_string())
+        Diagnostic::new(Stage::Compile, code, at, fields, e.to_string(), e.hint())
     }
 
     fn new(
@@ -187,6 +186,7 @@ impl Diagnostic {
         at: Where,
         fields: Map<String, Value>,
         message: String,
+        hint: Option<String>,
     ) -> Diagnostic {
         Diagnostic {
             record: record_tag(),
@@ -197,7 +197,16 @@ impl Diagnostic {
             when: None,
             fields,
             message,
-            hint: None,
+            hint,
+        }
+    }
+
+    /// The message and the hint as one text, for a place that has room for one string only —
+    /// an exception's text, a log line. A reader of the record shows the two apart instead.
+    pub fn text(&self) -> String {
+        match &self.hint {
+            Some(hint) => format!("{}. {hint}", self.message),
+            None => self.message.clone(),
         }
     }
 }

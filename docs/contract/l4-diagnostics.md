@@ -45,6 +45,12 @@ and nothing went red.
 `record`, `stage`, `code`, `severity` and `message` are always present. `where`, `when`, `fields`
 and `hint` are present when the producer has something to put in them.
 
+`message` says what happened and `hint` says what to do about it; the advice is not repeated
+inside the message, so a consumer can show the two apart without splitting a sentence. Where a
+binding has room for one string only, an exception's text, it carries the message, then the hint.
+
+<!-- anchored: crates/gsim-core/tests/the_advice_is_the_hint_162.rs :: fn the_advice_is_in_the_hint_and_not_in_the_message -->
+
 ## The five rules
 
 ### 1. `code` is the API; `message` is for a person and is parsed by nobody
@@ -206,21 +212,31 @@ or last `x` for a table. They were recorded on 2026-12-09 from a general-simulat
 `cc87cc4` (general-simulator#213), running the decks of two tests in its `range_warnings_cli.rs`:
 the duty above one and the table read past its last point.
 
+**The `build` and `compile` fixtures are generated, not written.** Each is this crate's own record,
+produced by a real refusal (or, for `retired-param`, by its variant built directly) and compared
+whole, `message` and `hint` included, by `the_bindings_emit_the_l4_record_156.rs` and by both
+bindings. A change that rewords one fails that test until the fixture is regenerated with
+`GSIM_REGENERATE_FIXTURES=1 cargo test -p gsim-core --test the_bindings_emit_the_l4_record_156`,
+and the consumers re-copy it. Rewording stays non-breaking for a consumer (rule 1); it is the
+fixture's bytes that move.
+
+<!-- anchored: crates/gsim-core/tests/the_bindings_emit_the_l4_record_156.rs :: fn produces_the_fixture -->
+
 `compile-pid-integral-time-zero.json` is this crate's refusal of an ideal-form PID whose integral
-time is $T_i = 0$, which would be an infinite integral gain $K_i = K_p / T_i$ (gsim-core#127). It
-was recorded on 2026-12-09 from this crate's own output and is reproduced by
-`the_bindings_emit_the_l4_record_156.rs` and by both bindings. On the same date
+time is $T_i = 0$, which would be an infinite integral gain $K_i = K_p / T_i$ (gsim-core#127).
+`compile-underivable-define.json` is a C block whose build plan derives a define from a sheet
+parameter the sheet does not declare. On the same date
 `compile-retired-param.json` stopped being producible: its one cause, a PID asking for the ideal
 form, now compiles. It is kept deliberately, as the stated exception above (gsim-core#185).
 
 ## Status
 
 This document is the contract. `gsim-core`'s two bindings emit the record (gsim-core#156): a
-`Diagnostic` built from the variant's own data, carried to Python on the exception as
-`e.diagnostic` and to JavaScript on the thrown `Error` as its `diagnostic` property, with the
-message left exactly as it was so no existing caller had to change. The rest of the
-implementation is in the other repositories of the same milestone: general-simulator#187 and
-#188 (the engine), omni-schematics#356 and gsim-tools#27 (the consumers stop guessing).
+`Diagnostic` built from the variant's own data, carried to Python on the exception as `e.diagnostic`
+and to JavaScript on the thrown `Error` as its `diagnostic` property. Since gsim-core#162 the advice
+that used to end a message is the record's `hint`. The rest of the implementation is in the other
+repositories of the same milestone: general-simulator#187 and #188 (the engine), omni-schematics#356
+and gsim-tools#27 (the consumers stop guessing).
 
 The `solve`, `parse` and `io` vocabularies are **settled and gated, in `general-simulator`**,
 which owns `DaeError`. It declares them in the codes file in its own `docs/contract/` and holds

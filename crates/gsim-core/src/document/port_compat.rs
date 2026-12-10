@@ -166,6 +166,18 @@ pub struct PortIncompat {
     pub failure: CompatFailure,
 }
 
+impl PortIncompat {
+    /// What to do about it, when there is one thing to say: the L4 record's `hint` (#162).
+    pub fn hint(&self) -> Option<String> {
+        match self.failure {
+            CompatFailure::KindMismatch { .. } => {
+                Some("Insert a converter, or correct the wire's kind.".to_string())
+            }
+            _ => None,
+        }
+    }
+}
+
 impl std::fmt::Display for PortIncompat {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(

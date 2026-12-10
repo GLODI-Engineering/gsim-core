@@ -590,7 +590,7 @@ impl std::fmt::Display for CompileError {
         match self {
             CompileError::MeasuresANetNothingStampsInto { block, port, net } => write!(
                 f,
-                "block '{block}' measures net '{net}' through its '{port}' port, but no device stamps into that net -- there is no node there for the solver to report, so the measurement would quietly read the reference rail instead. Wire it to a node a component is connected to"
+                "block '{block}' measures net '{net}' through its '{port}' port, but no device stamps into that net -- there is no node there for the solver to report, so the measurement would quietly read the reference rail instead"
             ),
             CompileError::Sig2PhysDrivesANode {
                 converter,
@@ -599,7 +599,7 @@ impl std::fmt::Display for CompileError {
                 port,
             } => write!(
                 f,
-                "converter '{converter}' is wired into net '{net}', which '{block}.{port}' stamps into -- but a sig2phys drives nothing it is wired to, it is read by name, so that net would have no driver and the solver would quietly report it as 0 V. Reference the converter from the thing it drives instead ('{block}' reading it as a gate or a source value), or remove the wire"
+                "converter '{converter}' is wired into net '{net}', which '{block}.{port}' stamps into -- but a sig2phys drives nothing it is wired to, it is read by name, so that net would have no driver and the solver would quietly report it as 0 V"
             ),
             CompileError::ConflictingMeasurementPoint {
                 block,
@@ -609,11 +609,11 @@ impl std::fmt::Display for CompileError {
                 param_value,
             } => write!(
                 f,
-                "block '{block}' says where to measure twice: its '{port}' port is wired to net '{wired_net}' and its '{param}' parameter says '{param_value}'. Remove one -- the wire is the drawing, the parameter is the older way of naming a net by hand"
+                "block '{block}' says where to measure twice: its '{port}' port is wired to net '{wired_net}' and its '{param}' parameter says '{param_value}'"
             ),
             CompileError::UnknownType { block, type_name } => write!(
                 f,
-                "block '{block}' has type '{type_name}', which no netlist emitter knows -- add a TypeSpec for it in compile::spec::REGISTRY"
+                "block '{block}' has type '{type_name}', which no netlist emitter knows"
             ),
             CompileError::UnderivableDefine {
                 define,
@@ -659,7 +659,7 @@ impl std::fmt::Display for CompileError {
             ),
             CompileError::PidIntegralTimeZero { block } => write!(
                 f,
-                "block '{block}' is an ideal-form PID with integral time 'ti' = 0, which is an infinite integral gain (ki = kp/ti), not \"no integral action\" -- give 'ti' a non-zero value, or choose structure 'p' or 'pd' for a controller without an integral term"
+                "block '{block}' is an ideal-form PID with integral time 'ti' = 0, which is an infinite integral gain (ki = kp/ti), not \"no integral action\""
             ),
             CompileError::PidGainNotANumber {
                 block,
@@ -795,7 +795,7 @@ impl std::fmt::Display for CompileError {
                 second,
             } => write!(
                 f,
-                "virtual subsystem '{block}' declares '{name}' twice, in its '{first}' and in its '{second}' -- a name has one declaration per group, so remove one of them"
+                "virtual subsystem '{block}' declares '{name}' twice, in its '{first}' and in its '{second}' -- a name has one declaration per group"
             ),
             CompileError::SubsystemBadParam {
                 block,
@@ -807,11 +807,11 @@ impl std::fmt::Display for CompileError {
             ),
             CompileError::SubsystemSubcktDefClash { id, first, second } => write!(
                 f,
-                "subcircuit definition '{id}' is declared both in {first} and in {second} -- a group's definitions join the sheet's, and nothing is renamed, so one of them must change its id"
+                "subcircuit definition '{id}' is declared both in {first} and in {second} -- a group's definitions join the sheet's, and nothing is renamed"
             ),
             CompileError::SubsystemCodeBuildClash { id, first, second } => write!(
                 f,
-                "build step '{id}' is declared both in {first} and in {second} -- a group's build steps join the sheet's, and nothing is renamed, so one of them must change its id"
+                "build step '{id}' is declared both in {first} and in {second} -- a group's build steps join the sheet's, and nothing is renamed"
             ),
             CompileError::SubsystemBusTypeClash(c) => {
                 let owner = |o: &str| {
@@ -823,7 +823,7 @@ impl std::fmt::Display for CompileError {
                 };
                 write!(
                     f,
-                    "bus type '{}' is declared with members [{}] in {} and with members [{}] in {} -- a group's bus types join the sheet's, one name is one type, and nothing is renamed, so declare the same members in the same order or rename one of them",
+                    "bus type '{}' is declared with members [{}] in {} and with members [{}] in {} -- a group's bus types join the sheet's, one name is one type, and nothing is renamed",
                     c.name,
                     c.first_members.join(", "),
                     owner(&c.first),
@@ -837,7 +837,7 @@ impl std::fmt::Display for CompileError {
                 kind,
             } => write!(
                 f,
-                "block '{block}' is a '{type_name}' on port-kind '{kind}', which cannot be routed by tag -- acausal kinds must be connected through a named net instead (docs/specs/gsim-sch-format.md §10.2)"
+                "block '{block}' is a '{type_name}' on port-kind '{kind}', which cannot be routed by tag: an acausal kind is connected through a named net (docs/specs/gsim-sch-format.md §10.2)"
             ),
             CompileError::RefNotAnOutput {
                 block,
@@ -846,7 +846,7 @@ impl std::fmt::Display for CompileError {
                 peer_port,
             } => write!(
                 f,
-                "port '{block}.{port}' must reference a block output, but the wire on it lands on '{peer_block}.{peer_port}', which drives nothing -- fan out from the driving block's own output port instead of chaining from another consumer's input"
+                "port '{block}.{port}' must reference a block output, but the wire on it lands on '{peer_block}.{peer_port}', which drives nothing"
             ),
             CompileError::UnknownBusType {
                 block,
@@ -876,7 +876,7 @@ impl std::fmt::Display for CompileError {
                 reason,
             } => write!(
                 f,
-                "bus type '{bus_type}', referred to by block '{block}', {reason} -- fix the declaration in model.bus_types"
+                "bus type '{bus_type}', referred to by block '{block}', {reason}"
             ),
             CompileError::UnknownBusMember(m) => write!(
                 f,
@@ -903,7 +903,7 @@ impl std::fmt::Display for CompileError {
                 source_bus_type,
             } => write!(
                 f,
-                "block '{block}' reads bus type '{bus_type}', but the bundle wired into it comes from '{source_block}', which carries bus type '{source_bus_type}' -- two declared types are two different member lists, so give both blocks the same bus_type or build a second bundle"
+                "block '{block}' reads bus type '{bus_type}', but the bundle wired into it comes from '{source_block}', which carries bus type '{source_bus_type}' -- two declared types are two different member lists"
             ),
             CompileError::NotABusSource {
                 block,
@@ -933,7 +933,7 @@ impl std::fmt::Display for CompileError {
                 };
                 write!(
                     f,
-                    "netlist name '{name}'{where_} is claimed twice: by '{first}' as {first_role}, and by '{second}' as {second_role} -- rename one block. A netlist name identifies exactly one device, so a rating, a rule, a measurement or a schematic highlight on '{name}' would be ambiguous (note that a block id is prefixed with its device letter only when it does not already start with it, so 'load' and 'Rload' both compile to 'Rload')"
+                    "netlist name '{name}'{where_} is claimed twice: by '{first}' as {first_role}, and by '{second}' as {second_role} -- a netlist name identifies exactly one device, so a rating, a rule, a measurement or a schematic highlight on '{name}' would be ambiguous (note that a block id is prefixed with its device letter only when it does not already start with it, so 'load' and 'Rload' both compile to 'Rload')"
                 )
             }
             CompileError::DuplicateNet(collision) => {
@@ -944,12 +944,87 @@ impl std::fmt::Display for CompileError {
                 } = collision.as_ref();
                 write!(
                     f,
-                    "node name '{name}' is claimed by two separate nets -- one reaching {}, the other reaching {} -- so they would be emitted as one node and shorted together. Rename one net (a net name's non-alphanumeric characters each become '_', so 'V-OUT' and 'V_OUT' are the same name, and a hand-written net name shares its namespace with the generated 'n_<block>_<port>' form)",
+                    "node name '{name}' is claimed by two separate nets -- one reaching {}, the other reaching {} -- so they would be emitted as one node and shorted together",
                     first.join(", "),
                     second.join(", ")
                 )
             }
         }
+    }
+}
+
+impl CompileError {
+    /// What to do about it, when there is one thing to say (gsim-core#162). The L4 record's
+    /// `hint`; [`Display`](std::fmt::Display) is what happened and nothing else, so a front end
+    /// can show the two apart without splitting a sentence.
+    ///
+    /// `None` where the message already is the whole story, or where the fix depends on what
+    /// the user meant (a misspelt type, an empty build plan reason).
+    pub fn hint(&self) -> Option<String> {
+        let hint = match self {
+            CompileError::MeasuresANetNothingStampsInto { .. } => {
+                "Wire it to a node a component is connected to.".to_string()
+            }
+            CompileError::Sig2PhysDrivesANode { block, .. } => format!(
+                "Reference the converter from the thing it drives instead ('{block}' reading it as a gate or a source value), or remove the wire."
+            ),
+            CompileError::ConflictingMeasurementPoint { .. } => {
+                "Remove one: the wire is the drawing, and the parameter is the older way of naming a net by hand.".to_string()
+            }
+            CompileError::UnknownType { .. } => {
+                "Add a TypeSpec for it in compile::spec::REGISTRY.".to_string()
+            }
+            CompileError::UnderivableDefine { param, reason, .. } => {
+                if reason.starts_with(code_build::ABSENT) {
+                    format!("Declare a sheet parameter named '{param}', or change the define's 'from' to name one this sheet declares.")
+                } else {
+                    format!("Give sheet parameter '{param}' a number, a boolean or an array of them.")
+                }
+            }
+            CompileError::PidIntegralTimeZero { .. } => {
+                "Give 'ti' a non-zero value, or choose structure 'p' or 'pd' for a controller without an integral term.".to_string()
+            }
+            CompileError::RetiredParam(r) => format!(
+                "Set '{}' to {}.",
+                r.param,
+                r.supported
+                    .iter()
+                    .map(|s| format!("'{s}'"))
+                    .collect::<Vec<_>>()
+                    .join(" or ")
+            ),
+            CompileError::SubsystemParamClash { .. } => "Remove one of them.".to_string(),
+            CompileError::SubsystemSubcktDefClash { .. }
+            | CompileError::SubsystemCodeBuildClash { .. } => {
+                "Change the id of one of them.".to_string()
+            }
+            CompileError::SubsystemBusTypeClash(_) => {
+                "Declare the same members in the same order, or rename one of them.".to_string()
+            }
+            CompileError::RoutingKindUnsupported { .. } => {
+                "Connect it through a named net instead.".to_string()
+            }
+            CompileError::RefNotAnOutput { .. } => {
+                "Fan out from the driving block's own output port instead of chaining from another consumer's input.".to_string()
+            }
+            CompileError::InvalidBusType { .. } => {
+                "Fix the declaration in model.bus_types.".to_string()
+            }
+            CompileError::UnknownBusMember(m) => format!(
+                "Correct the name, or add '{}' to bus type '{}' in model.bus_types.",
+                m.member, m.bus_type
+            ),
+            CompileError::BusTypeMismatch { .. } => {
+                "Give both blocks the same bus_type, or build a second bundle.".to_string()
+            }
+            CompileError::DuplicateName(_) => "Rename one of the two blocks.".to_string(),
+            CompileError::DuplicateNet(_) => {
+                "Rename one net. A net name's non-alphanumeric characters each become '_', so 'V-OUT' and 'V_OUT' are the same name, and a hand-written net name shares its namespace with the generated 'n_<block>_<port>' form.".to_string()
+            }
+            CompileError::BadInitialCondition(e) => return e.hint(),
+            _ => return None,
+        };
+        Some(hint)
     }
 }
 

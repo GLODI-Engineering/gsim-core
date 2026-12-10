@@ -69,7 +69,8 @@ fn to_py_err<E: std::fmt::Display>(e: E) -> PyErr {
 /// the exception is still raised with its message, which is contract rule 5 — a diagnostic never
 /// fails the run that produced it.
 fn diagnostic_to_py(d: Diagnostic) -> PyErr {
-    let err = PyErr::new::<PyValueError, _>(format!("{}: {}", d.code, d.message));
+    // `text()`: the message and its hint (#162), since an exception has one string.
+    let err = PyErr::new::<PyValueError, _>(format!("{}: {}", d.code, d.text()));
     if let Ok(record) = serde_json::to_string(&d) {
         Python::attach(|py| {
             if let Ok(json) = py.import("json") {
@@ -1307,23 +1308,14 @@ mod tests {
         serde_json::from_str(&text).expect("a fixture is JSON")
     }
 
-    /// The API half of a record: everything a consumer branches on. `message` and `hint` are
-    /// prose (rule 1) and are deliberately not compared — see
-    /// `gsim-core/tests/the_bindings_emit_the_l4_record_156.rs`, which holds the full comparison
-    /// and the reasons.
+    /// The whole record, `message` and `hint` included: the `build` and `compile` fixtures are
+    /// generated from this producer (gsim-core#162), so this binding handing back anything else
+    /// means it is not handing back what `gsim_core::diagnostic` built.
     fn assert_agrees_with_fixture(record: &Value, fixture_name: &str) {
-        let recorded = fixture(fixture_name);
-        assert_eq!(record["record"], json!("diagnostic"));
-        for key in ["stage", "code", "severity", "where", "fields"] {
-            assert_eq!(
-                record.get(key),
-                recorded.get(key),
-                "'{key}' differs from {fixture_name}"
-            );
-        }
-        assert!(
-            record["message"].as_str().is_some_and(|m| !m.is_empty()),
-            "a record without a message leaves a person nothing to read: {record}"
+        assert_eq!(
+            record,
+            &fixture(fixture_name),
+            "this binding's record is not {fixture_name}"
         );
     }
 

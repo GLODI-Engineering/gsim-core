@@ -103,7 +103,7 @@ impl std::fmt::Display for BuilderError {
             }
             BuilderError::CrossParadigm { from, to } => write!(
                 f,
-                "cannot connect a {from:?} block directly to a {to:?} block -- route through a converter/routing/hierarchy/annotation block"
+                "cannot connect a {from:?} block directly to a {to:?} block"
             ),
             BuilderError::PortIncompatible(inc) => write!(f, "{inc}"),
             BuilderError::UnknownBlock(id) => write!(f, "no block with id '{id}'"),
@@ -111,6 +111,20 @@ impl std::fmt::Display for BuilderError {
             BuilderError::UnknownSubcktDef(id) => write!(f, "no SubcktDef with id '{id}'"),
             BuilderError::Subckt(e) => write!(f, "{e}"),
             BuilderError::WrongNumberForm(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl BuilderError {
+    /// What to do about it, when there is one thing to say: the L4 record's `hint` (#162).
+    /// [`Display`](std::fmt::Display) says what happened and nothing else.
+    pub fn hint(&self) -> Option<String> {
+        match self {
+            BuilderError::CrossParadigm { .. } => Some(
+                "Route through a converter, routing, hierarchy or annotation block.".to_string(),
+            ),
+            BuilderError::PortIncompatible(p) => p.hint(),
+            _ => None,
         }
     }
 }

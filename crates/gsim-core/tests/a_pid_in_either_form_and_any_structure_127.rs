@@ -206,9 +206,10 @@ fn an_ideal_pid_with_an_integral_time_of_zero_is_refused_by_name() {
     let said = error.to_string();
     assert!(said.contains("pid1"), "{said}");
     assert!(said.contains("'ti'"), "{said}");
-    // It says why, and what to do instead.
+    // It says why, and (in the hint, #162) what to do instead.
     assert!(said.contains("infinite"), "{said}");
-    assert!(said.contains("'pd'"), "{said}");
+    let hint = error.hint().expect("the refusal says what to do");
+    assert!(hint.contains("'pd'"), "{hint}");
 }
 
 #[test]

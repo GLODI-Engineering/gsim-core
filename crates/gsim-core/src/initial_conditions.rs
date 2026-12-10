@@ -83,11 +83,21 @@ impl std::fmt::Display for InitialConditionError {
                 "block '{block}' sets {var}={on_block} in its parameters and \
                  simulation.initial_conditions sets \
                  {var}={in_simulation} for the same block. The document disagrees with itself \
-                 about where the run starts; remove one"
+                 about where the run starts"
             ),
             Self::BadNodeEntry { index, reason } => {
                 write!(f, "simulation.initial_conditions[{index}] {reason}")
             }
+        }
+    }
+}
+
+impl InitialConditionError {
+    /// What to do about it, when there is one thing to say: the L4 record's `hint` (#162).
+    pub fn hint(&self) -> Option<String> {
+        match self {
+            Self::Conflict { .. } => Some("Remove one of the two.".to_string()),
+            _ => None,
         }
     }
 }
