@@ -170,8 +170,9 @@ pub enum CompileError {
     ///
     /// `control.pid`'s `form` was the case it was written for, and is no longer one: since
     /// gsim-core#127 both forms compile, so nothing raises this today. The variant, its code
-    /// and its recorded fixture are kept because removing an L4 code is a `schema_version`
-    /// bump that consumers branch on; whether to retire them is gsim-core#185.
+    /// and its fixture are kept deliberately as the place the next retired parameter goes
+    /// (gsim-core#185); the fixture illustrates the refusal's shape rather than recording
+    /// something emitted today, the stated exception in `docs/contract/l4-diagnostics.md`.
     ///
     /// See [`spec::RETIRED_PARAMS`], and
     /// GLODI-Engineering/omni-schematics#283 for the family: *"a symbol offering a field the

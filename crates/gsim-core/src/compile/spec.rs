@@ -740,8 +740,9 @@ pub struct SubElement {
 /// **Empty since gsim-core#127.** Its one entry was `control.pid`'s `form`, which offered
 /// `parallel` or `ideal` while the card implemented only the parallel sum, so `ideal` was
 /// refused rather than compiled into the other transfer function. Both forms now compile (see
-/// [`FieldSpec::PidGains`]). Whether this table, its error and its L4 code stay as the place the
-/// next retired parameter goes, or are retired themselves, is gsim-core#185.
+/// [`FieldSpec::PidGains`]). The table, its error and its L4 code are kept deliberately as the
+/// place the next retired parameter goes (gsim-core#185): `docs/contract/l4-diagnostics.md`
+/// records this as the one stated exception to "a fixture records what a producer can emit today".
 pub const RETIRED_PARAMS: &[(&str, &str, &[&str])] = &[];
 
 macro_rules! rc {
