@@ -41,7 +41,7 @@
 //!   parameter the group shadows is refused, because once hoisted it would read the sheet's.
 //!
 //! One body table is still refused, with [`CompileError::SubsystemUnsupportedContent`]:
-//! `bus_types`, whose hoisting nobody has decided. Dropping it would leave every bus block in
+//! `bus_types`, whose hoisting nobody has decided (gsim-core#197). Dropping it would leave every bus block in
 //! the group naming a type that silently vanished.
 //!
 //! Named nets need no rule of their own. A `wire.net` keeps its name through flattening, and
