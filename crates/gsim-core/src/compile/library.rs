@@ -292,10 +292,11 @@ pub const DOCUMENT_DECLARED_PORTS: &[&str] = &["routing.bus_creator"];
 ///   fixed `in0`/`in1` and `in0`, while the compiler reads as many inputs as `n_operands` or
 ///   the `b` matrix says.
 ///
-/// `None` -- the block is not checked -- when:
+/// `None` -- the library cannot say -- when:
 ///
-/// * it is a subcircuit instance (`subckt_ref`), whose ports its definition declares, or one
-///   of [`DOCUMENT_DECLARED_PORTS`], whose pins a bus type in the document declares;
+/// * it is a subcircuit instance (`subckt_ref`), whose ports its definition declares (the
+///   compiler checks those against the definition instead, gsim-core#209), or one of
+///   [`DOCUMENT_DECLARED_PORTS`], whose pins a bus type in the document declares;
 /// * the library does not describe its type (`routing.junction`, `spice-subckt.boundary`, an
 ///   unknown type, which is refused as such elsewhere);
 /// * a count cannot be read: its parameter holds an unresolved expression or a value of the

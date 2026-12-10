@@ -541,6 +541,21 @@ fn compile_known(e: &CompileError) -> Known {
             at_port(block, port),
             fields([("type", json!(r#type)), ("declared", json!(declared))]),
         ),
+        // The same code as a type's undeclared port (#209): to a consumer it is the same
+        // mistake, and `definition` in place of `type` says where the declared list came from.
+        CompileError::SubcktInstanceUnknownPort {
+            block,
+            definition,
+            port,
+            declared,
+        } => known(
+            "unknown-port",
+            at_port(block, port),
+            fields([
+                ("definition", json!(definition)),
+                ("declared", json!(declared)),
+            ]),
+        ),
         CompileError::SubsystemUnknownPort { block, port } => known(
             "subsystem-unknown-port",
             at_block(block),
