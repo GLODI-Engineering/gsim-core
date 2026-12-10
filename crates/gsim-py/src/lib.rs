@@ -62,8 +62,8 @@ fn to_py_err<E: std::fmt::Display>(e: E) -> PyErr {
 /// from the sentence. The keyword mapping used to live here, in two `match` blocks, and
 /// `gsim-wasm` had no equivalent at all — so one binding gave a caller the variant and the other
 /// gave it nothing, and each consumer regexed back whichever half it needed. Both now read
-/// `gsim_core::diagnostic`, which is also where `scripts/check-diagnostic-codes.sh` extracts the
-/// vocabulary from (gsim-core#156).
+/// `gsim_core::diagnostic`, which is also what `docs/contract/codes.json` is generated from
+/// (gsim-core#156, #206).
 ///
 /// Attaching the record cannot fail the call: if the interpreter will not take the attribute,
 /// the exception is still raised with its message, which is contract rule 5 — a diagnostic never

@@ -30,13 +30,16 @@
 //!
 //! # The vocabulary is extracted from the functions below
 //!
-//! `scripts/check-diagnostic-codes.sh` re-derives `docs/contract/codes.json` from the mapping
-//! functions in this file, so the contract cannot drift from what is raised. It reads a code out
-//! of every `known("<the-code>"` call, and it knows which function belongs to which stage from a
-//! list it carries. Two consequences for whoever edits this file: a code is written as the first
-//! argument of `known` and never as a bare tuple, and a new helper function that raises a code
-//! has to be added to that list — the gate fails when a code it can see from the file is not
-//! covered by a function it was told to read.
+//! `docs/contract/codes.json` is generated from the mapping functions in this file by
+//! `crates/gsim-core/tests/codes_json_is_generated_206.rs`, which fails when the committed file
+//! differs, so the published vocabulary cannot drift from what is raised (gsim-core#206). It
+//! reads a code out of every `known("<the-code>"` call, and it knows which function belongs to
+//! which stage from its `MAPPERS` list. Two consequences for whoever edits this file: a code is
+//! written as the first argument of `known` and never as a bare tuple, and a new helper function
+//! that raises a code has to be added to `MAPPERS` — the test fails when a code it can see from
+//! the file is not covered by a function it was told to read. After adding or removing a code,
+//! regenerate the file with
+//! `GSIM_REGENERATE_CODES=1 cargo test -p gsim-core --test codes_json_is_generated_206`.
 //!
 //! Every match here is exhaustive on purpose — no `_` arm anywhere, not even over the nested
 //! error types. A new variant is then a compile error in this file rather than a diagnostic that
@@ -883,7 +886,7 @@ fn initial_condition_known(e: &InitialConditionError) -> Known {
 /// One variant's answer, assembled.
 ///
 /// Every arm in this module goes through this call rather than building the tuple inline,
-/// because `scripts/check_diagnostic_codes.py` re-derives the vocabulary by reading
+/// because `tests/codes_json_is_generated_206.rs` generates the vocabulary by reading
 /// `known("<code>"` out of this file — see the module doc. A code written any other way is a
 /// code the contract is never told about, which is the drift the gate exists to catch.
 fn known(code: &'static str, at: Where, fields: Map<String, Value>) -> Known {

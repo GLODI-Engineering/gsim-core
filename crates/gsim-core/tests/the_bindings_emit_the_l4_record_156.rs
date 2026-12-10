@@ -294,7 +294,7 @@ fn an_underivable_define_produces_what_the_variant_knows() {
 // Every variant has a code, and the two bindings cannot disagree about it
 // ---------------------------------------------------------------------------------------------
 
-/// The vocabulary is extracted from the code by `scripts/check-diagnostic-codes.sh`, which is
+/// The vocabulary is generated from the code by `codes_json_is_generated_206.rs`, which is
 /// what proves *every* variant maps to a declared code. This is the part a Rust test can hold:
 /// a code is never empty, never `unknown`, and is spelled the way the contract spells a code.
 #[test]

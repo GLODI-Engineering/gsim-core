@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
-# The L4 code vocabulary is the one the bindings actually raise.
+# The L4 fixtures match the contract, and no code is declared by two producers.
 #
-# `code` is the API of a diagnostic (docs/contract/l4-diagnostics.md, rule 1). An API that is
-# written down in one place and raised from another drifts, silently, and the drift is only
-# visible to whoever is broken by it. So this gate re-derives the vocabulary from the bindings
-# and fails when docs/contract/codes.json disagrees - in either direction:
+# `code` is the API of a diagnostic (docs/contract/l4-diagnostics.md, rule 1). gsim-core's own
+# codes, docs/contract/codes.json, are generated from crates/gsim-core/src/diagnostic.rs by
+# crates/gsim-core/tests/codes_json_is_generated_206.rs, which `cargo test` runs (gsim-core#206).
 #
-#   * a variant gained a keyword and the contract was not told  -> consumers cannot handle it
-#   * the contract lists a code nothing raises                  -> consumers handle a ghost
-#
-# It also validates every recorded fixture against the record shape, so the fixtures cannot
-# drift away from the contract they are supposed to pin down.
+# This validates every recorded fixture against the record shape and against the codes files it
+# is given, so the fixtures cannot drift away from the contract they pin down. Pass another
+# producer's published codes file with `--producer FILE` (CI passes general-simulator's) to check
+# the fixtures of its stages too, and that no code is declared by two producers.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-exec python3 -I scripts/check_diagnostic_codes.py
+exec python3 -I scripts/check_diagnostic_codes.py "$@"
