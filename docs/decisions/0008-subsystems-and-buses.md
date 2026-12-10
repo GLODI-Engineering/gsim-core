@@ -3,7 +3,10 @@
 **Status:** accepted 2026-11-26. `GLODI-Engineering/gsim-core#61`, raised by #59. Builds on
 [0006](0006-the-components-the-editor-owns.md) (what a universal component is) and
 [0007](0007-the-library-is-what-the-engine-compiles.md) (and its #63 amendment, which already
-settled two of the six candidates).
+settled two of the six candidates). **Amended** 2026-12-10 by `GLODI-Engineering/gsim-core#189`:
+what a virtual subsystem's own declarations mean when it is flattened — see
+[the amendment](#amendment--what-a-groups-body-declares-189), which supersedes §4's word on
+`parent_param_aliases` for virtual subsystems.
 
 ## Context
 
@@ -158,3 +161,70 @@ component catalogue and 0006 for the universal set.
   invites a user to try.
 - **No code changes with this record.** It is the answer #61 asked for, and the work it implies
   is filed separately rather than smuggled in beside it.
+
+## Amendment — what a group's body declares (#189)
+
+**Status:** accepted 2026-12-10, the owner's decision on `GLODI-Engineering/gsim-core#189`.
+
+### Context
+
+The flattening pass `#88` asked for landed in `#191`. A body is a whole nested model, so besides
+blocks and wires it may carry a `params` table, `parent_param_aliases` (§11.5), its own
+`subckt_defs` and its own `code_build`. Each has more than one reading once the body is inlined
+into the sheet, and §2 above did not choose between them, so `#191` refused all four with
+`subsystem-unsupported-content` rather than pick one. Ctrl+G writes none of them; a hand-written
+or generated sheet can.
+
+### Decision
+
+Flatten them, by three rules.
+
+1. **A body's `params` are local to the group.** Inside the group a body parameter shadows a sheet
+   parameter of the same name, as a local variable shadows an outer one. Outside it the name does
+   not exist: a block outside that names it sees the sheet's parameter of that name, or nothing.
+   Nested groups follow the same rule level by level, and the innermost declaration wins. For a
+   block drawn inside groups $G_1 \supset G_2 \supset \dots \supset G_n$, a name resolves in the
+   first of $G_n, G_{n-1}, \dots, G_1$, the sheet that declares it.
+2. **`parent_param_aliases` resolve first**, before the body's `params` and before any block
+   expression (§11.5's own order). An alias's `parent` is read in the enclosing scope, so an alias
+   brings a value in, never round in a circle. An alias and a body parameter of the same name in
+   one group is an error, `subsystem-param-clash`, not a precedence rule.
+3. **A body's `subckt_defs` and `code_build` are hoisted to the sheet.** A definition joins the
+   sheet's `subckt_defs`; a build step joins the sheet's plan, carrying its own plan's plan-level
+   includes, defines, flags and libraries with it so that they apply to exactly the steps they
+   were written beside. An id already taken there, by the sheet or by another group, is an error
+   naming both owners: `subsystem-subckt-def-clash`, `subsystem-code-build-clash`. Nothing is
+   renamed silently.
+
+Every refusal is a located L4 diagnostic. A body parameter or alias that does not resolve in its
+scope (a name nothing declares, a cycle, an alias to nothing) is `subsystem-bad-param`, at the
+group. `subsystem-unsupported-content` stops covering these four keys; it is kept for a body
+`bus_types` table, whose hoisting nobody has decided (#197), and for a `subckt_defs` or `code_build` that
+does not parse.
+
+### How the compiler holds to it
+
+Rule 1 is implemented by **spending the scope at flatten time**, not by carrying it.
+`params::scope` binds each name a group declares to an expression written only in names its
+enclosing level can see, and flattening rewrites every block value drawn inside the group that
+reads one — `"{Kp * 2}"` with a local $K_p = K_q + 1$ becomes `"{((Kq + 1) * 2)}"`, in sheet
+terms. A value that reads no scoped name is left byte for byte as written. After that no
+group-local name exists anywhere in the flattened sheet, so promotion, §5 resolution and
+substitution need no change and cannot see a local by accident.
+<!-- anchored: crates/gsim-core/src/params/scope.rs :: pub fn rewrite -->
+
+The alternative, a scope chain per block carried into the §5 pass, was rejected for two reasons. A
+group inside a subcircuit definition cannot be resolved to numbers at all, because the
+definition's formals are bound per instance by the solver; inlining leaves a formal as a formal,
+which the §5 pass already handles (#121). And it would make every pass after flattening aware of
+grouping, which flattening exists to prevent.
+
+Two consequences of rule 3, stated so they are not discovered later:
+
+- **A hoisted definition is a sheet definition.** Its body sees the sheet's parameters, not the
+  group's, because it is instantiated by id and may be instantiated outside the group.
+- **A hoisted build define may not read a name the group shadows.** A define's `from` names a
+  sheet parameter, so once hoisted it would read the sheet's value of a name that, inside the
+  group, means the group's. That is refused (`subsystem-bad-param`) rather than built with the
+  other value.
+

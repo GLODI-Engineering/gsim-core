@@ -18,19 +18,31 @@
 //! each block was drawn inside ([`Parents`]), because §10.1's Goto visibilities are defined by
 //! exactly that and [`super::routing`] reads it.
 //!
-//! # What is refused rather than resolved
+//! # What a body declares (gsim-core#189)
 //!
-//! Each of these has a reading this module could pick, and none is decided by 0008 or by
-//! §11, so a compile names it instead of choosing ([`CompileError::SubsystemUnsupportedContent`];
-//! the open questions are gsim-core#189):
+//! A body is a whole model, so it may carry its own declarations. The owner's decision, recorded
+//! in `docs/decisions/0008`'s amendment, settles each:
 //!
-//! - a non-empty body `params` table — what an inner parameter shadows;
-//! - non-empty `parent_param_aliases` — 0008 §4 leaves aliases to whatever authored them;
-//! - a body's own `subckt_defs` or `code_build` — which namespace a hoisted definition or build
-//!   step would join.
+//! - **`params` are local to the group.** Inside, a body parameter shadows a sheet parameter of
+//!   the same name; outside, it does not exist; nested groups resolve level by level and the
+//!   innermost wins. `params::scope` spends the scope here, at flatten time, by
+//!   inlining each local's definition into the block values that read it, so no later pass
+//!   sees a group-local name ([`CompileError::SubsystemBadParam`] when one does not resolve).
+//! - **`parent_param_aliases` resolve first** (§11.5), before the body's `params` and before
+//!   block expressions. An alias and a body parameter of one name in one group is
+//!   [`CompileError::SubsystemParamClash`].
+//! - **`subckt_defs` and `code_build` are hoisted to the sheet.** A definition joins
+//!   `model.subckt_defs`; a build step joins `model.code_build.steps`, carrying the group's
+//!   plan-level `includes`/`defines`/`flags`/`libs` with it so they still apply to exactly the
+//!   steps they were written beside. An id already taken — by the sheet or by another group — is
+//!   [`CompileError::SubsystemSubcktDefClash`] / [`CompileError::SubsystemCodeBuildClash`],
+//!   naming both owners; nothing is renamed. A hoisted definition is a sheet definition: its
+//!   body sees the sheet's parameters, not the group's. A hoisted define whose `from` names a
+//!   parameter the group shadows is refused, because once hoisted it would read the sheet's.
 //!
-//! The editor's grouping writes none of them (`params: []`, `parent_param_aliases: []`, and no
-//! `subckt_defs` or `code_build` key at all), so none of these refusals is reachable from Ctrl+G.
+//! One body table is still refused, with [`CompileError::SubsystemUnsupportedContent`]:
+//! `bus_types`, whose hoisting nobody has decided (gsim-core#197). Dropping it would leave every bus block in
+//! the group naming a type that silently vanished.
 //!
 //! Named nets need no rule of their own. A `wire.net` keeps its name through flattening, and
 //! a name never joins two nets in [`super::nets`] — only wires do — so a name reused at two
@@ -42,9 +54,12 @@
 //! still fail as [`CompileError::UnknownType`], and nothing inside one is flattened.
 
 use super::CompileError;
-use crate::document::{Block, Endpoint, Model, SubsystemModel, Wire};
-use serde_json::Value;
-use std::collections::BTreeMap;
+use crate::document::{
+    Block, CodeBuild, CodeBuildStep, CodeDefine, Endpoint, Model, SubcktDef, SubsystemModel, Wire,
+};
+use crate::params::scope::{Scope, ScopeError};
+use serde_json::{Map, Value};
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const VIRTUAL_SUBSYSTEM_TYPE: &str = "hierarchy.subsystem.virtual";
 pub const INPORT_TYPE: &str = "hierarchy.inport";
@@ -71,28 +86,74 @@ pub fn is_virtual_subsystem(block: &Block) -> bool {
 }
 
 /// Flattens every virtual subsystem in `model`, in the top-level sheet and in every
-/// definition body.
+/// definition body — including the definitions a group hoists.
 pub fn flatten(model: &Model) -> Result<Flattened, CompileError> {
     let mut out = model.clone();
     let mut top = Parents::new();
     let mut defs = BTreeMap::new();
     let mut nets = Vec::new();
+    let mut hoist = Hoist::new(model);
 
     if model.blocks.iter().any(is_virtual_subsystem) {
         check_ids(&model.blocks, &model.wires)?;
-        let (blocks, wires) = flatten_level(&model.blocks, &model.wires, &mut top, &mut nets)?;
+        let sheet: BTreeSet<&str> = model.params.iter().map(|p| p.name.as_str()).collect();
+        let mut level = Level {
+            parents: &mut top,
+            nets: &mut nets,
+            hoist: &mut hoist,
+            visible: &|name| sheet.contains(name),
+        };
+        let (blocks, wires) =
+            flatten_level(&model.blocks, &model.wires, &Scope::default(), &mut level)?;
         out.blocks = blocks;
         out.wires = wires;
     }
-    for def in &mut out.subckt_defs {
+    out.subckt_defs.append(&mut hoist.defs);
+
+    // A worklist rather than a loop over a fixed list: a group inside a definition body may
+    // hoist a definition of its own, which is then flattened in turn.
+    let mut index = 0;
+    while index < out.subckt_defs.len() {
+        let def = &mut out.subckt_defs[index];
         let mut parents = Parents::new();
         if def.blocks.iter().any(is_virtual_subsystem) {
             check_ids(&def.blocks, &def.wires)?;
-            let (blocks, wires) = flatten_level(&def.blocks, &def.wires, &mut parents, &mut nets)?;
+            // Inside a definition, a name the groups do not declare may be the definition's own
+            // formal as well as a sheet parameter; either is left for the passes after this.
+            let visible: BTreeSet<&str> = model
+                .params
+                .iter()
+                .chain(def.params.iter())
+                .map(|p| p.name.as_str())
+                .collect();
+            let mut level = Level {
+                parents: &mut parents,
+                nets: &mut nets,
+                hoist: &mut hoist,
+                visible: &|name| visible.contains(name),
+            };
+            let (blocks, wires) =
+                flatten_level(&def.blocks, &def.wires, &Scope::default(), &mut level)?;
             def.blocks = blocks;
             def.wires = wires;
         }
         defs.insert(def.id.clone(), parents);
+        out.subckt_defs.append(&mut hoist.defs);
+        index += 1;
+    }
+
+    if !hoist.steps.is_empty() {
+        out.code_build
+            .get_or_insert_with(|| CodeBuild {
+                includes: Vec::new(),
+                defines: Vec::new(),
+                flags: Vec::new(),
+                libs: Vec::new(),
+                steps: Vec::new(),
+                extra: Map::new(),
+            })
+            .steps
+            .append(&mut hoist.steps);
     }
     // A body's §9 declarations join the sheet's: the only thing this crate reads from the
     // table is `is_reference`, and a reference net declared inside a group is still one.
@@ -102,6 +163,147 @@ pub fn flatten(model: &Model) -> Result<Flattened, CompileError> {
         top,
         defs,
     })
+}
+
+/// What groups hoist to the sheet, and who already owns each id there (rule 3 of #189).
+struct Hoist {
+    def_owner: BTreeMap<String, String>,
+    step_owner: BTreeMap<String, String>,
+    defs: Vec<SubcktDef>,
+    steps: Vec<CodeBuildStep>,
+}
+
+impl Hoist {
+    fn new(model: &Model) -> Hoist {
+        let top = || TOP.to_string();
+        Hoist {
+            def_owner: model
+                .subckt_defs
+                .iter()
+                .map(|d| (d.id.clone(), top()))
+                .collect(),
+            step_owner: model
+                .code_build
+                .iter()
+                .flat_map(|plan| plan.steps.iter())
+                .map(|s| (s.id.clone(), top()))
+                .collect(),
+            defs: Vec::new(),
+            steps: Vec::new(),
+        }
+    }
+
+    /// Hoists `body`'s own `subckt_defs` and `code_build`, owned by `group`. `scope` is the
+    /// group's own, for the one check a hoisted define needs.
+    fn take(
+        &mut self,
+        group: &str,
+        body: &SubsystemModel,
+        scope: &Scope,
+    ) -> Result<(), CompileError> {
+        if let Some(raw) = body.extra.get("subckt_defs").filter(|v| !v.is_null()) {
+            let defs: Vec<SubcktDef> = serde_json::from_value(raw.clone())
+                .map_err(|_| unsupported(group, "subckt_defs"))?;
+            for def in defs {
+                if let Some(first) = self.def_owner.insert(def.id.clone(), group.to_string()) {
+                    return Err(CompileError::SubsystemSubcktDefClash {
+                        id: def.id,
+                        first,
+                        second: group.to_string(),
+                    });
+                }
+                self.defs.push(def);
+            }
+        }
+        if let Some(raw) = body.extra.get("code_build").filter(|v| !v.is_null()) {
+            let plan: CodeBuild = serde_json::from_value(raw.clone())
+                .map_err(|_| unsupported(group, "code_build"))?;
+            for define in plan
+                .defines
+                .iter()
+                .chain(plan.steps.iter().flat_map(|s| s.defines.iter()))
+            {
+                if let Some(from) = define.from.as_deref().filter(|f| scope.declares(f)) {
+                    return Err(CompileError::SubsystemBadParam {
+                        block: group.to_string(),
+                        name: from.to_string(),
+                        reason: format!(
+                            "build define '{}' reads it, but a group's build is hoisted to the sheet, where '{from}' means the sheet's value rather than the group's -- give the value a sheet parameter, or write it as a literal",
+                            define.name
+                        ),
+                    });
+                }
+            }
+            for step in plan.steps.iter() {
+                if let Some(first) = self.step_owner.insert(step.id.clone(), group.to_string()) {
+                    return Err(CompileError::SubsystemCodeBuildClash {
+                        id: step.id.clone(),
+                        first,
+                        second: group.to_string(),
+                    });
+                }
+                self.steps.push(with_plan_level(&plan, step));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `step` carrying its plan's plan-level settings, so that hoisted into the sheet's plan they
+/// still apply to it and to nothing else. A plan-level define the step redefines is replaced
+/// in place, as 0009 §7 does when the plan is resolved.
+fn with_plan_level(plan: &CodeBuild, step: &CodeBuildStep) -> CodeBuildStep {
+    let mut defines: Vec<CodeDefine> = plan.defines.clone();
+    for define in &step.defines {
+        match defines.iter_mut().find(|d| d.name == define.name) {
+            Some(slot) => *slot = define.clone(),
+            None => defines.push(define.clone()),
+        }
+    }
+    let joined = |a: &[String], b: &[String]| a.iter().chain(b).cloned().collect();
+    CodeBuildStep {
+        includes: joined(&plan.includes, &step.includes),
+        defines,
+        flags: joined(&plan.flags, &step.flags),
+        libs: joined(&plan.libs, &step.libs),
+        ..step.clone()
+    }
+}
+
+fn unsupported(block: &str, key: &str) -> CompileError {
+    CompileError::SubsystemUnsupportedContent {
+        block: block.to_string(),
+        key: key.to_string(),
+    }
+}
+
+fn scope_error(block: &str, e: ScopeError) -> CompileError {
+    match e {
+        ScopeError::Clash {
+            name,
+            first,
+            second,
+        } => CompileError::SubsystemParamClash {
+            block: block.to_string(),
+            name,
+            first: first.to_string(),
+            second: second.to_string(),
+        },
+        ScopeError::Bad { name, reason } => CompileError::SubsystemBadParam {
+            block: block.to_string(),
+            name,
+            reason,
+        },
+    }
+}
+
+/// What every level of one flattening shares.
+struct Level<'a> {
+    parents: &'a mut Parents,
+    nets: &'a mut Vec<Value>,
+    hoist: &'a mut Hoist,
+    /// Whether a name no group declares exists where the outermost group sits.
+    visible: &'a dyn Fn(&str) -> bool,
 }
 
 /// §11.4: block ids, and wire ids, are unique across every level. Flattening puts all levels
@@ -182,34 +384,44 @@ fn check_wire_levels(
     Ok(())
 }
 
-const TOP: &str = "<top level>";
+/// How an owner that is not a subsystem block — the sheet itself — is named in a refusal.
+pub const TOP: &str = "<top level>";
 
 /// One level: every virtual subsystem among `blocks` replaced by its (already flattened)
-/// contents, in its place, with its ports spliced.
+/// contents, in its place, with its ports spliced. `scope` is the parameter scope `blocks` were
+/// drawn in.
 fn flatten_level(
     blocks: &[Block],
     wires: &[Wire],
-    parents: &mut Parents,
-    nets: &mut Vec<Value>,
+    scope: &Scope,
+    level: &mut Level,
 ) -> Result<(Vec<Block>, Vec<Wire>), CompileError> {
     let mut out_blocks = Vec::with_capacity(blocks.len());
     let mut out_wires = wires.to_vec();
     for block in blocks {
         if !is_virtual_subsystem(block) {
-            out_blocks.push(block.clone());
+            out_blocks.push(scoped(block, scope)?);
             continue;
         }
         let empty = SubsystemModel::default();
         let body = block.subsystem_model().unwrap_or(&empty);
         refuse_unsupported_content(block, body)?;
+        let inner_scope = scope
+            .enter(
+                body.parent_param_aliases.as_deref().unwrap_or(&[]),
+                body.params.as_deref().unwrap_or(&[]),
+                level.visible,
+            )
+            .map_err(|e| scope_error(&block.id, e))?;
+        level.hoist.take(&block.id, body, &inner_scope)?;
         for child in body.blocks() {
-            parents.insert(child.id.clone(), block.id.clone());
+            level.parents.insert(child.id.clone(), block.id.clone());
         }
         if let Some(declared) = &body.nets {
-            nets.extend(declared.iter().cloned());
+            level.nets.extend(declared.iter().cloned());
         }
         let (inner_blocks, inner_wires) =
-            flatten_level(body.blocks(), body.wires(), parents, nets)?;
+            flatten_level(body.blocks(), body.wires(), &inner_scope, level)?;
         out_wires.extend(inner_wires);
         let boundaries = splice(block, body, &inner_blocks, &mut out_wires)?;
         out_blocks.extend(
@@ -221,35 +433,38 @@ fn flatten_level(
     Ok((out_blocks, out_wires))
 }
 
+/// `block` with every §5.3 value it carries — `params` and `ic`, what `params::substitute`
+/// reads — rewritten out of the group scope it was drawn in. A value that cannot be is
+/// refused at this block, the one whose value is at fault.
+fn scoped(block: &Block, scope: &Scope) -> Result<Block, CompileError> {
+    let mut out = block.clone();
+    if scope.is_empty() {
+        return Ok(out);
+    }
+    for (field, map) in [
+        ("parameter", &mut out.params),
+        ("initial condition", &mut out.ic),
+    ] {
+        for (key, value) in map.iter_mut() {
+            let site = format!("block '{}' {field} '{key}'", block.id);
+            scope
+                .rewrite(value, &site)
+                .map_err(|e| scope_error(&block.id, e))?;
+        }
+    }
+    Ok(out)
+}
+
 fn refuse_unsupported_content(block: &Block, body: &SubsystemModel) -> Result<(), CompileError> {
-    let non_empty = |value: Option<&Value>| match value {
+    let non_empty = match body.extra.get("bus_types") {
         None | Some(Value::Null) => false,
         Some(Value::Array(items)) => !items.is_empty(),
-        Some(Value::Object(map)) => !map.is_empty(),
         Some(_) => true,
     };
-    let refused = if body.params.as_ref().is_some_and(|p| !p.is_empty()) {
-        Some("params")
-    } else if body
-        .parent_param_aliases
-        .as_ref()
-        .is_some_and(|a| !a.is_empty())
-    {
-        Some("parent_param_aliases")
-    } else if non_empty(body.extra.get("subckt_defs")) {
-        Some("subckt_defs")
-    } else if non_empty(body.extra.get("code_build")) {
-        Some("code_build")
-    } else {
-        None
-    };
-    match refused {
-        Some(key) => Err(CompileError::SubsystemUnsupportedContent {
-            block: block.id.clone(),
-            key: key.to_string(),
-        }),
-        None => Ok(()),
+    if non_empty {
+        return Err(unsupported(&block.id, "bus_types"));
     }
+    Ok(())
 }
 
 /// Splices every port of `subsystem` through, in `wires` (which holds both levels), and

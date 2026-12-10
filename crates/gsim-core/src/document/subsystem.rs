@@ -30,8 +30,8 @@ use serde_json::{Map, Value};
 /// The nested model a `hierarchy.subsystem.*` block carries (§11.1).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SubsystemModel {
-    /// The body's own parameter table (§5). Read only to refuse a non-empty one: what an inner
-    /// parameter shadows is a scoping rule `docs/decisions/0008` does not make.
+    /// The body's own parameter table (§5), local to the group: see
+    /// `params::scope` for how flattening resolves it (gsim-core#189).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub params: Option<Vec<ModelParam>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -44,11 +44,12 @@ pub struct SubsystemModel {
     /// §11.3: which inner boundary block each port on the parent-side block is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ports: Option<Vec<SubsystemPort>>,
-    /// §11.5. Read only to refuse a non-empty list — see [`ParamAlias`].
+    /// §11.5, resolved before [`Self::params`] — see [`ParamAlias`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_param_aliases: Option<Vec<ParamAlias>>,
     /// See [`super::Model::extra`]: `id`, `name`, `grid`, `lines`, `simulation`, `metadata`,
-    /// `subckt_defs`, `code_build`, and anything a newer writer adds, kept verbatim.
+    /// `subckt_defs`, `code_build` (both hoisted to the sheet by flattening), `bus_types`, and
+    /// anything a newer writer adds, kept verbatim.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -85,10 +86,9 @@ pub struct SubsystemPort {
 /// One `parent_param_aliases` entry (§11.5): the parent's `parent` flows in as the body's
 /// `child`.
 ///
-/// Typed so that a compile can see the list is there, not so that it can apply it.
-/// `docs/decisions/0008` §4 leaves aliases to "whatever authored them", and nothing authors a
-/// non-empty one today — the editor's grouping writes `[]` — so a compile refuses a non-empty
-/// list rather than guess at a resolution order nobody has decided.
+/// Resolved by flattening, first among a group's declarations: `parent` is read in the
+/// enclosing scope, and a body parameter of the same name as `child` is refused rather than
+/// ranked (gsim-core#189, `docs/decisions/0008`'s amendment). The editor's grouping writes `[]`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ParamAlias {
     #[serde(default, skip_serializing_if = "Option::is_none")]
