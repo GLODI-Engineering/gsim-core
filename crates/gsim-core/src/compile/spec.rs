@@ -176,6 +176,16 @@ pub enum Arity {
 }
 
 impl Arity {
+    /// The block parameter the count is read from.
+    pub fn param(&self) -> &'static str {
+        match self {
+            Arity::ParamLen(p)
+            | Arity::ParamCount(p)
+            | Arity::NameListLen(p)
+            | Arity::MatrixCols(p) => p,
+        }
+    }
+
     pub fn count(&self, block: &Block) -> Option<usize> {
         match self {
             Arity::ParamLen(p) => match block.params.get(*p)? {

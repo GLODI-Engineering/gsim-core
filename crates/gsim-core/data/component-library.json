@@ -4791,7 +4791,20 @@
             "offset": 22,
             "side": "right"
           }
-        ]
+        ],
+        "variadic_inputs": {
+          "count_from": "n_operands",
+          "template": {
+            "id": "in",
+            "kind": {
+              "dims": "scalar",
+              "domain": "signal"
+            },
+            "label": "",
+            "offset": 0,
+            "side": "left"
+          }
+        }
       },
       "params": [
         {
