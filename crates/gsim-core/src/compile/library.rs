@@ -758,6 +758,99 @@ mod tests {
         );
     }
 
+    /// Every way a fidelity tier's port can disagree with where its component draws it.
+    ///
+    /// A component declares its ports twice: at component level, which the editor draws from,
+    /// and per fidelity tier (`fidelities[].ports`), which the fidelity-swap UI reads. The two
+    /// levels agreed only because every edit so far moved both -- #83 nearly shipped component
+    /// offsets moved with a tier left at the old value (#93). A tier may leave the offset out
+    /// (the two-pin passives' `behavioral` and `spice` tiers do); one it declares is the
+    /// component's, on the component's side.
+    ///
+    /// Whether an offset clears its face's corners is not checked here: the bbox it is measured
+    /// against is the front end's since decision 0010, and is not in this library.
+    fn tier_offset_disagreements(components: &[Component]) -> Vec<String> {
+        let mut wrong = Vec::new();
+        for c in components {
+            let at_component = |id: &str| {
+                ["inputs", "outputs"].iter().find_map(|group| {
+                    c.presentation
+                        .get("ports")?
+                        .get(*group)?
+                        .as_array()?
+                        .iter()
+                        .find(|p| p.get("id").and_then(|v| v.as_str()) == Some(id))
+                })
+            };
+            let tiers = c
+                .presentation
+                .get("fidelities")
+                .and_then(|f| f.as_array())
+                .into_iter()
+                .flatten();
+            for tier in tiers {
+                let name = tier.get("tier").and_then(|v| v.as_str()).unwrap_or("?");
+                let ports = tier
+                    .get("ports")
+                    .and_then(|p| p.as_array())
+                    .into_iter()
+                    .flatten();
+                for port in ports {
+                    let Some(offset) = port.get("offset").and_then(|v| v.as_f64()) else {
+                        continue;
+                    };
+                    let id = port
+                        .get("id")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("<unnamed>");
+                    let here = format!("{} tier '{name}' port '{id}'", c.id);
+                    let own = at_component(id);
+                    let side = port.get("side").and_then(|v| v.as_str());
+                    if let Some(own) = own {
+                        let theirs = own.get("offset").and_then(|v| v.as_f64());
+                        if theirs != Some(offset) {
+                            wrong.push(format!(
+                                "{here}: offset {offset}, the component draws it at {theirs:?}"
+                            ));
+                        }
+                        let their_side = own.get("side").and_then(|v| v.as_str());
+                        if side.is_some() && side != their_side {
+                            wrong.push(format!(
+                                "{here}: side {side:?}, the component draws it on {their_side:?}"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        wrong
+    }
+
+    #[test]
+    fn a_tier_port_offset_is_its_components() {
+        let wrong = tier_offset_disagreements(library());
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    /// The guard is only worth having if it catches #83's near miss: a component-level offset
+    /// moved and its tier's left behind.
+    #[test]
+    fn moving_a_component_offset_without_its_tier_is_caught() {
+        let mut components: Vec<Component> = library().to_vec();
+        let resistor = components
+            .iter_mut()
+            .find(|c| c.id == "passive.resistor")
+            .expect("the library has a resistor");
+        resistor.presentation["ports"]["inputs"][0]["offset"] = serde_json::json!(25);
+        let wrong = tier_offset_disagreements(&components);
+        assert!(
+            wrong
+                .iter()
+                .any(|w| w.starts_with("passive.resistor tier 'ideal' port 'p': offset 20")),
+            "{wrong:?}"
+        );
+    }
+
     /// A bus block's pins come from where decision 0011 says they come from.
     ///
     /// Two ordinary variadic groups — `count_from` a parameter of the block, a selector's
