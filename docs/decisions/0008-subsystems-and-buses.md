@@ -199,7 +199,7 @@ Flatten them, by three rules.
 Every refusal is a located L4 diagnostic. A body parameter or alias that does not resolve in its
 scope (a name nothing declares, a cycle, an alias to nothing) is `subsystem-bad-param`, at the
 group. `subsystem-unsupported-content` stops covering these four keys; it is kept for a body
-`bus_types` table, whose hoisting nobody has decided, and for a `subckt_defs` or `code_build` that
+`bus_types` table, whose hoisting nobody has decided (#197), and for a `subckt_defs` or `code_build` that
 does not parse.
 
 ### How the compiler holds to it
