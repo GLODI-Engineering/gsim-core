@@ -550,6 +550,49 @@ fn compile_known(e: &CompileError) -> Known {
             at_block(block),
             fields([("key", json!(key))]),
         ),
+        CompileError::SubsystemParamClash {
+            block,
+            name,
+            first,
+            second,
+        } => known(
+            "subsystem-param-clash",
+            at_block(block),
+            fields([
+                ("name", json!(name)),
+                ("first", json!(first)),
+                ("second", json!(second)),
+            ]),
+        ),
+        CompileError::SubsystemBadParam {
+            block,
+            name,
+            reason,
+        } => known(
+            "subsystem-bad-param",
+            at_block(block),
+            fields([("name", json!(name)), ("reason", json!(reason))]),
+        ),
+        // `first`/`second` are owners: a subsystem block's id, which goes in `blocks`, or
+        // `<top level>`, which is not a block and so does not.
+        CompileError::SubsystemSubcktDefClash { id, first, second } => known(
+            "subsystem-subckt-def-clash",
+            at_owners(first, second),
+            fields([
+                ("id", json!(id)),
+                ("first", json!(first)),
+                ("second", json!(second)),
+            ]),
+        ),
+        CompileError::SubsystemCodeBuildClash { id, first, second } => known(
+            "subsystem-code-build-clash",
+            at_owners(first, second),
+            fields([
+                ("id", json!(id)),
+                ("first", json!(first)),
+                ("second", json!(second)),
+            ]),
+        ),
         CompileError::RoutingKindUnsupported {
             block,
             type_name,
@@ -842,6 +885,15 @@ fn at_block(block: &str) -> Where {
         blocks: vec![block.to_string()],
         ..Where::default()
     }
+}
+
+/// The owners of a hoisted id that are subsystem blocks; `<top level>` is not a block.
+fn at_owners(first: &str, second: &str) -> Where {
+    let owners: Vec<&str> = [first, second]
+        .into_iter()
+        .filter(|o| *o != crate::compile::hierarchy::TOP)
+        .collect();
+    at_blocks(&owners)
 }
 
 fn at_blocks(blocks: &[&str]) -> Where {

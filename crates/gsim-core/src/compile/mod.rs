@@ -297,12 +297,47 @@ pub enum CompileError {
         port: String,
         boundary_block: String,
     },
-    /// A virtual subsystem whose body holds something flattening would have to *decide* the
-    /// meaning of: a non-empty `params` table or `parent_param_aliases`, or its own
-    /// `subckt_defs` / `code_build`. `key` names which. See [`hierarchy`]'s module doc.
+    /// A virtual subsystem whose body holds something flattening cannot carry into the sheet:
+    /// a non-empty `bus_types` table, whose hoisting nobody has decided, or a `subckt_defs` /
+    /// `code_build` that is not one. `key` names which. See [`hierarchy`]'s module doc.
     SubsystemUnsupportedContent {
         block: String,
         key: String,
+    },
+    /// One name declared twice in one virtual subsystem's body (gsim-core#189): an alias and a
+    /// body parameter of that name, or either list repeating it. `first` and `second` say
+    /// which list each came from (`parent_param_aliases` or `params`). An error rather than a
+    /// precedence rule, by the owner's decision.
+    SubsystemParamClash {
+        block: String,
+        name: String,
+        first: String,
+        second: String,
+    },
+    /// A virtual subsystem's own parameter, alias, or a value inside it that reads one, which
+    /// does not resolve in the group's scope (gsim-core#189): a name nothing in scope
+    /// declares, a cycle, an alias to nothing, or a hoisted build define that would read the
+    /// sheet's value of a name the group shadows. `name` is the parameter at fault; `block` is
+    /// the subsystem that declares it, or, for a block value that cannot use it (a structured
+    /// constant inside an expression), that block.
+    SubsystemBadParam {
+        block: String,
+        name: String,
+        reason: String,
+    },
+    /// A `subckt_defs` id a virtual subsystem's body hoists to the sheet that is already taken
+    /// there (gsim-core#189). `first` and `second` are the two owners: a subsystem block's id,
+    /// or `<top level>`. Nothing is renamed.
+    SubsystemSubcktDefClash {
+        id: String,
+        first: String,
+        second: String,
+    },
+    /// The same for a `code_build` step id (gsim-core#189).
+    SubsystemCodeBuildClash {
+        id: String,
+        first: String,
+        second: String,
     },
     /// A `routing.goto`/`routing.from` on a port-kind §10.2 forbids — the acausal conserving
     /// kinds, which must use named nets (§9) instead.
@@ -669,9 +704,38 @@ impl std::fmt::Display for CompileError {
                 f,
                 "port '{port}' of virtual subsystem '{block}' names boundary block '{boundary_block}', which is not a hierarchy.inport or hierarchy.outport inside its body -- there is nothing to connect the parent's wires to"
             ),
+            CompileError::SubsystemUnsupportedContent { block, key } if key == "bus_types" => write!(
+                f,
+                "virtual subsystem '{block}' declares bus types in its body; which namespace a hoisted bus type joins is not decided, so it is refused rather than dropped -- move it to the top-level sheet"
+            ),
             CompileError::SubsystemUnsupportedContent { block, key } => write!(
                 f,
-                "virtual subsystem '{block}' has a non-empty '{key}' in its body, which this compiler cannot flatten without deciding what it means -- move it to the top-level sheet"
+                "virtual subsystem '{block}' has a '{key}' in its body that is not a valid '{key}', so it cannot be hoisted to the sheet"
+            ),
+            CompileError::SubsystemParamClash {
+                block,
+                name,
+                first,
+                second,
+            } => write!(
+                f,
+                "virtual subsystem '{block}' declares '{name}' twice, in its '{first}' and in its '{second}' -- a name has one declaration per group, so remove one of them"
+            ),
+            CompileError::SubsystemBadParam {
+                block,
+                name,
+                reason,
+            } => write!(
+                f,
+                "virtual subsystem '{block}' parameter '{name}': {reason}"
+            ),
+            CompileError::SubsystemSubcktDefClash { id, first, second } => write!(
+                f,
+                "subcircuit definition '{id}' is declared both in {first} and in {second} -- a group's definitions join the sheet's, and nothing is renamed, so one of them must change its id"
+            ),
+            CompileError::SubsystemCodeBuildClash { id, first, second } => write!(
+                f,
+                "build step '{id}' is declared both in {first} and in {second} -- a group's build steps join the sheet's, and nothing is renamed, so one of them must change its id"
             ),
             CompileError::RoutingKindUnsupported {
                 block,

@@ -604,15 +604,26 @@ fn a_port_whose_boundary_block_is_missing_is_refused() {
     assert_eq!(refusal(&model), "subsystem-boundary-missing");
 }
 
+/// Was refused until gsim-core#189 decided what a body's own declarations mean; the rules
+/// themselves are tested in `a_grouped_subsystem_scopes_its_params_189.rs`. What stays here is
+/// the property this file is about: resolving them changes nothing the hand-flattened sheet
+/// would not have.
 #[test]
-fn parameter_aliases_and_a_body_parameter_table_are_refused_not_ignored() {
+fn parameter_aliases_and_a_body_parameter_table_resolve_like_the_flat_sheet() {
     let mut model = grouped_rc();
+    model["params"] = json!([{ "name": "Rload", "value": 1000.0 }]);
     body(&mut model)["parent_param_aliases"] = json!([{ "child": "Rx", "parent": "Rload" }]);
-    assert_eq!(refusal(&model), "subsystem-unsupported-content");
-
-    let mut model = grouped_rc();
-    body(&mut model)["params"] = json!([{ "name": "Rx", "value": 5.0 }]);
-    assert_eq!(refusal(&model), "subsystem-unsupported-content");
+    body(&mut model)["params"] = json!([{ "name": "Cx", "value": "{Rx / 1e9}" }]);
+    let blocks = body(&mut model)["blocks"].as_array_mut().unwrap();
+    for b in blocks.iter_mut() {
+        if b["id"] == "R1" {
+            b["params"]["R"] = json!("Rx");
+        }
+        if b["id"] == "C1" {
+            b["params"]["C"] = json!("Cx");
+        }
+    }
+    assert_eq!(netlist(&model), netlist(&grouped_rc()));
 }
 
 #[test]

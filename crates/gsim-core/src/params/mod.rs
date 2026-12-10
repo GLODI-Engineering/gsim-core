@@ -34,6 +34,7 @@
 //! a grammar at all.
 
 mod grammar;
+pub(crate) mod scope;
 
 use crate::document::{Model, ModelParam};
 use grammar::Expr;
