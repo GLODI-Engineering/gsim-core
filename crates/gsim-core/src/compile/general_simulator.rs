@@ -231,6 +231,9 @@ fn emit_scope(scope: &Scope<'_>, lines: &mut Vec<String>) -> Result<(), CompileE
 /// to catch a *document* that predates the parameter's removal -- the registry entry no longer
 /// mentions it at all. An empty value is nothing to refuse: a sheet whose author never touched
 /// the field is not asking for anything.
+///
+/// A no-op today, because [`spec::RETIRED_PARAMS`] is empty; it is kept deliberately so the next
+/// retired parameter needs only a table entry (gsim-core#185).
 fn retired_params(block: &Block) -> Result<(), CompileError> {
     for (type_name, param_name, supported) in spec::RETIRED_PARAMS {
         if block.r#type != *type_name {

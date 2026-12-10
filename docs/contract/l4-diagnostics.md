@@ -140,6 +140,23 @@ was producible — `LcpError` is a fieldless enum, and `WaveCaptureTooShort` is 
 refusal, because `after=` offers `hold`, `zero`, `repeat` and `error` and no `warn`. A consumer
 tested against a shape nothing produces is not tested.
 
+**One stated exception: `retired-param`** (decided by the owner in gsim-core#185). The code has no
+producer today. Its one cause, `control.pid`'s `form`, stopped being a retired value when both
+forms began to compile (gsim-core#127), so `spec::RETIRED_PARAMS` is empty and no sheet can provoke
+`CompileError::RetiredParam`. The table, the variant and the code are kept deliberately, as the
+place the next retired parameter goes: retiring one is then a table entry that consumers already
+handling `retired-param` render correctly, and removing the code instead would be a
+`schema_version` bump (see the table under `schema_version`). `compile-retired-param.json`
+therefore **illustrates the shape** of that refusal; it does not record something a producer emits
+today. It is pinned by building the variant directly
+(`the_retired_parameter_record_still_maps_to_its_recorded_shape`), which proves the mapping and
+nothing more. The exception is this code's alone; another producer-less code would need its own
+decision.
+
+<!-- anchored: crates/gsim-core/src/compile/spec.rs :: pub const RETIRED_PARAMS -->
+<!-- anchored: crates/gsim-core/src/compile/mod.rs :: RetiredParam(Box<RetiredValue>) -->
+<!-- anchored: crates/gsim-core/tests/the_bindings_emit_the_l4_record_156.rs :: fn the_retired_parameter_record_still_maps_to_its_recorded_shape -->
+
 The richer LCP record is what **general-simulator#187** delivers; the fixture grows when the engine
 does, in the same change.
 
@@ -166,8 +183,7 @@ time is $T_i = 0$, which would be an infinite integral gain $K_i = K_p / T_i$ (g
 was recorded on 2026-12-09 from this crate's own output and is reproduced by
 `the_bindings_emit_the_l4_record_156.rs` and by both bindings. On the same date
 `compile-retired-param.json` stopped being producible: its one cause, a PID asking for the ideal
-form, now compiles. It is kept, and tested against the mapping directly, until gsim-core#185
-decides whether the code is retired.
+form, now compiles. It is kept deliberately, as the stated exception above (gsim-core#185).
 
 ## Status
 

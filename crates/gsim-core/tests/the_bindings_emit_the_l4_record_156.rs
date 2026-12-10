@@ -246,9 +246,9 @@ fn an_ideal_pid_with_no_integral_time_produces_the_recorded_compile_record() {
 ///
 /// Built from the error directly rather than by compiling a sheet: since gsim-core#127 both of
 /// a PID's forms compile, `spec::RETIRED_PARAMS` is empty, and no sheet can provoke this
-/// refusal. The fixture and the code are kept because two consumers test against them and
-/// removing a code is a `schema_version` bump -- gsim-core#185 decides. Until then this pins
-/// that the mapping and the recorded bytes still agree.
+/// refusal. The fixture and the code are kept deliberately as the place the next retired
+/// parameter goes (gsim-core#185), so the fixture illustrates a shape; this pins that the
+/// mapping and those bytes still agree.
 #[test]
 fn the_retired_parameter_record_still_maps_to_its_recorded_shape() {
     let refusal = CompileError::RetiredParam(Box::new(RetiredValue {
