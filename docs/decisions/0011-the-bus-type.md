@@ -225,8 +225,8 @@ are **real diagnostics**, never panics. Six codes in the `compile` stage of the 
 Each fills `where.blocks` with the offending block — two blocks where the refusal is about a
 relationship — so an editor can outline what the user drew.
 `docs/contract/fixtures/compile-unknown-bus-member.json` records the undeclared-member case as
-bytes, and `scripts/check-diagnostic-codes.sh` is what proves the vocabulary and what is raised
-are the same list.
+bytes, and `crates/gsim-core/tests/codes_json_is_generated_206.rs` is what proves the vocabulary
+and what is raised are the same list (it generates `codes.json` from the mapping, gsim-core#206).
 
 A member with **no driver** is not in that table on purpose: it is the existing
 `unconnected-ref`, reported on the creator's own pin, and only when something selects that

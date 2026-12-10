@@ -17,4 +17,6 @@ their own implementations. gsim-core#157 moves them here, for the reason
 can prove it wrong, and a contract kept inside one consumer becomes a description of that
 consumer.
 
-`scripts/check-diagnostic-codes.sh` proves the L4 half.
+The L4 half is proven by `crates/gsim-core/tests/codes_json_is_generated_206.rs` (the published
+codes are the ones raised) and `scripts/check-diagnostic-codes.sh` (the fixtures match the codes,
+and no code is declared by two producers).

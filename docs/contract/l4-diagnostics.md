@@ -52,12 +52,29 @@ and `hint` are present when the producer has something to put in them.
 Rewording a message is **never** a breaking change. Changing a code **always** is. A consumer that
 branches on message text is outside the contract and will break without warning.
 
-The vocabulary is in [`codes.json`](codes.json), and it is **derived, never invented**: it is
-re-extracted by `scripts/check-diagnostic-codes.sh` from the one mapping both bindings read —
-`crates/gsim-core/src/diagnostic.rs` — which fails when a variant gains a code the contract was
-not told about, and equally when the contract lists a code that nothing raises. That mapping is
-one exhaustive `match` per error type with no `_` arm, so a new variant with no code is a
-compile error rather than a diagnostic reading `unknown`.
+The vocabulary is **derived, never invented**, and **each producer owns its part**:
+
+- **Every producer publishes the codes it raises, and only those**, in a codes file generated from
+  its own code. A committed file that differs from what the code generates fails that producer's
+  CI.
+  - `gsim-core`: [`codes.json`](codes.json), the `build` and `compile` stages. It is generated
+    from the one mapping both bindings read, `crates/gsim-core/src/diagnostic.rs`, by
+    `crates/gsim-core/tests/codes_json_is_generated_206.rs`, which `cargo test` runs. That
+    mapping is one exhaustive `match` per error type with no `_` arm, so a new variant with no
+    code is a compile error rather than a diagnostic reading `unknown`.
+  - `general-simulator`: the codes file in its own `docs/contract/`, for the codes the engine
+    raises; the owner's decision on general-simulator#195 (2026-12-10) puts its CLI's own
+    failures there too, because the CLI and the engine are one program. It is gated in that
+    repository.
+- **The full vocabulary is the union of the producers' files, and no code is in two of them.**
+  A producer never copies another's codes: a copy is a second place to update and the first
+  thing to go stale. `scripts/check-diagnostic-codes.sh` fails here when a code is declared by
+  two producers, reading `general-simulator`'s file from its default branch in CI.
+- **A consumer reads every producer's file** and takes the union. Nothing tells it a code that is
+  in none of them, which is what rule 4 is for.
+
+<!-- anchored: crates/gsim-core/tests/codes_json_is_generated_206.rs :: fn the_committed_codes_json_is_the_generated_one -->
+<!-- anchored: .github/workflows/ci.yml :: general-simulator/main/docs/contract/solve-codes.json -->
 
 ### 2. `where` is in document terms when the producer knows them, netlist terms otherwise
 
@@ -110,7 +127,7 @@ can kill its subject is not a report.
 
 ## `schema_version`
 
-[`codes.json`](codes.json) carries `schema_version`. It changes when, and only when, an existing
+Each producer's codes file carries `schema_version`. It changes when, and only when, an existing
 consumer would be wrong to keep reading as before:
 
 | Change | Version |
@@ -118,10 +135,17 @@ consumer would be wrong to keep reading as before:
 | A new code is added to a stage | unchanged — rule 4 covers it |
 | A new optional field appears in `where`, `when` or at top level | unchanged |
 | A code is **removed** or **respelled** | **bump** |
+| A code moves to another producer's file, or a file stops listing a producer's codes | **bump** |
 | A field stops being optional, or changes meaning | **bump** |
 | A severity or stage value is added | **bump** — consumers switch exhaustively on these |
 
 A consumer reads `schema_version` and refuses a major it does not know, rather than guessing.
+
+[`codes.json`](codes.json) is at **2** since gsim-core#206 (2026-12-10). Version 1 called it the
+whole vocabulary and carried a hand copy of `general-simulator`'s `solve`, `parse` and `io`
+codes; version 2 lists only the codes `gsim-core` raises. No code left the vocabulary, but a
+consumer that kept reading this one file as all of it would now treat every engine code as
+unknown, which is the table's test for a bump.
 
 ## The fixtures are the contract
 
@@ -150,8 +174,12 @@ handling `retired-param` render correctly, and removing the code instead would b
 therefore **illustrates the shape** of that refusal; it does not record something a producer emits
 today. It is pinned by building the variant directly
 (`the_retired_parameter_record_still_maps_to_its_recorded_shape`), which proves the mapping and
-nothing more. The exception is this code's alone; another producer-less code would need its own
-decision.
+nothing more. Since `codes.json` is generated (gsim-core#206), the code stays in it because the
+mapping arm for `CompileError::RetiredParam` stays, and
+`the_deliberately_kept_retired_param_is_still_declared` fails if it goes. The exception is this
+code's alone; another producer-less code would need its own decision.
+
+<!-- anchored: crates/gsim-core/tests/codes_json_is_generated_206.rs :: fn the_deliberately_kept_retired_param_is_still_declared -->
 
 <!-- anchored: crates/gsim-core/src/compile/spec.rs :: pub const RETIRED_PARAMS -->
 <!-- anchored: crates/gsim-core/src/compile/mod.rs :: RetiredParam(Box<RetiredValue>) -->
@@ -195,8 +223,9 @@ implementation is in the other repositories of the same milestone: general-simul
 #188 (the engine), omni-schematics#356 and gsim-tools#27 (the consumers stop guessing).
 
 The `solve`, `parse` and `io` vocabularies are **settled and gated, in `general-simulator`**,
-which owns `DaeError`. It declares them in its own `docs/contract/solve-codes.json` and holds
-itself to them with its own `scripts/check-diagnostic-codes.sh`.
+which owns `DaeError`. It declares them in the codes file in its own `docs/contract/` and holds
+itself to them in its own CI. Until gsim-core#206 (2026-12-10) `codes.json` here carried a copy
+of them; it no longer does (see rule 1).
 
 Three corrections came out of that work, and they are the argument for deriving a vocabulary from
 code rather than reading it off a list:

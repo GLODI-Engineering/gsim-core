@@ -309,9 +309,18 @@ jobs:
       - uses: actions/checkout@v4
       - run: ./scripts/check-anchored-statements.sh
 
+  # That docs/contract/codes.json is what this crate raises is a `cargo test` in the Rust job
+  # (`codes_json_is_generated_206`). This is the part that needs the other producer: the
+  # vocabulary is the union of every producer's own codes file, with no code in two of them, and
+  # the contract's fixtures record codes from both. The engine's file is read from its default
+  # branch, like `rating-vocabulary-drift` above, so an overlap goes red when it appears.
   diagnostic-codes:
-    name: The diagnostic vocabulary is the one the bindings raise
+    name: The fixtures match the producers' codes, and no code has two owners
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: ./scripts/check-diagnostic-codes.sh
+      - name: Fetch general-simulator's published codes
+        run: |
+          curl -fsSL -o engine-codes.json \
+            https://raw.githubusercontent.com/GLODI-Engineering/general-simulator/main/docs/contract/solve-codes.json
+      - run: ./scripts/check-diagnostic-codes.sh --producer engine-codes.json
