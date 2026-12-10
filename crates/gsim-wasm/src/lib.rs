@@ -533,7 +533,8 @@ fn declare_bus_type_impl(
 /// **Shared JSON contract** (identical to `gsim-py`'s `declare_bus_type`): `members_json` is a
 /// JSON array of member names, kept in the order given -- the order a `routing.bus_creator`'s
 /// `in0`..`in{n-1}` pins are read in. A second declaration of the same name throws with the
-/// stage-`build` record `duplicate` on the `Error`'s `diagnostic`, as `addModelParam` does.
+/// stage-`build` record `duplicate-bus-type` on the `Error`'s `diagnostic`, as `addModelParam`
+/// does with `duplicate-param`.
 /// The members are not checked here: a blank or repeated one is the compile-time refusal
 /// `invalid-bus-type`, the same split `ModelBuilder::declare_bus_type` makes.
 #[wasm_bindgen(js_name = declareBusType)]
@@ -1178,7 +1179,7 @@ mod tests {
         let model = declare_bus_type_impl(&model, "meas", r#"["v", "i"]"#).unwrap();
         let record = record_of(declare_bus_type_impl(&model, "meas", r#"["x"]"#).unwrap_err());
         assert_eq!(record["stage"], "build", "{record}");
-        assert_eq!(record["code"], "duplicate", "{record}");
+        assert_eq!(record["code"], "duplicate-bus-type", "{record}");
     }
 
     #[test]
@@ -1390,7 +1391,10 @@ mod tests {
         let err = connect_impl(&model_json, &from, &to, "physical-electrical", &opts, None)
             .unwrap_err()
             .to_string();
-        assert!(err.contains("duplicate id"));
+        assert!(
+            err.contains("a wire with id 'w1' already exists"),
+            "got: {err}"
+        );
     }
 
     // --- load_document / save_document ---
@@ -1537,7 +1541,10 @@ mod tests {
         let err = add_subckt_def_impl(&model, LEAF_DEF)
             .unwrap_err()
             .to_string();
-        assert!(err.contains("duplicate id 'leaf'"), "got: {err}");
+        assert!(
+            err.contains("subcircuit definition with id 'leaf' already exists"),
+            "got: {err}"
+        );
     }
 
     #[test]

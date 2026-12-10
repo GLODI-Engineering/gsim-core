@@ -23,7 +23,21 @@ pub const SUBCKT_INSTANCE_TYPE: &str = "spice-subckt.instance";
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum BuilderError {
+    /// A block id already on the sheet (`add_block`, and `instantiate_subckt`, whose instance is
+    /// a block).
+    ///
+    /// Until gsim-core#163 this also covered the four other kinds of id below, and its L4
+    /// record put every one of them in `where.blocks`, so a caller told "duplicate" for a
+    /// definition looked for a block that did not exist.
     DuplicateId(String),
+    /// A `SubcktDef` id already in the model (`add_subckt_def`, #163).
+    DuplicateSubcktDef(String),
+    /// A sheet parameter name already in `model.params` (`add_model_param`, #163).
+    DuplicateParam(String),
+    /// A bus type name already in `model.bus_types` (`declare_bus_type`, #163).
+    DuplicateBusType(String),
+    /// A wire id already on the sheet (`connect` with an explicit id, #163).
+    DuplicateWireId(String),
     DanglingWire {
         block: String,
     },
@@ -74,6 +88,16 @@ impl std::fmt::Display for BuilderError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             BuilderError::DuplicateId(id) => write!(f, "duplicate id '{id}'"),
+            BuilderError::DuplicateSubcktDef(id) => {
+                write!(f, "a subcircuit definition with id '{id}' already exists")
+            }
+            BuilderError::DuplicateParam(name) => {
+                write!(f, "a sheet parameter named '{name}' already exists")
+            }
+            BuilderError::DuplicateBusType(name) => {
+                write!(f, "a bus type named '{name}' already exists")
+            }
+            BuilderError::DuplicateWireId(id) => write!(f, "a wire with id '{id}' already exists"),
             BuilderError::DanglingWire { block } => {
                 write!(f, "wire references unknown block '{block}'")
             }
@@ -412,7 +436,7 @@ impl ModelBuilder {
         }
         let id = checked.id;
         if self.get_subckt_def(&id).is_some() {
-            return Err(BuilderError::DuplicateId(id));
+            return Err(BuilderError::DuplicateSubcktDef(id));
         }
         self.model.subckt_defs.push(def);
         if let Err(e) = check_no_cyclic_defs(&self.model.subckt_defs) {
@@ -515,7 +539,7 @@ impl ModelBuilder {
     ) -> Result<(), BuilderError> {
         let name = name.into();
         if self.model.params.iter().any(|p| p.name == name) {
-            return Err(BuilderError::DuplicateId(name));
+            return Err(BuilderError::DuplicateParam(name));
         }
         self.model.params.push(super::model::ModelParam {
             name,
@@ -544,7 +568,7 @@ impl ModelBuilder {
     ) -> Result<(), BuilderError> {
         let bus = super::model::BusType::new(name, members);
         if self.model.bus_types.iter().any(|b| b.name == bus.name) {
-            return Err(BuilderError::DuplicateId(bus.name));
+            return Err(BuilderError::DuplicateBusType(bus.name));
         }
         self.model.bus_types.push(bus);
         Ok(())
@@ -645,7 +669,7 @@ impl ModelBuilder {
         let id = match opts.id {
             Some(id) => {
                 if self.has_wire_id(&id) {
-                    return Err(BuilderError::DuplicateId(id));
+                    return Err(BuilderError::DuplicateWireId(id));
                 }
                 id
             }
@@ -857,7 +881,7 @@ mod tests {
         let mut b = ModelBuilder::new("m", "M", 10);
         assert_eq!(b.add_subckt_def(two_pin_def("leaf")).unwrap(), "leaf");
         let err = b.add_subckt_def(two_pin_def("leaf")).unwrap_err();
-        assert_eq!(err, BuilderError::DuplicateId("leaf".to_string()));
+        assert_eq!(err, BuilderError::DuplicateSubcktDef("leaf".to_string()));
         assert_eq!(b.model().subckt_defs.len(), 1);
     }
 
