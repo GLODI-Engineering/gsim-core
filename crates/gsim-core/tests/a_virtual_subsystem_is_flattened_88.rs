@@ -12,7 +12,7 @@
 //!
 //! Refusals are matched by their L4 `code`, the API a consumer branches on.
 
-use gsim_core::compile::{compile, spec};
+use gsim_core::compile::{compile, spec, CompileError};
 use gsim_core::diagnostic::Diagnostic;
 use gsim_core::document::GsimSchDocument;
 use serde_json::{json, Value};
@@ -429,6 +429,92 @@ fn a_goto_with_no_visibility_is_local_as_the_library_declares() {
     netlist(&model);
     group(&mut model, &["from1", "gain2"], "sub1");
     assert_eq!(refusal(&model), "unresolved-from-tag");
+}
+
+// --- gsim-core#188: two candidates are refused, not tie-broken -----------------------------
+
+/// `model` with a second chain sending on tag `"Y"`: `step2` into `goto2` (at `visibility`),
+/// and `from2` into `gain3`. Its gain is 4 and its driver is `step2`, so a netlist says which
+/// Goto each `From` bound to: `gain2 ... in=integ1` is the first pair, `gain3 ... in=step2`
+/// the second.
+fn with_second_pair(mut model: Value, visibility: &str) -> Value {
+    let blocks = model["blocks"].as_array_mut().unwrap();
+    blocks.push(block(
+        "step2",
+        "signal.step",
+        "signal-flow",
+        "signal",
+        json!({ "t_step": 2e-3, "before": 0.0, "after": 1.0 }),
+    ));
+    blocks.push(block(
+        "goto2",
+        "routing.goto",
+        "routing",
+        "signal",
+        json!({ "tag": "Y", "visibility": visibility }),
+    ));
+    blocks.push(block(
+        "from2",
+        "routing.from",
+        "routing",
+        "signal",
+        json!({ "tag": "Y" }),
+    ));
+    blocks.push(block(
+        "gain3",
+        "control.gain",
+        "signal-flow",
+        "signal",
+        json!({ "k": 4.0 }),
+    ));
+    let wires = model["wires"].as_array_mut().unwrap();
+    wires.push(wire("w9", ("step2", "out"), ("goto2", "in"), "signal"));
+    wires.push(wire("w10", ("from2", "out"), ("gain3", "in"), "signal"));
+    model
+}
+
+#[test]
+fn local_pairs_on_one_tag_at_two_levels_each_bind_their_own_goto() {
+    // Flat, the two pairs share the one top level, so each From sees both Gotos.
+    let flat = with_second_pair(flat_sheet("local"), "local");
+    assert_eq!(refusal(&flat), "ambiguous-from-tag");
+
+    // Grouped, each level resolves its own `local` tag and neither sees the other's.
+    let mut model = flat;
+    group(&mut model, &["step2", "goto2", "from2", "gain3"], "sub1");
+    let netlist = netlist(&model);
+    assert!(
+        netlist.contains("gain2 kind=gain k=3 in=integ1\n"),
+        "{netlist}"
+    );
+    assert!(
+        netlist.contains("gain3 kind=gain k=4 in=step2\n"),
+        "{netlist}"
+    );
+}
+
+#[test]
+fn a_from_that_sees_a_global_and_a_scoped_goto_on_its_tag_is_refused_not_tie_broken() {
+    // The #188 example: a `global` "Y" at the top level and a `scoped` "Y" in `sub1`, with a
+    // From inside `sub1`. §10.1's old "nearest enclosing" prose would bind it to the scoped
+    // one; the owner's decision is that two visible candidates are an error.
+    let mut model = with_second_pair(flat_sheet("global"), "scoped");
+    group(&mut model, &["step2", "goto2", "from2", "gain3"], "sub1");
+    let text = json!({ "schema_version": 2, "model": model }).to_string();
+    let doc = GsimSchDocument::from_json(&text).unwrap();
+    match compile(&doc.model, "general-simulator") {
+        Err(CompileError::AmbiguousFromTag {
+            block,
+            tag,
+            candidates,
+        }) => {
+            assert_eq!(block, "from2");
+            assert_eq!(tag, "Y");
+            assert_eq!(candidates, ["goto1", "goto2"]);
+        }
+        other => panic!("expected ambiguous-from-tag on from2, got {other:?}"),
+    }
+    assert_eq!(refusal(&model), "ambiguous-from-tag");
 }
 
 // --- What flattening refuses, by name ------------------------------------------------------
