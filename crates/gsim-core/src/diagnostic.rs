@@ -528,6 +528,16 @@ fn compile_known(e: &CompileError) -> Known {
                 ("block_in", json!(block_in)),
             ]),
         ),
+        CompileError::UnknownPort {
+            block,
+            r#type,
+            port,
+            declared,
+        } => known(
+            "unknown-port",
+            at_port(block, port),
+            fields([("type", json!(r#type)), ("declared", json!(declared))]),
+        ),
         CompileError::SubsystemUnknownPort { block, port } => known(
             "subsystem-unknown-port",
             at_block(block),

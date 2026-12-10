@@ -273,6 +273,18 @@ pub enum CompileError {
         first: String,
         second: String,
     },
+    /// A wire on a port the block's library entry does not declare (gsim-core#201).
+    ///
+    /// Raised today for a ground block, the one place the compiler used to accept any port name:
+    /// every endpoint on a `routing.ground` was taken as node 0, so `gnd.p` or `gnd.zz` compiled
+    /// while the editor's port check refused the same wire. `declared` is what the library
+    /// lists for `type`, so the fix can be read off the record.
+    UnknownPort {
+        block: String,
+        r#type: String,
+        port: String,
+        declared: Vec<String>,
+    },
     /// A wire on a virtual subsystem's port that its `subsystem.ports` does not declare
     /// (§11.3). Flattened, the wire would land on a block that no longer exists.
     SubsystemUnknownPort {
@@ -714,6 +726,16 @@ impl std::fmt::Display for CompileError {
             } => write!(
                 f,
                 "wire '{wire}' in {wire_in} connects to block '{block}', which is in {block_in} -- a wire may only connect blocks at its own level, and only a subsystem's ports cross its boundary (§11.3)"
+            ),
+            CompileError::UnknownPort {
+                block,
+                r#type,
+                port,
+                declared,
+            } => write!(
+                f,
+                "a wire lands on port '{port}' of block '{block}', which its type '{type}' does not declare (declared: {})",
+                declared.join(", ")
             ),
             CompileError::SubsystemUnknownPort { block, port } => write!(
                 f,
@@ -1171,13 +1193,36 @@ pub struct CompileContext<'a> {
 /// Block types that only *name* the reference net rather than emitting anything.
 const GROUND_TYPES: &[&str] = &["routing.ground", "physical_electrical.ground"];
 
-fn reference_endpoints(blocks: &[Block], wires: &[Wire], model: &Model) -> Vec<Endpoint> {
+/// Every endpoint that is node 0: each wire end on a ground block, and each wire assigned to a
+/// `nets[]` entry marked `is_reference`.
+///
+/// A wire end on a ground block counts only at a port the library declares for that type; any
+/// other name is [`CompileError::UnknownPort`] (gsim-core#201). Before that, every endpoint on a
+/// ground was taken as node 0 whatever port it named, so `gnd.p` compiled while the editor's
+/// port check refused it. A ground type the library does not describe is not checked, since
+/// there is no declaration to check against.
+fn reference_endpoints(
+    blocks: &[Block],
+    wires: &[Wire],
+    model: &Model,
+) -> Result<Vec<Endpoint>, CompileError> {
     let mut eps: Vec<Endpoint> = Vec::new();
     for b in blocks {
         if GROUND_TYPES.contains(&b.r#type.as_str()) {
+            let declared = library::declared_ports(&b.r#type);
             for w in wires {
                 for ep in [&w.from, &w.to] {
                     if ep.block == b.id {
+                        if let Some(declared) = &declared {
+                            if !declared.contains(&ep.port.as_str()) {
+                                return Err(CompileError::UnknownPort {
+                                    block: b.id.clone(),
+                                    r#type: b.r#type.clone(),
+                                    port: ep.port.clone(),
+                                    declared: declared.iter().map(|p| p.to_string()).collect(),
+                                });
+                            }
+                        }
                         eps.push(ep.clone());
                     }
                 }
@@ -1198,7 +1243,7 @@ fn reference_endpoints(blocks: &[Block], wires: &[Wire], model: &Model) -> Vec<E
             }
         }
     }
-    eps
+    Ok(eps)
 }
 
 fn build_scope<'a>(
@@ -1209,7 +1254,7 @@ fn build_scope<'a>(
     parents: &hierarchy::Parents,
     notes: &mut Vec<String>,
 ) -> Result<Scope<'a>, CompileError> {
-    let refs = reference_endpoints(blocks, wires, model);
+    let refs = reference_endpoints(blocks, wires, model)?;
     let scope_label = def.map(|d| d.id.as_str()).unwrap_or("<top level>");
     if refs.is_empty() && def.is_none() && !wires.is_empty() {
         notes.push(format!(

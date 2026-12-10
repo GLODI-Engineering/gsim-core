@@ -1112,11 +1112,11 @@ mod tests {
             ),
             (
                 r#"{"block":"L1","port":"n"}"#,
-                r#"{"block":"gnd","port":"p"}"#,
+                r#"{"block":"gnd","port":"gnd"}"#,
             ),
             (
                 r#"{"block":"Vin","port":"n"}"#,
-                r#"{"block":"gnd","port":"p"}"#,
+                r#"{"block":"gnd","port":"gnd"}"#,
             ),
         ] {
             let conn: Value = serde_json::from_str(
@@ -1605,7 +1605,7 @@ mod tests {
                 &connect(
                     &model,
                     &format!(r#"{{"block":"R1","port":"{port}"}}"#),
-                    r#"{"block":"gnd","port":"p"}"#,
+                    r#"{"block":"gnd","port":"gnd"}"#,
                     "physical-electrical",
                     "{}",
                     None,

@@ -155,8 +155,8 @@ def build():
 
     model = elec(model, ("Vin", "p"), ("X1", "p"), net="VIN")
     model = elec(model, ("X1", "n"), ("X2", "p"), net="MID")
-    model = elec(model, ("X2", "n"), ("gnd", "p"))
-    model = elec(model, ("Vin", "n"), ("gnd", "p"))
+    model = elec(model, ("X2", "n"), ("gnd", "gnd"))
+    model = elec(model, ("Vin", "n"), ("gnd", "gnd"))
     return model
 
 

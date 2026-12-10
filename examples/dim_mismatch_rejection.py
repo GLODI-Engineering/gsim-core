@@ -252,7 +252,7 @@ def check_the_wire_is_accepted_and_the_circuit_is_refused(model):
     model = connect(model, ("C1", "out"), ("K1", "in"), "signal")
     model = connect(model, ("K1", "out"), ("S2P", "in"), "signal")
     accepted = connect(model, ("S2P", "out"), ("R1", "p"), "physical-electrical")
-    accepted = connect(accepted, ("R1", "n"), ("gnd", "p"), "physical-electrical")
+    accepted = connect(accepted, ("R1", "n"), ("gnd", "gnd"), "physical-electrical")
     assert len(json.loads(accepted)["wires"]) == 4
 
     # It round-trips through real schema validation: the document is well-formed, and the
@@ -276,8 +276,8 @@ def check_the_wire_is_accepted_and_the_circuit_is_refused(model):
     # And the chain that does not drive the resistor through the converter compiles: Vdc
     # drives it, and the converter is left for something to read by name.
     good = connect(model, ("Vdc", "p"), ("R1", "p"), "physical-electrical", contracts=None)
-    good = connect(good, ("R1", "n"), ("gnd", "p"), "physical-electrical", contracts=None)
-    good = connect(good, ("Vdc", "n"), ("gnd", "p"), "physical-electrical", contracts=None)
+    good = connect(good, ("R1", "n"), ("gnd", "gnd"), "physical-electrical", contracts=None)
+    good = connect(good, ("Vdc", "n"), ("gnd", "gnd"), "physical-electrical", contracts=None)
     for block in ("C3", "K3"):
         good = json.dumps(json.loads(gsim_py.remove_block(good, block)))
     netlist = json.loads(gsim_py.compile(good, "general-simulator"))["netlist"]

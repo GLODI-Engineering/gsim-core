@@ -240,6 +240,32 @@ pub fn port_domain(type_name: &str, port: &str) -> Option<&'static str> {
     None
 }
 
+/// The fixed port ids the library declares for a component, in declaration order.
+///
+/// `None` when the component is unrecognised or declares a variadic group, because then the
+/// list is not the whole answer and a caller must not treat an absent id as undeclared. Used to
+/// refuse a wire on a ground block's undeclared port (gsim-core#201).
+pub fn declared_ports(type_name: &str) -> Option<Vec<&'static str>> {
+    let component = find_component(type_name)?;
+    let groups = component.presentation.get("ports")?;
+    if ["variadic_inputs", "variadic_outputs"]
+        .iter()
+        .any(|g| groups.get(*g).is_some_and(|v| !v.is_null()))
+    {
+        return None;
+    }
+    let mut ids = Vec::new();
+    for group in ["inputs", "outputs"] {
+        if let Some(list) = groups.get(group).and_then(|g| g.as_array()) {
+            ids.extend(
+                list.iter()
+                    .filter_map(|p| p.get("id").and_then(|v| v.as_str())),
+            );
+        }
+    }
+    Some(ids)
+}
+
 /// [`catalog`] as JSON.
 pub fn catalog_json() -> String {
     serde_json::to_string_pretty(&catalog()).expect("Catalog serialises")

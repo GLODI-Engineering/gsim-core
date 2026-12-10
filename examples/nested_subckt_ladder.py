@@ -143,12 +143,12 @@ def build():
     model = instantiate(model, "stage", "X2", (260, 60))
 
     model = elec(model, ("Vin", "p"), ("X1", "a"), net="VIN")
-    model = elec(model, ("Vin", "n"), ("gnd", "p"))
+    model = elec(model, ("Vin", "n"), ("gnd", "gnd"))
     model = elec(model, ("X1", "b"), ("X2", "a"), net="MID")
     model = elec(model, ("X2", "b"), ("Rload", "p"), net="VOUT")
-    model = elec(model, ("Rload", "n"), ("gnd", "p"))
-    model = elec(model, ("X1", "g"), ("gnd", "p"))
-    model = elec(model, ("X2", "g"), ("gnd", "p"))
+    model = elec(model, ("Rload", "n"), ("gnd", "gnd"))
+    model = elec(model, ("X1", "g"), ("gnd", "gnd"))
+    model = elec(model, ("X2", "g"), ("gnd", "gnd"))
     return model
 
 

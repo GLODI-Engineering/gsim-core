@@ -36,9 +36,9 @@ fn sheet(initial_conditions: Value) -> Model {
           { "id": "w2", "kind": "physical-electrical", "net": "OUT",
             "from": { "block": "R1", "port": "n" }, "to": { "block": "C1", "port": "p" } },
           { "id": "w3", "kind": "physical-electrical", "net": "",
-            "from": { "block": "C1", "port": "n" }, "to": { "block": "GND", "port": "p" } },
+            "from": { "block": "C1", "port": "n" }, "to": { "block": "GND", "port": "gnd" } },
           { "id": "w4", "kind": "physical-electrical", "net": "",
-            "from": { "block": "V1", "port": "n" }, "to": { "block": "GND", "port": "p" } }
+            "from": { "block": "V1", "port": "n" }, "to": { "block": "GND", "port": "gnd" } }
         ]
       }
     });

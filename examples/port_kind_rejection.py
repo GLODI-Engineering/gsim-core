@@ -155,8 +155,8 @@ def check_the_correct_wiring_still_compiles(model):
     # Electrical loop, all one domain.
     model = connect(model, ("Vin", "p"), ("R1", "p"), "physical-electrical")
     model = connect(model, ("R1", "n"), ("C1", "p"), "physical-electrical")
-    model = connect(model, ("C1", "n"), ("gnd", "p"), "physical-electrical")
-    model = connect(model, ("Vin", "n"), ("gnd", "p"), "physical-electrical")
+    model = connect(model, ("C1", "n"), ("gnd", "gnd"), "physical-electrical")
+    model = connect(model, ("Vin", "n"), ("gnd", "gnd"), "physical-electrical")
     # Thermal branch, all one domain -- and note it is a *different* domain in the same
     # document, wired without complaint because it never crosses.
     model = connect(model, ("Rth", "b"), ("Cth", "a"), "physical-thermal")

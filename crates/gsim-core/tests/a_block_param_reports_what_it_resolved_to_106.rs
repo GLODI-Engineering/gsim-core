@@ -43,9 +43,9 @@ fn sheet(params: serde_json::Value, r2: serde_json::Value) -> Model {
            "waypoints": [], "pinned": false, "net": null, "kind": "physical-electrical"},
           {"id": "w2", "from": {"block": "R1", "port": "n"}, "to": {"block": "R2", "port": "p"},
            "waypoints": [], "pinned": false, "net": "MID", "kind": "physical-electrical"},
-          {"id": "w3", "from": {"block": "R2", "port": "n"}, "to": {"block": "GND", "port": "p"},
+          {"id": "w3", "from": {"block": "R2", "port": "n"}, "to": {"block": "GND", "port": "gnd"},
            "waypoints": [], "pinned": false, "net": null, "kind": "physical-electrical"},
-          {"id": "w4", "from": {"block": "V1", "port": "n"}, "to": {"block": "GND", "port": "p"},
+          {"id": "w4", "from": {"block": "V1", "port": "n"}, "to": {"block": "GND", "port": "gnd"},
            "waypoints": [], "pinned": false, "net": null, "kind": "physical-electrical"}
         ],
         "nets": [], "lines": [],

@@ -123,14 +123,14 @@ def build():
     # wire), and dropping these names would leave the netlist correct and unreadable rather
     # than wrong.
     model = wire(model, ("Vdc", "p"), ("DSW", "d"), e, net="VDCP")
-    model = wire(model, ("Vdc", "n"), ("gnd", "p"), e)
+    model = wire(model, ("Vdc", "n"), ("gnd", "gnd"), e)
     model = wire(model, ("DSW", "s"), ("Dfw", "k"), e, net="SW")
-    model = wire(model, ("Dfw", "a"), ("gnd", "p"), e)
+    model = wire(model, ("Dfw", "a"), ("gnd", "gnd"), e)
     model = wire(model, ("DSW", "s"), ("Lf", "p"), e)
     model = wire(model, ("Lf", "n"), ("Cf", "p"), e, net="VOUT")
-    model = wire(model, ("Cf", "n"), ("gnd", "p"), e)
+    model = wire(model, ("Cf", "n"), ("gnd", "gnd"), e)
     model = wire(model, ("Lf", "n"), ("Rload", "p"), e)
-    model = wire(model, ("Rload", "n"), ("gnd", "p"), e)
+    model = wire(model, ("Rload", "n"), ("gnd", "gnd"), e)
 
     # -- control loop ---------------------------------------------------------
     model = add(model, "VSENSE", "converter.phys2sig", "converter", (460, 60), {})

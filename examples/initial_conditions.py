@@ -102,8 +102,8 @@ def build():
     model = add_block(model, "R1", "passive.resistor", "physical-network", "electrical",
                       (100, 0), {"R": R_DISCHARGE})
     model = wire(model, ("C1", "p"), ("R1", "p"), "physical-electrical", net="A")
-    model = wire(model, ("C1", "n"), ("gnd", "p"), "physical-electrical")
-    model = wire(model, ("R1", "n"), ("gnd", "p"), "physical-electrical")
+    model = wire(model, ("C1", "n"), ("gnd", "gnd"), "physical-electrical")
+    model = wire(model, ("R1", "n"), ("gnd", "gnd"), "physical-electrical")
 
     # An inductor carrying current, decaying through a resistor.
     model = add_block(model, "L1", "passive.inductor", "physical-network", "electrical",
@@ -111,8 +111,8 @@ def build():
     model = add_block(model, "R2", "passive.resistor", "physical-network", "electrical",
                       (100, 120), {"R": R_DECAY})
     model = wire(model, ("L1", "p"), ("R2", "p"), "physical-electrical", net="B")
-    model = wire(model, ("L1", "n"), ("gnd", "p"), "physical-electrical")
-    model = wire(model, ("R2", "n"), ("gnd", "p"), "physical-electrical")
+    model = wire(model, ("L1", "n"), ("gnd", "gnd"), "physical-electrical")
+    model = wire(model, ("R2", "n"), ("gnd", "gnd"), "physical-electrical")
 
     # An integrator that starts part-way and is clamped.
     model = add_block(model, "src1", "signal.step", "signal-flow", "control", (0, 240),
