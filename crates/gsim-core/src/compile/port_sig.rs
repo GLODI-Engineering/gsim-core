@@ -6,6 +6,11 @@
 //! from them (#64). This module is the one definition of what a signature may say, so that the
 //! catalogue guard and any consumer agree on it.
 //!
+//! A consumer reads it through [`resolve`] (one signature) and [`block_port_sigs`] (every
+//! signature a component declares), which both bindings expose as `port_sig`/`port_sigs`
+//! (`portSig`/`portSigs` in wasm, gsim-core#203): each signature comes back parsed into its form
+//! and the names it refers to, with the width the block's parameters give where they give one.
+//!
 //! The closed vocabulary, each form a [`PortSig`] variant:
 //!
 //! | Form | Meaning | Allowed on |
@@ -23,9 +28,12 @@
 //! emit one vector signal as wide as their `c` matrix has rows (`TypeSpec::vector_output`).
 //! `shape(c)` would say `[rows, cols]`, which is not what they emit.
 
+use std::collections::BTreeMap;
+
+use serde::Serialize;
 use serde_json::{Map, Value};
 
-use super::library::Component;
+use super::library::{find_component, Component};
 
 /// One parsed port signature. See the module header for the vocabulary.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,6 +142,98 @@ impl PortSig {
             _ => None,
         }
     }
+}
+
+impl PortSig {
+    /// The form's name as the vocabulary spells it: `literal`, `inherit`, `from`, `sum`,
+    /// `partition`, `shape`, `rows` or `bus`.
+    pub fn form(&self) -> &'static str {
+        match self {
+            PortSig::Literal(_) => "literal",
+            PortSig::Inherit => "inherit",
+            PortSig::From(_) => "from",
+            PortSig::Sum(_) => "sum",
+            PortSig::Partition { .. } => "partition",
+            PortSig::Shape(_) => "shape",
+            PortSig::Rows(_) => "rows",
+            PortSig::Bus => "bus",
+        }
+    }
+
+    /// The port this form reads (`from`, `partition`), or the port group (`sum`, as `in*`).
+    pub fn port(&self) -> Option<&str> {
+        match self {
+            PortSig::From(port) | PortSig::Sum(port) | PortSig::Partition { port, .. } => {
+                Some(port)
+            }
+            _ => None,
+        }
+    }
+
+    /// The block parameter this form reads (`partition`, `shape`, `rows`).
+    pub fn param(&self) -> Option<&str> {
+        match self {
+            PortSig::Partition { param, .. } | PortSig::Shape(param) | PortSig::Rows(param) => {
+                Some(param)
+            }
+            _ => None,
+        }
+    }
+}
+
+/// One signature as a front end needs it: parsed, and resolved as far as the block alone goes
+/// (gsim-core#203).
+///
+/// The editor's signal-dimension overlay used to parse signature strings itself, and every form
+/// added here had to be taught to it by hand. With this it reads `form`, `port` and `param` and
+/// keeps only the graph walk -- `inherit`, `from`, `sum` and `partition` need the sheet's
+/// wiring, which a block on its own does not have.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ResolvedPortSig {
+    /// The signature as written.
+    pub sig: String,
+    /// [`PortSig::form`], or `None` when the string is not a form the vocabulary has.
+    pub form: Option<&'static str>,
+    /// [`PortSig::port`]; omitted when the form names none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub port: Option<String>,
+    /// [`PortSig::param`]; omitted when the form names none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub param: Option<String>,
+    /// [`PortSig::width_from_params`]: the width the block's parameters give, or `None` when
+    /// the form needs the wiring or the parameter has no honest width.
+    pub width: Option<Vec<usize>>,
+}
+
+/// Parse `sig` and resolve it against one block's `params`. Never fails: a string outside the
+/// vocabulary comes back with `form: None`.
+pub fn resolve(sig: &str, params: &Map<String, Value>) -> ResolvedPortSig {
+    let parsed = PortSig::parse(sig);
+    ResolvedPortSig {
+        sig: sig.to_string(),
+        form: parsed.as_ref().map(PortSig::form),
+        port: parsed.as_ref().and_then(|p| p.port()).map(str::to_string),
+        param: parsed.as_ref().and_then(|p| p.param()).map(str::to_string),
+        width: parsed.as_ref().and_then(|p| p.width_from_params(params)),
+    }
+}
+
+/// Every signature the library declares for `type_name` (its id, legacy type or alias),
+/// resolved against `params`, keyed as `port_sigs` keys them (`in*` covers a group).
+///
+/// `None` when the library does not describe the type; an empty map when it declares no
+/// signatures (an electrical component, say).
+pub fn block_port_sigs(
+    type_name: &str,
+    params: &Map<String, Value>,
+) -> Option<BTreeMap<String, ResolvedPortSig>> {
+    let component = find_component(type_name)?;
+    Some(
+        port_sigs_of(component)
+            .into_iter()
+            .map(|(key, sig)| (key, resolve(&sig, params)))
+            .collect(),
+    )
 }
 
 /// One signal port as the signature rules see it: its id (`<template>*` for a variadic group)

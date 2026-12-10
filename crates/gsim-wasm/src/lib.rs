@@ -248,6 +248,42 @@ pub fn resolve_params(declarations_json: &str, values_json: &str) -> Result<Stri
     resolve_params_impl(declarations_json, values_json).map_err(js_err)
 }
 
+fn port_sig_impl(sig: &str, params_json: &str) -> Result<String, String> {
+    let params: Map<String, Value> = parse_json(params_json, "params")?;
+    respond_json(&compile::port_sig::resolve(sig, &params))
+}
+
+/// One port signature, parsed and resolved against one block's parameters (gsim-core#203).
+///
+/// `params_json` is a JSON object of the block's parameter values. Returns
+/// `{"sig", "form", "port"?, "param"?, "width"}`: `form` is the vocabulary's name for the form
+/// (`literal`, `inherit`, `from`, `sum`, `partition`, `shape`, `rows`, `bus`) or `null` for a
+/// string outside it; `port`/`param` are the names the form refers to; `width` is what the
+/// parameters alone give, or `null` when the form needs the wiring. See
+/// [`gsim_core::compile::port_sig::resolve`].
+///
+/// This is what lets the editor's signal-dimension overlay stop parsing signature strings
+/// itself: each form added to the engine reached it only when someone taught a second parser
+/// by hand. Throws only for malformed `params_json`.
+#[wasm_bindgen(js_name = portSig)]
+pub fn port_sig(sig: &str, params_json: &str) -> Result<String, JsValue> {
+    port_sig_impl(sig, params_json).map_err(js_err)
+}
+
+fn port_sigs_impl(type_name: &str, params_json: &str) -> Result<String, String> {
+    let params: Map<String, Value> = parse_json(params_json, "params")?;
+    respond_json(&compile::port_sig::block_port_sigs(type_name, &params))
+}
+
+/// Every port signature the library declares for `type_name` (its id, legacy type or alias),
+/// each resolved as [`port_sig`] resolves one, as a JSON object keyed by `port_sigs` key (`in*`
+/// covers a group). `null` when the library does not describe the type. See
+/// [`gsim_core::compile::port_sig::block_port_sigs`]. Throws only for malformed `params_json`.
+#[wasm_bindgen(js_name = portSigs)]
+pub fn port_sigs(type_name: &str, params_json: &str) -> Result<String, JsValue> {
+    port_sigs_impl(type_name, params_json).map_err(js_err)
+}
+
 /// Returns a fresh, empty `Model` as JSON. Cannot fail.
 #[wasm_bindgen(js_name = newModel)]
 pub fn new_model(id: &str, name: &str, grid: i64) -> String {
@@ -1903,5 +1939,33 @@ mod tests {
         assert!(err.contains("declarations"), "got {err}");
         let err = resolve_params_impl("[]", "not json").unwrap_err();
         assert!(err.contains("values"), "got {err}");
+    }
+
+    #[test]
+    fn port_sig_parses_and_resolves_one_signature() {
+        let out: Value =
+            serde_json::from_str(&port_sig_impl("rows(c)", r#"{"c": [[1, 0], [0, 1]]}"#).unwrap())
+                .unwrap();
+        assert_eq!(
+            out,
+            json!({"sig": "rows(c)", "form": "rows", "param": "c", "width": [2]})
+        );
+        let out: Value = serde_json::from_str(&port_sig_impl("cols(c)", "{}").unwrap()).unwrap();
+        assert_eq!(out["form"], Value::Null);
+        assert!(port_sig_impl("[1]", "not json")
+            .unwrap_err()
+            .contains("params"));
+    }
+
+    #[test]
+    fn port_sigs_answers_for_a_component_and_null_for_an_unknown_one() {
+        let out: Value = serde_json::from_str(
+            &port_sigs_impl("control.state_space", r#"{"c": [[1], [1], [1]]}"#).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(out["out0"]["form"], json!("rows"));
+        assert_eq!(out["out0"]["width"], json!([3]));
+        assert_eq!(out["in*"]["width"], json!([1]));
+        assert_eq!(port_sigs_impl("no.such.type", "{}").unwrap(), "null");
     }
 }
