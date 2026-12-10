@@ -12,6 +12,18 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      release_dry_run_tag:
+        description: >-
+          Builds nothing: runs only the release step, with --dry-run, against this existing
+          tag, and prints what a tag push would have done. Empty builds the wheels as before.
+        required: false
+        default: ""
+      as_if_unreleased:
+        description: With a dry-run tag, take the create path even if its release exists.
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -19,6 +31,7 @@ permissions:
 jobs:
   build:
     name: ${{ matrix.platform.target }} on ${{ matrix.platform.runner }}
+    if: github.event_name != 'workflow_dispatch' || inputs.release_dry_run_tag == ''
     runs-on: ${{ matrix.platform.runner }}
     strategy:
       fail-fast: false
@@ -78,6 +91,7 @@ jobs:
           path: dist
 
   sdist:
+    if: github.event_name != 'workflow_dispatch' || inputs.release_dry_run_tag == ''
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -109,6 +123,9 @@ jobs:
       # Scoped to this job: the only write it performs is the release upload below.
       contents: write
     steps:
+      # Only for `scripts/release-for-tag.sh`. The script reads the tag through the API, not
+      # through this checkout, which cannot hold an annotated tag object (gsim-tools#24).
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: wheels-*
@@ -141,11 +158,34 @@ jobs:
           name: all-wheels
           path: dist
 
-      - name: Attach them to the release for this tag
+      # A bare tag push is enough on its own: the script uploads to the tag's release when one
+      # exists and creates it, from the tag's annotation, when none does (#148). It used to be
+      # a bare `gh release upload`, which cannot create a release, so every tag push failed at
+      # the end unless someone made the release by hand while the matrix was still building.
+      - name: Attach them to the release for this tag, creating it if needed
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: scripts/release-for-tag.sh "${GITHUB_REF_NAME}" dist
+
+  # The release step on its own, writing nothing, so its logic can be proven on a dispatch run
+  # rather than by cutting a tag: `gh workflow run wheels.yml --ref <branch>
+  # -f release_dry_run_tag=v0.17.0 [-f as_if_unreleased=true]`. The asset is a placeholder;
+  # what is checked is which release the tag gets and with what body.
+  release-dry-run:
+    if: github.event_name == 'workflow_dispatch' && inputs.release_dry_run_tag != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: What a push of this tag would do
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.release_dry_run_tag }}
+          AS_IF_UNRELEASED: ${{ inputs.as_if_unreleased }}
         run: |
-          # --clobber so re-running the workflow on an existing tag replaces the
-          # assets instead of failing on a name that is already there.
-          gh release upload "${GITHUB_REF_NAME}" dist/* --clobber --repo "${GITHUB_REPOSITORY}"
+          mkdir -p dist && touch dist/placeholder.whl
+          flags=(--dry-run)
+          if [ "$AS_IF_UNRELEASED" = "true" ]; then flags+=(--as-if-unreleased); fi
+          scripts/release-for-tag.sh "$TAG" dist "${flags[@]}"
