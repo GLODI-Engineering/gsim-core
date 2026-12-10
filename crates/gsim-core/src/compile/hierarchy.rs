@@ -40,9 +40,20 @@
 //!   body sees the sheet's parameters, not the group's. A hoisted define whose `from` names a
 //!   parameter the group shadows is refused, because once hoisted it would read the sheet's.
 //!
-//! One body table is still refused, with [`CompileError::SubsystemUnsupportedContent`]:
-//! `bus_types`, whose hoisting nobody has decided (gsim-core#197). Dropping it would leave every bus block in
-//! the group naming a type that silently vanished.
+//!
+//! # A body's bus types (gsim-core#197)
+//!
+//! **`bus_types` are hoisted to the sheet too**, by the owner's decision recorded in
+//! `docs/decisions/0011`'s amendment: a bus type is one document-level namespace (0011 §4), so
+//! a declaration inside a group joins `model.bus_types` and every bus block anywhere -- inside
+//! the group, outside it, across its boundary, in a definition body -- reads it by name. A name
+//! declared again with the same members in the same order is the same type and is kept once,
+//! the first declaration's; with other members it is [`CompileError::SubsystemBusTypeClash`],
+//! naming both owners. A `doc` that differs is not a different type: 0011 §1 defines the type
+//! as a name and an ordered member list.
+//!
+//! [`CompileError::SubsystemUnsupportedContent`] is left for a body `subckt_defs`, `code_build`
+//! or `bus_types` value that does not parse as one, which cannot be hoisted at all.
 //!
 //! Named nets need no rule of their own. A `wire.net` keeps its name through flattening, and
 //! a name never joins two nets in [`super::nets`] — only wires do — so a name reused at two
@@ -53,9 +64,10 @@
 //! execution semantics, and 0008 leaves them to an engine to implement or refuse. Today they
 //! still fail as [`CompileError::UnknownType`], and nothing inside one is flattened.
 
-use super::CompileError;
+use super::{BusTypeClash, CompileError};
 use crate::document::{
-    Block, CodeBuild, CodeBuildStep, CodeDefine, Endpoint, Model, SubcktDef, SubsystemModel, Wire,
+    Block, BusType, CodeBuild, CodeBuildStep, CodeDefine, Endpoint, Model, SubcktDef,
+    SubsystemModel, Wire,
 };
 use crate::params::scope::{Scope, ScopeError};
 use serde_json::{Map, Value};
@@ -142,6 +154,7 @@ pub fn flatten(model: &Model) -> Result<Flattened, CompileError> {
         index += 1;
     }
 
+    out.bus_types.append(&mut hoist.buses);
     if !hoist.steps.is_empty() {
         out.code_build
             .get_or_insert_with(|| CodeBuild {
@@ -165,12 +178,16 @@ pub fn flatten(model: &Model) -> Result<Flattened, CompileError> {
     })
 }
 
-/// What groups hoist to the sheet, and who already owns each id there (rule 3 of #189).
+/// What groups hoist to the sheet, and who already owns each id there (rule 3 of #189, and
+/// gsim-core#197 for bus types).
 struct Hoist {
     def_owner: BTreeMap<String, String>,
     step_owner: BTreeMap<String, String>,
+    /// Bus type name -> its first owner and the members that owner declared.
+    bus_owner: BTreeMap<String, (String, Vec<String>)>,
     defs: Vec<SubcktDef>,
     steps: Vec<CodeBuildStep>,
+    buses: Vec<BusType>,
 }
 
 impl Hoist {
@@ -188,13 +205,24 @@ impl Hoist {
                 .flat_map(|plan| plan.steps.iter())
                 .map(|s| (s.id.clone(), top()))
                 .collect(),
+            // A sheet that repeats a name itself is `bus::declared_type`'s to read (first
+            // match), so the first sheet declaration is the one a group is compared with.
+            bus_owner: model
+                .bus_types
+                .iter()
+                .rev()
+                .fold(BTreeMap::new(), |mut m, b| {
+                    m.insert(b.name.clone(), (top(), b.members.clone()));
+                    m
+                }),
             defs: Vec::new(),
             steps: Vec::new(),
+            buses: Vec::new(),
         }
     }
 
-    /// Hoists `body`'s own `subckt_defs` and `code_build`, owned by `group`. `scope` is the
-    /// group's own, for the one check a hoisted define needs.
+    /// Hoists `body`'s own `subckt_defs`, `code_build` and `bus_types`, owned by `group`.
+    /// `scope` is the group's own, for the one check a hoisted define needs.
     fn take(
         &mut self,
         group: &str,
@@ -243,6 +271,32 @@ impl Hoist {
                     });
                 }
                 self.steps.push(with_plan_level(&plan, step));
+            }
+        }
+        if let Some(raw) = body.extra.get("bus_types").filter(|v| !v.is_null()) {
+            let buses: Vec<BusType> =
+                serde_json::from_value(raw.clone()).map_err(|_| unsupported(group, "bus_types"))?;
+            for bus in buses {
+                match self.bus_owner.get(&bus.name) {
+                    // 0011 §1: the type is its name and its ordered members, nothing else.
+                    Some((_, members)) if *members == bus.members => {}
+                    Some((first, members)) => {
+                        return Err(CompileError::SubsystemBusTypeClash(Box::new(
+                            BusTypeClash {
+                                name: bus.name,
+                                first: first.clone(),
+                                first_members: members.clone(),
+                                second: group.to_string(),
+                                second_members: bus.members,
+                            },
+                        )));
+                    }
+                    None => {
+                        self.bus_owner
+                            .insert(bus.name.clone(), (group.to_string(), bus.members.clone()));
+                        self.buses.push(bus);
+                    }
+                }
             }
         }
         Ok(())
@@ -405,7 +459,6 @@ fn flatten_level(
         }
         let empty = SubsystemModel::default();
         let body = block.subsystem_model().unwrap_or(&empty);
-        refuse_unsupported_content(block, body)?;
         let inner_scope = scope
             .enter(
                 body.parent_param_aliases.as_deref().unwrap_or(&[]),
@@ -453,18 +506,6 @@ fn scoped(block: &Block, scope: &Scope) -> Result<Block, CompileError> {
         }
     }
     Ok(out)
-}
-
-fn refuse_unsupported_content(block: &Block, body: &SubsystemModel) -> Result<(), CompileError> {
-    let non_empty = match body.extra.get("bus_types") {
-        None | Some(Value::Null) => false,
-        Some(Value::Array(items)) => !items.is_empty(),
-        Some(_) => true,
-    };
-    if non_empty {
-        return Err(unsupported(&block.id, "bus_types"));
-    }
-    Ok(())
 }
 
 /// Splices every port of `subsystem` through, in `wires` (which holds both levels), and

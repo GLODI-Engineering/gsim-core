@@ -298,8 +298,8 @@ pub enum CompileError {
         boundary_block: String,
     },
     /// A virtual subsystem whose body holds something flattening cannot carry into the sheet:
-    /// a non-empty `bus_types` table, whose hoisting nobody has decided, or a `subckt_defs` /
-    /// `code_build` that is not one. `key` names which. See [`hierarchy`]'s module doc.
+    /// a `subckt_defs`, `code_build` or `bus_types` value that does not parse as one, and so
+    /// cannot be hoisted. `key` names which. See [`hierarchy`]'s module doc.
     SubsystemUnsupportedContent {
         block: String,
         key: String,
@@ -339,6 +339,11 @@ pub enum CompileError {
         first: String,
         second: String,
     },
+    /// A bus type name a virtual subsystem's body hoists to the sheet that is already declared
+    /// there with other members, or the same members in another order (gsim-core#197). The
+    /// same members in the same order are the same type and are not an error. Boxed because it
+    /// carries both member lists.
+    SubsystemBusTypeClash(Box<BusTypeClash>),
     /// A `routing.goto`/`routing.from` on a port-kind §10.2 forbids — the acausal conserving
     /// kinds, which must use named nets (§9) instead.
     RoutingKindUnsupported {
@@ -482,6 +487,22 @@ pub struct RetiredValue {
     pub value: String,
     /// The values this engine does implement.
     pub supported: Vec<String>,
+}
+
+/// One bus type name declared by two owners with different members — see
+/// [`CompileError::SubsystemBusTypeClash`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BusTypeClash {
+    /// The bus type name both declare.
+    pub name: String,
+    /// The owner whose declaration was seen first: a subsystem block's id, or `<top level>`.
+    pub first: String,
+    /// The members `first` declares, in declared order.
+    pub first_members: Vec<String>,
+    /// The subsystem block whose body declares it again.
+    pub second: String,
+    /// The members `second` declares, in declared order.
+    pub second_members: Vec<String>,
 }
 
 /// A bus member a declared type does not list — see [`CompileError::UnknownBusMember`].
@@ -704,10 +725,6 @@ impl std::fmt::Display for CompileError {
                 f,
                 "port '{port}' of virtual subsystem '{block}' names boundary block '{boundary_block}', which is not a hierarchy.inport or hierarchy.outport inside its body -- there is nothing to connect the parent's wires to"
             ),
-            CompileError::SubsystemUnsupportedContent { block, key } if key == "bus_types" => write!(
-                f,
-                "virtual subsystem '{block}' declares bus types in its body; which namespace a hoisted bus type joins is not decided, so it is refused rather than dropped -- move it to the top-level sheet"
-            ),
             CompileError::SubsystemUnsupportedContent { block, key } => write!(
                 f,
                 "virtual subsystem '{block}' has a '{key}' in its body that is not a valid '{key}', so it cannot be hoisted to the sheet"
@@ -737,6 +754,24 @@ impl std::fmt::Display for CompileError {
                 f,
                 "build step '{id}' is declared both in {first} and in {second} -- a group's build steps join the sheet's, and nothing is renamed, so one of them must change its id"
             ),
+            CompileError::SubsystemBusTypeClash(c) => {
+                let owner = |o: &str| {
+                    if o == hierarchy::TOP {
+                        o.to_string()
+                    } else {
+                        format!("'{o}'")
+                    }
+                };
+                write!(
+                    f,
+                    "bus type '{}' is declared with members [{}] in {} and with members [{}] in {} -- a group's bus types join the sheet's, one name is one type, and nothing is renamed, so declare the same members in the same order or rename one of them",
+                    c.name,
+                    c.first_members.join(", "),
+                    owner(&c.first),
+                    c.second_members.join(", "),
+                    owner(&c.second)
+                )
+            }
             CompileError::RoutingKindUnsupported {
                 block,
                 type_name,

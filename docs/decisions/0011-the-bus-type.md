@@ -5,7 +5,9 @@
 components *"until the type exists"*. It exists here. Builds on
 [0006](0006-the-components-the-editor-owns.md) (what a universal component is) and
 [0007](0007-the-library-is-what-the-engine-compiles.md) (the library is exactly what this engine
-compiles).
+compiles). **Amended** 2026-12-10 by `GLODI-Engineering/gsim-core#197`: a virtual subsystem's
+body may declare bus types, and they join the document's one table — see
+[the amendment](#amendment--a-groups-body-may-declare-bus-types-197).
 
 ## Context
 
@@ -256,3 +258,62 @@ member. That is the bound `routing::resolve_scope` already draws around a Goto n
   whose resolution needed a document-level declaration, and it needed no netlist feature at all.
 - **If nesting is ever asked for, it is a new record**, not an amendment to this one: it changes
   what a member is, which is answer 1.
+
+## Amendment — a group's body may declare bus types (#197)
+
+**Status:** accepted 2026-12-10, the owner's decision on `GLODI-Engineering/gsim-core#197`.
+
+### Context
+
+A virtual subsystem's body is a whole nested model (`.gsim_sch` §11), so it may carry its own
+`bus_types` table. Until #189 flattening dropped it with the body, and every bus block in the group
+then failed with `unknown-bus-type` naming a type the document did declare. #189 hoisted a body's
+`subckt_defs` and `code_build` to the sheet but left `bus_types` undecided, so it was refused with
+`subsystem-unsupported-content`. The open question was whether a body bus type joins the
+document's one namespace, as a definition does, or is local to the group, as a body parameter is.
+§4 above — a bus type *"means the same thing wherever it is read"* — argued for the first; the
+cost is that two groups declaring one name with different members become a clash rather than two
+types. Ctrl+G writes no `bus_types` into a body, so as of 2026-12-10 only a hand-written or
+generated sheet reaches this.
+
+### Decision
+
+**Hoisted.** A body's bus type joins `model.bus_types`, so every bus block in the document —
+inside the group, outside it, on a bundle crossing its boundary, inside a definition body — reads
+it by name exactly as it reads a sheet declaration. A group nested in a group, and a group inside a
+`.SUBCKT` definition body, hoist into the same one table, because §4 already makes a definition
+body share it.
+
+**One name, one type.** The type is what §1 defines: a name and an ordered list of member names.
+
+- The same name declared again with the **same members in the same order** — by the sheet and a
+  group, by two groups, or twice in one group — is the same type. It is accepted, and the document
+  carries it once: the first declaration's, which is the sheet's when the sheet has one.
+- The same name with **other members, or the same members in another order**, is
+  `subsystem-bus-type-clash`, a located L4 compile diagnostic naming both owners: the sheet as
+  `<top level>`, or the group block's id. Its `where.blocks` holds the owners that are blocks, and
+  its fields carry both member lists, so an editor can show the two declarations side by side.
+- **Nothing is renamed.** A rename would make a bus block's `bus_type` mean a type nobody wrote.
+
+Order counts because §1 makes it part of the type — it is the order a creator's pins are drawn
+in, so two declarations differing only in order would wire one creator two ways. A `doc` string
+does not count: it is said *about* a type and is not part of it, so two declarations differing
+only there are one type, and the first one's text is kept.
+
+<!-- anchored: crates/gsim-core/src/compile/hierarchy.rs :: Some((_, members)) if *members == bus.members => {} -->
+<!-- anchored: crates/gsim-core/src/compile/mod.rs :: SubsystemBusTypeClash(Box<BusTypeClash>) -->
+<!-- anchored: docs/contract/codes.json :: "subsystem-bus-type-clash" -->
+
+### Consequences
+
+- `subsystem-unsupported-content` no longer covers a body `bus_types` table. It still covers one
+  that does not parse as a table of bus types, which cannot be hoisted at all, and a malformed
+  body `subckt_defs` or `code_build` (0008's amendment).
+- A hoisted type is checked like any sheet type when a bus block uses it: `invalid-bus-type` for
+  no members or a repeated member, `unknown-bus-member` for a name it does not list. Hoisting adds
+  only the clash.
+- `schema_version` is unchanged: a code was added to the `compile` stage, none removed or
+  respelled.
+- `tests/a_grouped_subsystem_hoists_its_bus_types_197.rs` holds the rule to the property
+  flattening exists for: declaring the type inside a group compiles to the same netlist as
+  declaring it on the sheet.

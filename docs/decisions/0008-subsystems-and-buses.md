@@ -6,7 +6,10 @@
 settled two of the six candidates). **Amended** 2026-12-10 by `GLODI-Engineering/gsim-core#189`:
 what a virtual subsystem's own declarations mean when it is flattened — see
 [the amendment](#amendment--what-a-groups-body-declares-189), which supersedes §4's word on
-`parent_param_aliases` for virtual subsystems.
+`parent_param_aliases` for virtual subsystems. A body's `bus_types` were left open there and
+settled on 2026-12-10 by `GLODI-Engineering/gsim-core#197` in
+[0011's amendment](0011-the-bus-type.md#amendment--a-groups-body-may-declare-bus-types-197):
+hoisted, like a definition.
 
 ## Context
 
@@ -199,8 +202,11 @@ Flatten them, by three rules.
 Every refusal is a located L4 diagnostic. A body parameter or alias that does not resolve in its
 scope (a name nothing declares, a cycle, an alias to nothing) is `subsystem-bad-param`, at the
 group. `subsystem-unsupported-content` stops covering these four keys; it is kept for a body
-`bus_types` table, whose hoisting nobody has decided (#197), and for a `subckt_defs` or `code_build` that
-does not parse.
+`subckt_defs`, `code_build` or `bus_types` value that does not parse. A body's `bus_types` table
+was refused under this code until #197 settled it: it is hoisted too, by the rule in
+[0011's amendment](0011-the-bus-type.md#amendment--a-groups-body-may-declare-bus-types-197), and a
+name declared twice with different members is `subsystem-bus-type-clash`.
+<!-- anchored: crates/gsim-core/src/diagnostic.rs :: "subsystem-bus-type-clash" -->
 
 ### How the compiler holds to it
 
