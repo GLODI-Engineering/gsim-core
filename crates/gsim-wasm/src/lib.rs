@@ -85,7 +85,9 @@ impl std::fmt::Display for Refusal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Refusal::Message(message) => f.write_str(message),
-            Refusal::Diagnostic(d) => f.write_str(&d.message),
+            // The message and its hint (#162): an `Error` has one string, and a person reading
+            // only that should still be told what to do.
+            Refusal::Diagnostic(d) => f.write_str(&d.text()),
         }
     }
 }
@@ -884,23 +886,14 @@ mod tests {
         }
     }
 
-    /// The API half of a record: everything a consumer branches on. `message` and `hint` are
-    /// prose (contract rule 1) and are deliberately not compared -- see
-    /// `gsim-core/tests/the_bindings_emit_the_l4_record_156.rs`, which holds the full comparison
-    /// and the reasons.
+    /// The whole record, `message` and `hint` included: the `build` and `compile` fixtures are
+    /// generated from this producer (gsim-core#162), so this binding handing back anything else
+    /// means it is not handing back what `gsim_core::diagnostic` built.
     fn assert_agrees_with_fixture(record: &Value, fixture_name: &str) {
-        let recorded = fixture(fixture_name);
-        assert_eq!(record["record"], json!("diagnostic"));
-        for key in ["stage", "code", "severity", "where", "fields"] {
-            assert_eq!(
-                record.get(key),
-                recorded.get(key),
-                "'{key}' differs from {fixture_name}"
-            );
-        }
-        assert!(
-            record["message"].as_str().is_some_and(|m| !m.is_empty()),
-            "a record without a message leaves a person nothing to read: {record}"
+        assert_eq!(
+            record,
+            &fixture(fixture_name),
+            "this binding's record is not {fixture_name}"
         );
     }
 

@@ -531,7 +531,7 @@ fn resolve_one(model: &Model, define: &CodeDefine) -> Result<Option<Carried>, Co
 /// than the whole string, because the sentence goes on to list the parameters the sheet *does*
 /// declare — which is what turns a misspelt `from` from a dead end into a one-line fix, and is
 /// the same courtesy `docs/decisions/0005` settled for a capture whose column is not there.
-const ABSENT: &str = "absent";
+pub(crate) const ABSENT: &str = "absent";
 
 fn resolve_from_param(
     model: &Model,
