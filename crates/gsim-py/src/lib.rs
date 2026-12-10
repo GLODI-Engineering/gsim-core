@@ -166,6 +166,30 @@ fn resolve_params(declarations_json: &str, values_json: &str) -> PyResult<String
     to_json(&params::readout(&declarations, &values).to_json())
 }
 
+/// One port signature, parsed and resolved against one block's parameters (gsim-core#203).
+///
+/// `params_json` is a JSON object of the block's parameter values. Returns
+/// `{"sig", "form", "port"?, "param"?, "width"}`: `form` names the form (`literal`, `inherit`,
+/// `from`, `sum`, `partition`, `shape`, `rows`, `bus`) or is `null` for a string outside the
+/// vocabulary; `width` is what the parameters alone give, or `null` when the form needs the
+/// wiring. See `gsim_core::compile::port_sig::resolve`. Raises only for malformed JSON.
+#[pyfunction]
+fn port_sig(sig: &str, params_json: &str) -> PyResult<String> {
+    let params: Map<String, Value> = parse_json(params_json, "params")?;
+    to_json(&gsim_core::compile::port_sig::resolve(sig, &params))
+}
+
+/// Every port signature the library declares for `type_name`, each resolved as `port_sig`
+/// resolves one, as a JSON object keyed by `port_sigs` key (`in*` covers a group); `null` when
+/// the library does not describe the type. See `gsim_core::compile::port_sig::block_port_sigs`.
+#[pyfunction]
+fn port_sigs(type_name: &str, params_json: &str) -> PyResult<String> {
+    let params: Map<String, Value> = parse_json(params_json, "params")?;
+    to_json(&gsim_core::compile::port_sig::block_port_sigs(
+        type_name, &params,
+    ))
+}
+
 /// Returns a fresh, empty `Model` as JSON.
 #[pyfunction]
 fn new_model(id: &str, name: &str, grid: i64) -> PyResult<String> {
@@ -553,6 +577,8 @@ fn gsim_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(evaluate_component, m)?)?;
     m.add_function(wrap_pyfunction!(validate_parameters, m)?)?;
     m.add_function(wrap_pyfunction!(resolve_params, m)?)?;
+    m.add_function(wrap_pyfunction!(port_sig, m)?)?;
+    m.add_function(wrap_pyfunction!(port_sigs, m)?)?;
     m.add_function(wrap_pyfunction!(new_model, m)?)?;
     m.add_function(wrap_pyfunction!(add_block, m)?)?;
     m.add_function(wrap_pyfunction!(compile, m)?)?;
@@ -1685,5 +1711,26 @@ mod tests {
             again["model"]["subckt_defs"][0]["body"],
             "E1 out 0 inp inn 1e5"
         );
+    }
+
+    #[test]
+    fn port_sig_parses_and_resolves_one_signature() {
+        let out: Value =
+            serde_json::from_str(&port_sig("rows(c)", r#"{"c": [[1, 0], [0, 1]]}"#).unwrap())
+                .unwrap();
+        assert_eq!(
+            out,
+            serde_json::json!({"sig": "rows(c)", "form": "rows", "param": "c", "width": [2]})
+        );
+    }
+
+    #[test]
+    fn port_sigs_answers_for_a_component_and_null_for_an_unknown_one() {
+        let out: Value = serde_json::from_str(
+            &port_sigs("control.state_space", r#"{"c": [[1], [1], [1]]}"#).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(out["out0"]["width"], serde_json::json!([3]));
+        assert_eq!(port_sigs("no.such.type", "{}").unwrap(), "null");
     }
 }
