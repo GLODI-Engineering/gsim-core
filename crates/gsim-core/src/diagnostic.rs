@@ -402,15 +402,19 @@ fn compile_known(e: &CompileError) -> Known {
                 ("param_value", json!(param_value)),
             ]),
         ),
-        // No block: a define is resolved from the sheet's own parameter table, and the variant
-        // records which define and which parameter, not which block asked.
+        // The blocks the define is compiled into (#161): resolved from the sheet's table, but
+        // those are what a front end can put on the canvas.
         CompileError::UnderivableDefine {
             define,
             param,
             reason,
+            blocks,
         } => known(
             "underivable-define",
-            nowhere(),
+            Where {
+                blocks: blocks.clone(),
+                ..Where::default()
+            },
             fields([
                 ("define", json!(define)),
                 ("param", json!(param)),

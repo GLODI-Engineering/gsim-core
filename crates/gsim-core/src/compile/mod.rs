@@ -122,6 +122,12 @@ pub enum CompileError {
         define: String,
         param: String,
         reason: String,
+        /// The code blocks the refused define would have been compiled into: the blocks that
+        /// name the build step being resolved, in sheet order (gsim-core#161). A define is
+        /// resolved against the sheet's own parameter table, but it is *for* those blocks, and
+        /// they are what a front end can put on the canvas. Empty only for a caller that
+        /// resolves a define outside any step.
+        blocks: Vec<String>,
     },
     /// A `model.params` table that does not resolve, or a §5.3 use site whose expression does
     /// not — `.gsim_sch` §5.2 and `GLODI-Engineering/gsim-core#94`.
@@ -613,6 +619,7 @@ impl std::fmt::Display for CompileError {
                 define,
                 param,
                 reason,
+                ..
             } => write!(
                 f,
                 "define '{define}' is built from model parameter '{param}', and that parameter is {reason}. Refusing to build rather than guess: a block compiled without this define would disagree with the circuit it is wired into, and the run would report a confident wrong answer"
