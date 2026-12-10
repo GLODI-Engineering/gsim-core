@@ -403,7 +403,12 @@ fn component_ports<'a>(
             .and_then(|d| d.get("type"))
             .and_then(|t| t.as_str())
             == Some("integer");
-        let count = variadic_count(value?, integral)?;
+        let columns = variadic.get("count_of").and_then(|v| v.as_str()) == Some("columns");
+        let count = if columns {
+            matrix_columns(value?)?
+        } else {
+            variadic_count(value?, integral)?
+        };
         for i in 0..count {
             push(&mut ports, &format!("{prefix}{i}"), rank);
         }
@@ -415,6 +420,19 @@ fn component_ports<'a>(
     }
     ports.sort_by_key(|(_, rank)| *rank);
     Some(ports.into_iter().map(|(id, _)| id).collect())
+}
+
+/// A matrix's column count, for a group declared `count_of: "columns"` (gsim-core#213): its
+/// first row's length, one column for a flat array (general-mna's SISO shorthand), none for an
+/// empty one. The same reading as the compiler's `Arity::MatrixCols` and the editor's
+/// `resolve-ports.ts`.
+fn matrix_columns(value: &serde_json::Value) -> Option<usize> {
+    let rows = value.as_array()?;
+    Some(match rows.first() {
+        Some(serde_json::Value::Array(first)) => first.len(),
+        Some(_) => 1,
+        None => 0,
+    })
 }
 
 /// How many ports a `count_from` value gives, the way the editor counts them
@@ -1405,14 +1423,21 @@ mod tests {
             ),
             ["in0", "in1", "in2", "in3", "out"]
         );
-        // The compiler's own indexed list counts too, where the library cannot declare it: a
-        // state-space block takes one input per column of `b` (#213).
+        // A state-space block takes one input per column of `b`, declared as a group counted
+        // by columns since #213, so `in1` ranks as an input. A flat `b` is one column.
         assert_eq!(
             ports(
                 "control.state_space",
-                serde_json::json!({"a": [[0, 0], [0, 0]], "b": [[1, 0], [0, 1]], "c": [[1, 0]]})
+                serde_json::json!({"a": [[0, 0], [0, 0]], "b": [[1, 0, 0], [0, 1, 0]], "c": [[1, 0]]})
             ),
-            ["in0", "out0", "in1"]
+            ["in0", "in1", "in2", "out0"]
+        );
+        assert_eq!(
+            ports(
+                "control.discrete_state_space",
+                serde_json::json!({"a": [[0, 0], [0, 0]], "b": [1, 0], "c": [[1, 0]]})
+            ),
+            ["in0", "out0"]
         );
     }
 
@@ -1448,23 +1473,6 @@ mod tests {
         assert_eq!(at("nonesuch").unwrap(), ["p", "n", "s"]);
     }
 
-    /// Component types whose indexed ports the library cannot declare yet, each with why.
-    ///
-    /// The state-space pair takes one input per **column** of `b`, and the block-metadata
-    /// contract's `count_from` counts a parameter's entries: for a matrix that is its rows. No
-    /// spelling of the existing contract says "columns", so declaring a variadic group here
-    /// would make the editor draw as many inputs as `b` has states. See gsim-core#213.
-    const UNDECLARABLE_INDEXED_PORTS: &[(&str, &str)] = &[
-        (
-            "control.state_space",
-            "#213: one input per column of b; count_from counts rows",
-        ),
-        (
-            "control.discrete_state_space",
-            "#213: one input per column of b; count_from counts rows",
-        ),
-    ];
-
     #[test]
     fn every_indexed_port_list_the_compiler_reads_is_declared_as_a_variadic_group() {
         // gsim-core#210. The editor draws a component's ports from this library
@@ -1472,12 +1480,12 @@ mod tests {
         // variadic group here, counted by the same parameter, or the editor draws too few
         // pins and refuses a wire to the rest. `logic.gate` was declared with a fixed
         // `in0`/`in1` while the compiler read `n_operands` of them.
-        use super::super::spec::FieldSpec;
+        use super::super::spec::{Arity, FieldSpec};
         let mut wrong = Vec::new();
         for spec in REGISTRY {
-            let mut lists: Vec<(&str, &str, &str)> = Vec::new();
+            let mut lists: Vec<(&str, &str, Arity)> = Vec::new();
             if let Some(dynamic) = spec.dynamic_outputs {
-                lists.push(("variadic_outputs", dynamic.prefix, dynamic.arity.param()));
+                lists.push(("variadic_outputs", dynamic.prefix, dynamic.arity));
             }
             let mut fields: Vec<&FieldSpec> = spec.element_fields.iter().collect();
             if let Some(kind) = &spec.kind {
@@ -1486,23 +1494,23 @@ mod tests {
             while let Some(field) = fields.pop() {
                 match field {
                     FieldSpec::RefsIndexed { prefix, arity, .. } => {
-                        lists.push(("variadic_inputs", prefix, arity.param()))
+                        lists.push(("variadic_inputs", prefix, *arity))
                     }
                     FieldSpec::Guarded { inner, .. } => fields.push(inner),
                     _ => {}
                 }
             }
-            if lists.is_empty()
-                || UNDECLARABLE_INDEXED_PORTS
-                    .iter()
-                    .any(|(t, _)| *t == spec.type_name)
-            {
+            if lists.is_empty() {
                 continue;
             }
             let Some(component) = find_component(spec.type_name) else {
                 continue;
             };
-            for (group, prefix, param) in lists {
+            for (group, prefix, arity) in lists {
+                let param = arity.param();
+                // What the compiler counts, in the contract's words: a matrix's columns, or a
+                // parameter's entries (the default, so it may be left out).
+                let want_of = matches!(arity, Arity::MatrixCols(_)).then_some("columns");
                 let declared = component
                     .presentation
                     .get("ports")
@@ -1515,22 +1523,21 @@ mod tests {
                 let count_from = declared
                     .and_then(|g| g.get("count_from"))
                     .and_then(|v| v.as_str());
-                if template != Some(prefix) || count_from != Some(param) {
+                let count_of = declared
+                    .and_then(|g| g.get("count_of"))
+                    .and_then(|v| v.as_str())
+                    .filter(|of| *of != "entries");
+                if template != Some(prefix) || count_from != Some(param) || count_of != want_of {
                     wrong.push(format!(
-                        "{}: the compiler reads {prefix}0..{prefix}{{n-1}} counted by `{param}`, \
-                         the library's {group} is template {template:?} counted by {count_from:?}",
-                        spec.type_name
+                        "{}: the compiler reads {prefix}0..{prefix}{{n-1}} counted by the {} of \
+                         `{param}`, the library's {group} is template {template:?} counted by \
+                         {count_from:?} (count_of {count_of:?})",
+                        spec.type_name,
+                        want_of.unwrap_or("entries")
                     ));
                 }
             }
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-        // An exemption that has become declarable is a stale one.
-        for (t, _) in UNDECLARABLE_INDEXED_PORTS {
-            assert!(
-                super::super::spec::lookup(t).is_some(),
-                "{t} is exempt but no longer in the registry"
-            );
-        }
     }
 }
