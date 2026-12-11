@@ -53,6 +53,36 @@
 //! * `vector` and `matrix` name the container, not the element, so they say nothing about the
 //!   numbers inside one. That is deliberate: a writer leaves those alone rather than assuming.
 //!   Declaring the element kind would need a new field and no consumer has asked for one.
+//!
+//! # A parameter can be hidden by another's value: `visible_when`
+//!
+//! A parameter declaration — in a component's own `params` or in a tier's — may carry
+//! `visible_when`, an object from the name of another parameter to the values under which this
+//! one is shown:
+//!
+//! ```json
+//! "visible_when": { "structure": ["pi", "pid"], "form": ["ideal"] }
+//! ```
+//!
+//! The parameter is shown when, for **every** key, the controlling parameter's current value —
+//! its default when the block does not carry it — is **one of** the listed values. A
+//! parameter without `visible_when` is always shown.
+//!
+//! What hiding means, for a front end: the field is not rendered and its value is not checked,
+//! but a value already in the document is **kept** — switching `control.pid` from PD to PID
+//! gives back the `ti` the user typed before. This is deliberately not a fidelity tier, whose
+//! switch removes what the new tier does not list (AGENTS.md invariant 6): a tier changes the
+//! model, while a hidden parameter is one the compiler is promised not to read. That promise is
+//! the half this crate owns, and `a_hidden_parameter_is_not_read_186.rs` holds it for
+//! `control.pid`.
+//!
+//! The grammar is narrow on purpose, and `a_visibility_condition_names_choices_its_component_offers`
+//! holds it: a key names an `enum` parameter declared in the same list, that is not itself
+//! conditional (so one pass decides everything); each value is one of that parameter's
+//! `choices`, listed once; and a parameter's condition is the same in the component's `params`
+//! and in every tier. The editor's `block-metadata.schema.json` declares the same field
+//! (GLODI-Engineering/omni-schematics#464), and CI validates this
+//! catalogue against it.
 
 use std::sync::OnceLock;
 
@@ -708,6 +738,153 @@ mod tests {
             "{} parameter(s) are declared two types:\n  {}",
             clashes.len(),
             clashes.join("\n  ")
+        );
+    }
+
+    /// Every way a component's `visible_when` declarations break the grammar the module doc
+    /// states, as one line each. Takes the components rather than reading [`library`] so that
+    /// the guard can be shown failing on a broken copy.
+    fn visible_when_violations(components: &[Component]) -> Vec<String> {
+        let name_of = |param: &serde_json::Value| -> Option<String> {
+            param
+                .get("name")
+                .or_else(|| param.get("id"))
+                .and_then(|n| n.as_str())
+                .map(str::to_string)
+        };
+        let mut wrong = Vec::new();
+        for c in components {
+            // Each list a parameter can be declared in, with where it is.
+            let mut lists: Vec<(String, &Vec<serde_json::Value>)> = Vec::new();
+            if let Some(list) = c.presentation.get("params").and_then(|p| p.as_array()) {
+                lists.push(("params".to_string(), list));
+            }
+            for tier in c
+                .presentation
+                .get("fidelities")
+                .and_then(|f| f.as_array())
+                .into_iter()
+                .flatten()
+            {
+                let name = tier.get("tier").and_then(|t| t.as_str()).unwrap_or("?");
+                if let Some(list) = tier.get("params").and_then(|p| p.as_array()) {
+                    lists.push((format!("fidelity {name}"), list));
+                }
+            }
+            // The condition each parameter carries, per list, to compare the lists afterwards.
+            let mut conditions: BTreeMap<String, Vec<(String, Option<&serde_json::Value>)>> =
+                BTreeMap::new();
+            for (origin, list) in &lists {
+                for param in list.iter() {
+                    let Some(name) = name_of(param) else { continue };
+                    let condition = param.get("visible_when");
+                    conditions
+                        .entry(name.clone())
+                        .or_default()
+                        .push((origin.clone(), condition));
+                    let Some(condition) = condition else { continue };
+                    let here = format!("{} @ {origin}: '{name}'", c.id);
+                    let Some(terms) = condition.as_object().filter(|t| !t.is_empty()) else {
+                        wrong.push(format!("{here}: visible_when is not a non-empty object"));
+                        continue;
+                    };
+                    for (key, allowed) in terms {
+                        let Some(controller) =
+                            list.iter().find(|p| name_of(p).as_deref() == Some(key))
+                        else {
+                            wrong.push(format!("{here}: depends on '{key}', not declared here"));
+                            continue;
+                        };
+                        if key == &name {
+                            wrong.push(format!("{here}: depends on itself"));
+                        }
+                        if controller.get("type").and_then(|t| t.as_str()) != Some("enum") {
+                            wrong.push(format!("{here}: depends on '{key}', which is not an enum"));
+                        }
+                        if controller.get("visible_when").is_some() {
+                            wrong.push(format!(
+                                "{here}: depends on '{key}', which is itself conditional"
+                            ));
+                        }
+                        let choices: Vec<&str> = controller
+                            .get("choices")
+                            .and_then(|c| c.as_array())
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|v| v.as_str())
+                            .collect();
+                        let Some(values) = allowed.as_array().filter(|v| !v.is_empty()) else {
+                            wrong.push(format!("{here}: '{key}' lists no values"));
+                            continue;
+                        };
+                        let mut seen = Vec::new();
+                        for value in values {
+                            match value.as_str() {
+                                Some(v) if !choices.contains(&v) => wrong.push(format!(
+                                    "{here}: '{key}' has no choice '{v}' (it has {choices:?})"
+                                )),
+                                Some(v) if seen.contains(&v) => {
+                                    wrong.push(format!("{here}: '{key}' lists '{v}' twice"))
+                                }
+                                Some(v) => seen.push(v),
+                                None => wrong.push(format!("{here}: '{key}' lists {value}")),
+                            }
+                        }
+                    }
+                }
+            }
+            for (name, found) in conditions {
+                let (first_origin, first) = &found[0];
+                for (origin, condition) in &found[1..] {
+                    if condition != first {
+                        wrong.push(format!(
+                            "{}: '{name}' is visible_when {first:?} in {first_origin} and \
+                             {condition:?} in {origin}",
+                            c.id
+                        ));
+                    }
+                }
+            }
+        }
+        wrong
+    }
+
+    /// Every `visible_when` follows the grammar in the module doc, and says the same thing in a
+    /// component's own `params` and in each of its tiers (#186).
+    #[test]
+    fn a_visibility_condition_names_choices_its_component_offers() {
+        let wrong = visible_when_violations(library());
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    /// The guard catches the two mistakes a hand edit makes: a choice spelled wrong, and a
+    /// condition changed in one list and not the other.
+    #[test]
+    fn a_misspelled_or_one_sided_visibility_condition_is_caught() {
+        let mut components: Vec<Component> = library().to_vec();
+        let pid = components
+            .iter_mut()
+            .find(|c| c.id == "control.pid")
+            .expect("the library has a PID");
+        let ki = pid.presentation["params"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|p| p["name"] == "ki")
+            .expect("a PID declares ki");
+        ki["visible_when"]["form"] = serde_json::json!(["paralel"]);
+        let wrong = visible_when_violations(&components);
+        assert!(
+            wrong.iter().any(
+                |w| w.starts_with("control.pid @ params: 'ki': 'form' has no choice 'paralel'")
+            ),
+            "{wrong:?}"
+        );
+        assert!(
+            wrong
+                .iter()
+                .any(|w| w.starts_with("control.pid: 'ki' is visible_when")),
+            "{wrong:?}"
         );
     }
 

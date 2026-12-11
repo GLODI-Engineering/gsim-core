@@ -396,8 +396,9 @@ pub enum FieldSpec {
     /// textbook ratio that writes the ideal filter as $\frac{T_d s}{1 + T_d s / N}$.
     ///
     /// The engine reads all four fields on every card, so an absent term is written as a zero
-    /// gain, and `n` falls back to `100` (the catalogue default) on a structure with no
-    /// derivative term, where its value cannot change the transfer function. A sheet carrying
+    /// gain, and `n` is written as `100` (the catalogue default) on a structure with no
+    /// derivative term, where its value cannot change the transfer function -- whatever the
+    /// sheet carries, because the catalogue hides `n` there (#186). A sheet carrying
     /// neither choice compiles to exactly the card it compiled to before either existed.
     PidGains,
 }
