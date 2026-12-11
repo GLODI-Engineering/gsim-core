@@ -8912,6 +8912,97 @@
       "compiles_to": "source.current.sffm"
     },
     {
+      "id": "source.current.signal",
+      "name": "source.current.signal",
+      "aliases": [
+        "ISIG",
+        "signal-controlled current source",
+        "controlled current source",
+        "current_signal"
+      ],
+      "ports": {
+        "inputs": [
+          {
+            "id": "u",
+            "kind": {
+              "dims": "scalar",
+              "domain": "signal"
+            },
+            "label": "u",
+            "offset": 20,
+            "side": "top"
+          },
+          {
+            "id": "p",
+            "kind": {
+              "domain": "physical-electrical"
+            },
+            "label": "+",
+            "offset": 20,
+            "side": "left"
+          }
+        ],
+        "outputs": [
+          {
+            "id": "n",
+            "kind": {
+              "domain": "physical-electrical"
+            },
+            "label": "-",
+            "offset": 20,
+            "side": "right"
+          }
+        ]
+      },
+      "params": [],
+      "port_sigs": {
+        "u": "[1]"
+      },
+      "fidelities": [
+        {
+          "doc": "Signal-controlled current source: the current through the source from p to n follows the signal at u, in amperes, so a positive u leaves the source at n and returns at p (the SPICE convention for I). Ports: p (+) and n (-) are the electrical terminals; u is the signal input. This is how a signal drives a current into a circuit: a converter.sig2phys wired straight to an electrical node is refused. SPICE element I whose value is a kind=sig2phys domain=current block fed by u.",
+          "params": [],
+          "ports": [
+            {
+              "direction": "in",
+              "id": "u",
+              "kind": "signal",
+              "label": "u",
+              "offset": 20,
+              "side": "top"
+            },
+            {
+              "direction": "in",
+              "id": "p",
+              "kind": "physical-electrical",
+              "label": "+",
+              "offset": 20,
+              "side": "left"
+            },
+            {
+              "direction": "out",
+              "id": "n",
+              "kind": "physical-electrical",
+              "label": "-",
+              "offset": 20,
+              "side": "right"
+            }
+          ],
+          "tier": "ideal"
+        }
+      ],
+      "behavior": {
+        "causality": "causal",
+        "domain": "mixed",
+        "equation_template": "source.current.signal",
+        "state_count": 0
+      },
+      "paradigm": "converter",
+      "domain": "mixed",
+      "version": 1,
+      "compiles_to": "source.current.signal"
+    },
+    {
       "id": "source.current.sin",
       "name": "source.current.sin",
       "aliases": [
@@ -10740,6 +10831,97 @@
       "domain": "physical-electrical",
       "version": 1,
       "compiles_to": "source.voltage.sffm"
+    },
+    {
+      "id": "source.voltage.signal",
+      "name": "source.voltage.signal",
+      "aliases": [
+        "VSIG",
+        "signal-controlled voltage source",
+        "controlled voltage source",
+        "voltage_signal"
+      ],
+      "ports": {
+        "inputs": [
+          {
+            "id": "u",
+            "kind": {
+              "dims": "scalar",
+              "domain": "signal"
+            },
+            "label": "u",
+            "offset": 20,
+            "side": "top"
+          },
+          {
+            "id": "p",
+            "kind": {
+              "domain": "physical-electrical"
+            },
+            "label": "+",
+            "offset": 20,
+            "side": "left"
+          }
+        ],
+        "outputs": [
+          {
+            "id": "n",
+            "kind": {
+              "domain": "physical-electrical"
+            },
+            "label": "-",
+            "offset": 20,
+            "side": "right"
+          }
+        ]
+      },
+      "params": [],
+      "port_sigs": {
+        "u": "[1]"
+      },
+      "fidelities": [
+        {
+          "doc": "Signal-controlled voltage source: the voltage from p to n follows the signal at u, in volts. Ports: p (+) and n (-) are the electrical terminals; u is the signal input, and its value is the voltage V(p) - V(n) at every step. This is how a signal drives a voltage into a circuit: a converter.sig2phys wired straight to an electrical node is refused. SPICE element V whose value is a kind=sig2phys domain=voltage block fed by u.",
+          "params": [],
+          "ports": [
+            {
+              "direction": "in",
+              "id": "u",
+              "kind": "signal",
+              "label": "u",
+              "offset": 20,
+              "side": "top"
+            },
+            {
+              "direction": "in",
+              "id": "p",
+              "kind": "physical-electrical",
+              "label": "+",
+              "offset": 20,
+              "side": "left"
+            },
+            {
+              "direction": "out",
+              "id": "n",
+              "kind": "physical-electrical",
+              "label": "-",
+              "offset": 20,
+              "side": "right"
+            }
+          ],
+          "tier": "ideal"
+        }
+      ],
+      "behavior": {
+        "causality": "causal",
+        "domain": "mixed",
+        "equation_template": "source.voltage.signal",
+        "state_count": 0
+      },
+      "paradigm": "converter",
+      "domain": "mixed",
+      "version": 1,
+      "compiles_to": "source.voltage.signal"
     },
     {
       "id": "source.voltage.sin",

@@ -218,6 +218,12 @@ fn emit_scope(scope: &Scope<'_>, lines: &mut Vec<String>) -> Result<(), CompileE
         if spec.kind.is_some() {
             blocks.push(with_comments(block, emit_block_card(scope, block, spec)?));
         }
+        if let ElementTail::SignalDriven { domain, input } = spec.tail {
+            blocks.push(with_comments(
+                block,
+                emit_signal_driver(scope, block, spec, domain, input)?,
+            ));
+        }
     }
     lines.extend(elements);
     lines.extend(blocks);
@@ -772,6 +778,10 @@ fn emit_element(scope: &Scope<'_>, block: &Block, spec: &TypeSpec) -> Result<Str
             tokens.extend(flat);
             tokens.push(format!("{last})"));
         }
+        ElementTail::SignalDriven { input, .. } => {
+            let element = spec::card_name(&block.id, spec);
+            tokens.push(spec::signal_driver_name(&element, input));
+        }
         ElementTail::None => {}
     }
     // Trailing `key=value` fields, between the value and the ratings -- SPICE's own
@@ -954,6 +964,38 @@ fn emit_block_card(
     for field in kind_spec.fields {
         emit_field(scope, block, spec, field, &mut tokens)?;
     }
+    Ok(tokens.join(" "))
+}
+
+/// The companion card of a signal-controlled source: `<element>_<input> kind=sig2phys
+/// domain=<domain> in=<driver of input>`. See [`ElementTail::SignalDriven`].
+///
+/// The `in=` is resolved exactly as any block card's is, through [`FieldSpec::Ref`], so an
+/// unwired input is refused the same way an unwired gain's is, and a driver reached through a
+/// Goto/From pair or a bus selector resolves to the same name it would anywhere else.
+fn emit_signal_driver(
+    scope: &Scope<'_>,
+    block: &Block,
+    spec: &TypeSpec,
+    domain: &str,
+    input: &'static str,
+) -> Result<String, CompileError> {
+    let element = spec::card_name(&block.id, spec);
+    let mut tokens = vec![
+        spec::signal_driver_name(&element, input),
+        "kind=sig2phys".to_string(),
+        format!("domain={domain}"),
+    ];
+    emit_field(
+        scope,
+        block,
+        spec,
+        &FieldSpec::Ref {
+            field: "in",
+            port: input,
+        },
+        &mut tokens,
+    )?;
     Ok(tokens.join(" "))
 }
 

@@ -90,6 +90,10 @@ pub enum CompileError {
     ///
     /// Wiring it to a port that is itself unstamped is fine and is how a gate drive is drawn —
     /// a switch's `g` is read back out as `ctrl=`, never as a node.
+    ///
+    /// What the user meant by such a wire is a source, and a source is what the hint offers:
+    /// `source.voltage.signal` / `source.current.signal` compile to the engine's block-driven
+    /// `V`/`I` form, the converter included (gsim-core#243).
     Sig2PhysDrivesANode {
         converter: String,
         net: String,
@@ -1003,8 +1007,8 @@ impl CompileError {
             CompileError::MeasuresANetNothingStampsInto { .. } => {
                 "Wire it to a node a component is connected to.".to_string()
             }
-            CompileError::Sig2PhysDrivesANode { block, .. } => format!(
-                "Reference the converter from the thing it drives instead ('{block}' reading it as a gate or a source value), or remove the wire."
+            CompileError::Sig2PhysDrivesANode { converter, .. } => format!(
+                "To drive a voltage or a current into the circuit, draw a source.voltage.signal or a source.current.signal between the two nets and wire the signal '{converter}' reads to its 'u' input. A converter.sig2phys only drives a switch's gate."
             ),
             CompileError::ConflictingMeasurementPoint { .. } => {
                 "Remove one: the wire is the drawing, and the parameter is the older way of naming a net by hand.".to_string()
