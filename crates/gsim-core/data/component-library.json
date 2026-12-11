@@ -893,34 +893,76 @@
           "description": "Integral gain. Read in the parallel form, when the structure has an integral term.",
           "label": "Ki",
           "name": "ki",
-          "type": "number"
+          "type": "number",
+          "visible_when": {
+            "structure": [
+              "pi",
+              "pid"
+            ],
+            "form": [
+              "parallel"
+            ]
+          }
         },
         {
           "default": 1.0,
           "description": "Integral time in seconds. Read in the ideal form, when the structure has an integral term; must not be 0 (that is an infinite integral gain -- choose P or PD for none).",
           "label": "Ti",
           "name": "ti",
-          "type": "number"
+          "type": "number",
+          "visible_when": {
+            "structure": [
+              "pi",
+              "pid"
+            ],
+            "form": [
+              "ideal"
+            ]
+          }
         },
         {
           "default": 0.0,
           "description": "Derivative gain. Read in the parallel form, when the structure has a derivative term.",
           "label": "Kd",
           "name": "kd",
-          "type": "number"
+          "type": "number",
+          "visible_when": {
+            "structure": [
+              "pd",
+              "pid"
+            ],
+            "form": [
+              "parallel"
+            ]
+          }
         },
         {
           "default": 0.0,
           "description": "Derivative time in seconds. Read in the ideal form, when the structure has a derivative term.",
           "label": "Td",
           "name": "td",
-          "type": "number"
+          "type": "number",
+          "visible_when": {
+            "structure": [
+              "pd",
+              "pid"
+            ],
+            "form": [
+              "ideal"
+            ]
+          }
         },
         {
           "default": 100.0,
           "label": "Filter N",
           "name": "n",
-          "type": "number"
+          "type": "number",
+          "visible_when": {
+            "structure": [
+              "pd",
+              "pid"
+            ]
+          }
         },
         {
           "default": -1e+30,
@@ -976,21 +1018,48 @@
               "doc": "Integral gain (parallel form).",
               "id": "ki",
               "min": 0,
-              "type": "number"
+              "type": "number",
+              "visible_when": {
+                "structure": [
+                  "pi",
+                  "pid"
+                ],
+                "form": [
+                  "parallel"
+                ]
+              }
             },
             {
               "default": 1.0,
               "doc": "Integral time (ideal form). Must not be 0: choose P or PD for no integral term.",
               "id": "ti",
               "type": "number",
-              "unit": "s"
+              "unit": "s",
+              "visible_when": {
+                "structure": [
+                  "pi",
+                  "pid"
+                ],
+                "form": [
+                  "ideal"
+                ]
+              }
             },
             {
               "default": 0.0,
               "doc": "Derivative gain (parallel form).",
               "id": "kd",
               "min": 0,
-              "type": "number"
+              "type": "number",
+              "visible_when": {
+                "structure": [
+                  "pd",
+                  "pid"
+                ],
+                "form": [
+                  "parallel"
+                ]
+              }
             },
             {
               "default": 0.0,
@@ -998,13 +1067,28 @@
               "id": "td",
               "min": 0,
               "type": "number",
-              "unit": "s"
+              "unit": "s",
+              "visible_when": {
+                "structure": [
+                  "pd",
+                  "pid"
+                ],
+                "form": [
+                  "ideal"
+                ]
+              }
             },
             {
               "default": 100.0,
               "doc": "Derivative filter coefficient N: the derivative term is filtered as N\u00b7s/(s + N), N in rad/s, in both forms.",
               "id": "n",
-              "type": "number"
+              "type": "number",
+              "visible_when": {
+                "structure": [
+                  "pd",
+                  "pid"
+                ]
+              }
             },
             {
               "default": -1e+30,
