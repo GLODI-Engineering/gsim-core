@@ -169,15 +169,11 @@ change that test has to stay green across.**
 ## Development
 
 ```bash
-cargo fmt --all -- --check
-cargo clippy --workspace --exclude gsim-py --all-targets -- -D warnings
-cargo test --workspace --exclude gsim-py
-
-# gsim-py links libpython, so its test binary needs the extension-module
-# feature off -- a plain `cargo test --workspace` fails to link it.
-cargo clippy -p gsim-py --all-targets --no-default-features -- -D warnings
-cargo test -p gsim-py --no-default-features
+./scripts/gates.sh
 ```
+
+That is the whole gate, and the one CI runs. What it leaves to CI, because it needs the network
+or a Python wheel, is listed at its top.
 
 Continuity log: [`docs/journal/`](docs/journal/). Read the newest entry before continuing prior
 work. Lasting design rationale: [`docs/decisions/`](docs/decisions/).
