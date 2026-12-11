@@ -116,16 +116,11 @@ impl std::fmt::Display for BuilderError {
 }
 
 impl BuilderError {
-    /// What to do about it, when there is one thing to say: the L4 record's `hint` (#162).
+    /// What to do about it: the L4 record's `hint` (#162), rendered from
+    /// [`crate::diagnostic::HINTS`] (#249).
     /// [`Display`](std::fmt::Display) says what happened and nothing else.
     pub fn hint(&self) -> Option<String> {
-        match self {
-            BuilderError::CrossParadigm { .. } => Some(
-                "Route through a converter, routing, hierarchy or annotation block.".to_string(),
-            ),
-            BuilderError::PortIncompatible(p) => p.hint(),
-            _ => None,
-        }
+        crate::diagnostic::Diagnostic::from_builder_error(self).hint
     }
 }
 

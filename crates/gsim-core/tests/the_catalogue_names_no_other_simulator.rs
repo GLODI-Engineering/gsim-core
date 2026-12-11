@@ -8,9 +8,11 @@
 //! standard netlist language and its waveform conventions, and name no other tool.
 //!
 //! It checks both the committed library and `catalog_json()`, the bytes a front end receives,
-//! because the second adds derived text the first does not hold.
+//! because the second adds derived text the first does not hold, and every hint template in
+//! `gsim_core::diagnostic::HINTS`, which every front end shows as "what to do" (#249).
 
 use gsim_core::compile::library::catalog_json;
+use gsim_core::diagnostic::HINTS;
 use regex::Regex;
 use serde_json::Value;
 
@@ -101,6 +103,28 @@ fn no_catalogue_string_names_another_simulator() {
             bad.join("\n  ")
         );
     }
+}
+
+#[test]
+fn no_hint_template_names_another_simulator() {
+    let re = pattern();
+    let bad: Vec<String> = HINTS
+        .iter()
+        .flat_map(|(stage, code, templates)| {
+            templates
+                .iter()
+                .map(move |t| (format!("{stage:?} {code}"), *t))
+        })
+        .filter(|(_, t)| re.is_match(t))
+        .map(|(at, t)| format!("{at}: {t}"))
+        .collect();
+    assert!(!HINTS.is_empty(), "no hint template was read");
+    assert!(
+        bad.is_empty(),
+        "a hint template names another simulator. Say \"SPICE\" for the standard, and name no \
+         other tool:\n  {}",
+        bad.join("\n  ")
+    );
 }
 
 #[test]

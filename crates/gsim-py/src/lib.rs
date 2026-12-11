@@ -1373,8 +1373,9 @@ mod tests {
         assert_agrees_with_fixture(&attached_record(err), "build-port-kind-mismatch.json");
     }
 
-    /// The message a caller already matches on is byte for byte what it was before the record
-    /// existed: the code, then the error's own words. Adding structure broke nothing.
+    /// The message a caller already matches on still starts the way it did before the record
+    /// existed: the code, then the error's own words. Since gsim-core#249 every code has a hint,
+    /// so the record's hint follows the message, as it already did for codes that had one.
     #[test]
     fn the_record_is_added_beside_the_message_not_instead_of_it() {
         let model = new_model("m1", "M", 10).unwrap();
@@ -1385,12 +1386,15 @@ mod tests {
         assert_eq!(record["code"], json!("unknown-block"));
         assert_eq!(
             format!(
-                "{}: {}",
+                "{}: {}. {}",
                 record["code"].as_str().unwrap(),
-                record["message"].as_str().unwrap()
+                record["message"].as_str().unwrap(),
+                record["hint"]
+                    .as_str()
+                    .expect("every code has a hint (#249)")
             ),
             said,
-            "the message is the code and the record's own message, unchanged"
+            "the code, the record's own message, then its hint"
         );
     }
 
