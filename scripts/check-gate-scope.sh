@@ -31,11 +31,11 @@ for f in "${files[@]}"; do
     esac
     seen=$((seen + 1))
     if printf '%s' "$cmd" | grep -qE 'cargo[[:space:]]+fmt'; then
-      if ! printf '%s' "$cmd" | grep -qE '(^|[[:space:]])(-p|--package|--manifest-path)([[:space:]]|=)'; then
+      if ! printf '%s' "$cmd" | grep -qE '(^|[[:space:]])(-p|--package|--manifest-path)([[:space:]]|=|$)'; then
         echo "✗ $f:$lineno: cargo fmt without a named package:$cmd"
         fail=1
       fi
-    elif ! printf '%s' "$cmd" | grep -qE '(^|[[:space:]])(-p|--package|--manifest-path|--workspace)([[:space:]]|=)'; then
+    elif ! printf '%s' "$cmd" | grep -qE '(^|[[:space:]])(-p|--package|--manifest-path|--workspace)([[:space:]]|=|$)'; then
       echo "✗ $f:$lineno: cargo without a named scope:$cmd"
       fail=1
     fi
