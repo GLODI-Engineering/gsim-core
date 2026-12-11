@@ -71,21 +71,19 @@ your later contributions too.
 
 ## The gate
 
-Run this before opening a pull request. CI runs the same thing.
+Run this before opening a pull request. CI runs the same file.
 
 ```sh
-cargo fmt --all
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+./scripts/gates.sh
 ```
 
 **The compile registry in `crates/gsim-core/src/compile/spec.rs` is the
-authority on what a block is.** The GUI's library and the Python package's
-catalog are both derived from it, and both have drifted from it before — a
-type the engine could compile sat hidden in the GUI for months. If you add,
-remove or rename a type there, run the GUI's
-`scripts/check-simulator-compat.mjs` against this checkout and update what
-it reports.
+authority on what a block is,** and the component library beside it is what
+the editor's palette and the Python package's catalogue are derived from. If
+you add, remove or rename a type there, CI's "Every component satisfies the
+block-metadata contract" job validates the catalogue against the editor's
+schema, and the editor's own catalogue gates report the rest when it next
+rebuilds.
 
 `crates/gsim-py` is a PyO3 extension built with maturin, not an ordinary
 cargo target:
