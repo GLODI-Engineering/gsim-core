@@ -1203,19 +1203,36 @@ fn emit_field(
             tokens.push(format!("{field}={}", names.join(",")));
         }
         FieldSpec::Outputs { field } => {
-            let ports = spec.output_port_ids(block);
-            if ports.len() > 1 {
-                let names: Vec<&str> = ports
-                    .iter()
-                    .filter_map(|p| scope.outputs.name_of(&block.id, p))
-                    .collect();
-                if names.len() == ports.len() {
-                    tokens.push(format!("{field}={}", names.join(",")));
-                }
+            if let Some(outputs) = emitted_outputs(scope, block, spec) {
+                let names: Vec<&str> = outputs.iter().map(|(_, name)| name.as_str()).collect();
+                tokens.push(format!("{field}={}", names.join(",")));
             }
         }
     }
     Ok(())
+}
+
+/// The `(port, name)` pairs an `outputs=` field writes for `block`, in order, or `None` when it
+/// writes none: a block with one output, or one whose outputs are not all named.
+///
+/// One function for the emitter and for [`super::provenance`], so the identity map lists exactly
+/// the names the card declares (#236).
+pub(super) fn emitted_outputs(
+    scope: &Scope<'_>,
+    block: &Block,
+    spec: &TypeSpec,
+) -> Option<Vec<(String, String)>> {
+    let ports = spec.output_port_ids(block);
+    if ports.len() < 2 {
+        return None;
+    }
+    ports
+        .into_iter()
+        .map(|port| {
+            let name = scope.outputs.name_of(&block.id, &port)?.to_string();
+            Some((port, name))
+        })
+        .collect()
 }
 
 /// The emitted `X`-card name for an instance id: real SPICE dispatches subcircuit instances on

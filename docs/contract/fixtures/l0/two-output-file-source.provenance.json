@@ -1,0 +1,21 @@
+{
+  "elements": [
+    {
+      "blocks": [
+        "scope"
+      ],
+      "element": "scope",
+      "port": "out0",
+      "role": "block"
+    },
+    {
+      "blocks": [
+        "scope"
+      ],
+      "element": "scope_vb",
+      "port": "out1",
+      "role": "output"
+    }
+  ],
+  "nets": []
+}

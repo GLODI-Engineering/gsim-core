@@ -311,7 +311,8 @@ struct CompileResult {
 /// **Shared JSON contract** (identical in `gsim-wasm`'s `compile`): returns
 /// `{"netlist": "<text>", "notes": ["<info-level compiler decision>", ...], "provenance":
 /// {"elements": [{"element": "<netlist name>", "blocks": ["<block id>", ...], "role":
-/// "element"|"block"|"element_and_block"|"part"|"instance", "suffix"?, "def"?}, ...],
+/// "element"|"block"|"element_and_block"|"part"|"instance"|"output", "suffix"?, "def"?,
+/// "port"?}, ...],
 /// "nets": [{"net": "<node name>", "ports": [{"blocks": [...], "port": "<port id>"}, ...]},
 /// ...]}}`, plus `"code_build": {"steps": [...]}` when the document carries a build plan
 /// (`docs/decisions/0009`), `"params": {"<name>": <resolved value>}` when the sheet declares
