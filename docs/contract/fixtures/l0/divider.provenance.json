@@ -1,0 +1,84 @@
+{
+  "elements": [
+    {
+      "blocks": [
+        "Rbot"
+      ],
+      "element": "Rbot",
+      "role": "element"
+    },
+    {
+      "blocks": [
+        "load"
+      ],
+      "element": "Rload",
+      "role": "element"
+    },
+    {
+      "blocks": [
+        "V1"
+      ],
+      "element": "V1",
+      "role": "element"
+    }
+  ],
+  "nets": [
+    {
+      "net": "0",
+      "ports": [
+        {
+          "blocks": [
+            "V1"
+          ],
+          "port": "n"
+        },
+        {
+          "blocks": [
+            "Rbot"
+          ],
+          "port": "n"
+        },
+        {
+          "blocks": [
+            "gnd"
+          ],
+          "port": "gnd"
+        }
+      ]
+    },
+    {
+      "net": "n_Rbot_p",
+      "ports": [
+        {
+          "blocks": [
+            "load"
+          ],
+          "port": "n"
+        },
+        {
+          "blocks": [
+            "Rbot"
+          ],
+          "port": "p"
+        }
+      ]
+    },
+    {
+      "net": "n_V1_p",
+      "ports": [
+        {
+          "blocks": [
+            "V1"
+          ],
+          "port": "p"
+        },
+        {
+          "blocks": [
+            "load"
+          ],
+          "port": "p"
+        }
+      ]
+    }
+  ]
+}
