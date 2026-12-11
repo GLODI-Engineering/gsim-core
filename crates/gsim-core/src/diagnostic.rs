@@ -735,6 +735,21 @@ fn compile_known(e: &CompileError) -> Known {
             at_block(block),
             fields([("bus_type", json!(bus_type)), ("declared", json!(declared))]),
         ),
+        // No `where`: a declaration is not a block, a port or a net, and the contract has no
+        // slot for one. The name and both member lists are in `fields` (#228).
+        CompileError::BusTypeDeclaredTwice {
+            name,
+            first_members,
+            second_members,
+        } => known(
+            "duplicate-bus-type",
+            nowhere(),
+            fields([
+                ("name", json!(name)),
+                ("first_members", json!(first_members)),
+                ("second_members", json!(second_members)),
+            ]),
+        ),
         CompileError::InvalidBusType {
             block,
             bus_type,

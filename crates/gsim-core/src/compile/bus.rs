@@ -122,6 +122,21 @@ pub fn assigned(block: &Block) -> Vec<String> {
     name_list(block.params.get(ASSIGN_PARAM))
 }
 
+/// Refuses a bus type name declared twice in `model.bus_types` (gsim-core#228), whether or
+/// not any block refers to it: the declaration is ambiguous on its own.
+pub fn refuse_a_name_declared_twice(model: &Model) -> Result<(), CompileError> {
+    for (i, later) in model.bus_types.iter().enumerate() {
+        if let Some(first) = model.bus_types[..i].iter().find(|b| b.name == later.name) {
+            return Err(CompileError::BusTypeDeclaredTwice {
+                name: later.name.clone(),
+                first_members: first.members.clone(),
+                second_members: later.members.clone(),
+            });
+        }
+    }
+    Ok(())
+}
+
 /// The declared type a bus block refers to, or the refusal naming what the document does
 /// declare.
 pub fn declared_type<'a>(model: &'a Model, block: &Block) -> Result<&'a BusType, CompileError> {
