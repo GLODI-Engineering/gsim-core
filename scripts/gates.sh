@@ -49,5 +49,6 @@ step "repository checks"
 ./scripts/check-skills-listed.sh
 ./scripts/test-check-skills-listed.sh
 ./scripts/check-diagnostic-codes.sh
+python3 scripts/gen-readme-numbers.py --check
 
 printf '\nAll gates passed.\n'

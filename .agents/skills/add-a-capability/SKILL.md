@@ -39,6 +39,8 @@ Run each generator whose input you touched, and commit its output in the same PR
 | gsim-core | a `CompileError` or build diagnostic, or its hint | `GSIM_REGENERATE_CODES=1 cargo test -p gsim-core --test codes_json_is_generated_206` | `docs/contract/codes.json` |
 | gsim-core | `crates/gsim-core/data/component-library.json` or `crates/gsim-core/src/compile/spec.rs` | omni-schematics `node scripts/gen-engine-catalog.mjs` (needs `gsim_py` built from that gsim-core) | omni-schematics `apps/frontend/src/library/engine-catalog.json`, `engine-capabilities.json` |
 | gsim-core | an example under `examples/` | the example script | its committed netlist |
+| gsim-core | a component, or a tier, in `crates/gsim-core/data/component-library.json` | `python3 scripts/gen-readme-numbers.py` | the tier-count paragraph in `README.md` |
+| gsim-core | the crate version, or anything the gsim-py README sample compiles | `GSIM_REGENERATE_README=1 cargo test -p gsim-core --test the_gsim_py_readme_prints_what_compile_prints_248` | the sample output in `crates/gsim-py/README.md` |
 | omni-schematics | a chord in the keymap | `node scripts/gen-keybindings.mjs` | `apps/vscode-extension/package.json` keybindings, `docs/keyboard-conflicts.md` |
 | omni-schematics | an example builder `examples/build_*.py` | the builder | `examples/*.gsim_sch`, `examples/expected-netlists/` |
 | omni-schematics | the gsim-core version it builds against | `node scripts/build-gsim-wasm.mjs` | `packages/gsim-wasm/` |
@@ -95,7 +97,7 @@ Run, before pushing:
 | general-simulator | `python3 -m pytest doc-verify -q` (the Python half of `gates.sh`) | a Component Reference example or error that the CLI does not reproduce |
 | general-simulator | `scripts/check-llms-current.sh`; `git diff --exit-code docs/contract/solve-codes.json` | stale digest; codes out of sync |
 | general-simulator | `python3 scripts/generate-component-reference.py && git diff --exit-code book/user-guide/src/component-reference.md` (as of 2026-12-12 not in `gates.sh`: run it by hand until it is) | Component Reference behind the doc comments |
-| gsim-core | `./scripts/gates.sh`, whose `cargo test` holds `library_compiles_at_every_tier`, `every_component_resolves_under_its_own_id`, `general_simulator_registry_coverage`, `codes_json_is_generated_206`, and `check-examples-documented.sh` | a component without its `TypeSpec`; a tier that stops compiling; codes drift; an undocumented example |
+| gsim-core | `./scripts/gates.sh`, whose `cargo test` holds `library_compiles_at_every_tier`, `every_component_resolves_under_its_own_id`, `general_simulator_registry_coverage`, `codes_json_is_generated_206`, `the_gsim_py_readme_prints_what_compile_prints_248`, `the_catalogue_names_no_other_simulator`, `gen-readme-numbers.py --check` and `check-examples-documented.sh` | a component without its `TypeSpec`; a tier that stops compiling; codes drift; README counts or the gsim-py sample out of date; a catalogue string naming another simulator; an undocumented example |
 | omni-schematics | `node scripts/gen-engine-catalog.mjs --check --require-engine`; `scripts/check-keymap.mjs`; `scripts/check-examples.mjs`; `scripts/check-gsim-wasm-fresh.mjs` | catalogue drift; keymap drift; examples or bundle stale |
 
 Then grep your own diff's names across `*.md`, `docs/`, `book/`, READMEs and module headers of

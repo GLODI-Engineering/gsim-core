@@ -81,12 +81,12 @@ already ships `pyblock-ffi` and `cscript-ffi` around its own Rust core.
 
 All three Phase 1 deliverables are implemented — the GSF v2 contract schema with its
 `${{ }}` expression language, the `.gsim_sch` document model, and autolayout — and netlist
-compilation, which Phase 1 had deferred, has landed on top of them. Published at **0.6.2**,
-together with both binding crates.
+compilation, which Phase 1 had deferred, has landed on top of them. The crate is published on
+[crates.io](https://crates.io/crates/gsim-core), together with both binding crates; this README
+names no version, because `cargo add` picks the latest:
 
-```toml
-[dependencies]
-gsim-core = "0.6"
+```bash
+cargo add gsim-core
 ```
 
 ### The bindings
@@ -131,9 +131,11 @@ tier**, under `fidelities`, and each tier carries its own `ports` and `params`:
 { "tier": "spice",      "params": ["C"],       "ports": ["p", "n"] }
 ```
 
-As counted on 2026-12-12, four tiers are in use across the 84 components: `ideal` (76),
-`behavioral` (7), `spice` (6) and `n_a` (8). `n_a` means the question does not apply — a ground
-or a Goto has no fidelity. 77 components offer exactly one tier, one offers two and 6 offer three.
+<!-- generated:tier-counts (scripts/gen-readme-numbers.py) - do not edit by hand -->
+The library holds 84 components, and four tiers are in use across them: `ideal` (76), `n_a` (8), `behavioral` (7) and `spice` (6). Of the components, 77 offer one tier, 1 offers two tiers and 6 offer three tiers.
+<!-- /generated:tier-counts -->
+
+`n_a` means the question does not apply — a ground or a Goto has no fidelity.
 
 **A block records its tier.** `Block::fidelity` is a plain string on the document and defaults
 to `"ideal"`; a `.gsim_sch` written by an older tool with no `fidelity` field loads as `ideal`.
@@ -159,7 +161,7 @@ change that test has to stay green across.**
 ├── general-simulator/        Rust LCP/PWL circuit+block simulator — the one implemented
 │                               compile target
 ├── general-mna/              symbolic MNA + converter averaging (general-simulator's dependency)
-├── spice-lsp/                general-spice-core: the ngspice/Xyce netlist parser
+├── spice-lsp/                general-spice-core: the SPICE netlist parser
 └── omni-schematics/          Omni Schematics, the schematic editor as a VS Code extension;
                               consumes gsim-wasm
 ```
