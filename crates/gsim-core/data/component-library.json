@@ -9660,7 +9660,7 @@
       },
       "fidelities": [
         {
-          "doc": "Exponential rise/fall signal source, using ngspice EXP() semantics.",
+          "doc": "Exponential rise/fall signal source, using SPICE EXP() semantics.",
           "params": [
             {
               "default": 0.0,
@@ -9814,7 +9814,7 @@
       },
       "fidelities": [
         {
-          "doc": "Trapezoidal pulse signal source, using ngspice PULSE() semantics.",
+          "doc": "Trapezoidal pulse signal source, using SPICE PULSE() semantics.",
           "params": [
             {
               "default": 0.0,
@@ -9956,7 +9956,7 @@
       },
       "fidelities": [
         {
-          "doc": "Single-frequency FM signal source, using ngspice SFFM() semantics.",
+          "doc": "Single-frequency FM signal source, using SPICE SFFM() semantics.",
           "params": [
             {
               "default": 1.0,
@@ -10093,7 +10093,7 @@
       },
       "fidelities": [
         {
-          "doc": "Damped sine signal source, using ngspice SIN() semantics.",
+          "doc": "Damped sine signal source, using SPICE SIN() semantics.",
           "params": [
             {
               "default": 1.0,
