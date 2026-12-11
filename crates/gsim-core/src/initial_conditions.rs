@@ -93,12 +93,13 @@ impl std::fmt::Display for InitialConditionError {
 }
 
 impl InitialConditionError {
-    /// What to do about it, when there is one thing to say: the L4 record's `hint` (#162).
+    /// What to do about it: the L4 record's `hint` (#162), rendered from
+    /// [`crate::diagnostic::HINTS`] (#249).
     pub fn hint(&self) -> Option<String> {
-        match self {
-            Self::Conflict { .. } => Some("Remove one of the two.".to_string()),
-            _ => None,
-        }
+        crate::diagnostic::Diagnostic::from_compile_error(
+            &crate::compile::CompileError::BadInitialCondition(Box::new(self.clone())),
+        )
+        .hint
     }
 }
 

@@ -1721,14 +1721,19 @@ mod tests {
     }
 
     /// The message a caller already reads is the error's own words, unchanged by the record
-    /// being there — the editor's current handling of a failed compile keeps working.
+    /// being there — the editor's current handling of a failed compile keeps working. Since
+    /// gsim-core#249 every code has a hint, so the thrown text is the message and then the hint.
     #[test]
     fn the_record_is_added_beside_the_message_not_instead_of_it() {
         let model = new_model("m1", "M", 10);
         let refusal = compile_impl(&model, "ngspice").unwrap_err();
         let said = refusal.to_string();
         let record = record_of(refusal);
-        assert_eq!(record["message"].as_str().unwrap(), said);
+        let message = record["message"].as_str().unwrap();
+        let hint = record["hint"]
+            .as_str()
+            .expect("every code has a hint (#249)");
+        assert_eq!(said, format!("{message}. {hint}"));
         assert_eq!(record["code"], json!("unknown-target"));
         assert!(
             said.contains("unknown netlist target 'ngspice'"),

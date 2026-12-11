@@ -24,6 +24,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use gsim_core::diagnostic::{hint_templates, Stage, HINTS};
 use regex::Regex;
 use serde::Serialize;
 
@@ -71,6 +72,10 @@ struct CodesFile {
 struct StageCodes {
     source: &'static str,
     codes: Vec<String>,
+    /// What to do about each code: its templates from `gsim_core::diagnostic::HINTS`, read from
+    /// the table itself rather than out of source text (#249). A `{name}` is a key of the
+    /// record's `fields`.
+    hints: std::collections::BTreeMap<String, Vec<&'static str>>,
 }
 
 fn repo_root() -> PathBuf {
@@ -131,11 +136,36 @@ fn generate() -> String {
         // Not unique across stages: `unknown-subckt-def` is both a build and a compile code,
         // and a record carries its stage beside its code.
         seen.extend(codes.iter().cloned());
+        let stage_value = match *stage {
+            "build" => Stage::Build,
+            "compile" => Stage::Compile,
+            other => panic!("MAPPERS names stage {other}, which has no Stage"),
+        };
+        let mut hints = std::collections::BTreeMap::new();
+        for code in &codes {
+            let templates = hint_templates(stage_value, code);
+            if templates.is_empty() {
+                problems.push(format!(
+                    "{stage} code `{code}` has no row in diagnostic.rs's HINTS. Every code says \
+                     what to do about it (#249): add one."
+                ));
+            }
+            hints.insert(code.clone(), templates.to_vec());
+        }
+        for (s, code, _) in HINTS {
+            if *s == stage_value && !codes.contains(*code) {
+                problems.push(format!(
+                    "HINTS has a {stage} row for `{code}`, which nothing raises. Remove it, or \
+                     raise the code."
+                ));
+            }
+        }
         stages.insert(
             stage.to_string(),
             serde_json::to_value(StageCodes {
                 source: origin,
                 codes: codes.into_iter().collect(),
+                hints,
             })
             .unwrap(),
         );
@@ -173,6 +203,11 @@ fn generate() -> String {
             "",
             "schema_version follows the table in l4-diagnostics.md: a code added leaves it",
             "unchanged (rule 4 covers it); a code removed or respelled bumps it.",
+            "",
+            "Each stage's `hints` says what to do about each of its codes: the templates a",
+            "record's `hint` is rendered from. A {name} is a key of the record's `fields`; an",
+            "array renders as 'a', 'b', and {name|or} as 'a' or 'b'. A code with several",
+            "templates covers several cases, and its record carries the one that applies.",
         ],
         stages,
     };

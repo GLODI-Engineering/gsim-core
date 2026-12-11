@@ -68,9 +68,13 @@ fn an_exception_text_still_carries_both() {
     }
 }
 
+/// Until #249 a refusal with nothing to add carried no hint, and its text was its message. Now
+/// every code has a hint template, so even a caller's typo says what to do, and the text is
+/// still the message first.
 #[test]
-fn a_refusal_with_no_advice_has_no_hint_and_its_text_is_its_message() {
-    let d = Diagnostic::from_compile_error(&CompileError::UnknownTarget("ngspice".to_string()));
-    assert_eq!(d.hint, None);
-    assert_eq!(d.text(), d.message);
+fn even_a_refusal_once_without_advice_now_has_a_hint_after_its_message() {
+    let d = Diagnostic::from_compile_error(&CompileError::UnknownTarget("other".to_string()));
+    let hint = d.hint.as_deref().expect("every code has a hint since #249");
+    assert!(hint.contains("general-simulator"), "{hint}");
+    assert_eq!(d.text(), format!("{}. {hint}", d.message));
 }

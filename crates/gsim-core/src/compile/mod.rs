@@ -1000,75 +1000,11 @@ impl CompileError {
     /// `hint`; [`Display`](std::fmt::Display) is what happened and nothing else, so a front end
     /// can show the two apart without splitting a sentence.
     ///
-    /// `None` where the message already is the whole story, or where the fix depends on what
-    /// the user meant (a misspelt type, an empty build plan reason).
+    /// Since #249 every code has one: the hint is the code's template in
+    /// [`crate::diagnostic::HINTS`], rendered from the record's fields, so this is the record's
+    /// `hint` and nothing else.
     pub fn hint(&self) -> Option<String> {
-        let hint = match self {
-            CompileError::MeasuresANetNothingStampsInto { .. } => {
-                "Wire it to a node a component is connected to.".to_string()
-            }
-            CompileError::Sig2PhysDrivesANode { converter, .. } => format!(
-                "To drive a voltage or a current into the circuit, draw a source.voltage.signal or a source.current.signal between the two nets and wire the signal '{converter}' reads to its 'u' input. A converter.sig2phys only drives a switch's gate."
-            ),
-            CompileError::ConflictingMeasurementPoint { .. } => {
-                "Remove one: the wire is the drawing, and the parameter is the older way of naming a net by hand.".to_string()
-            }
-            CompileError::UnknownType { type_name, .. } => spec::unknown_type_hint(type_name),
-            CompileError::UnderivableDefine { param, reason, .. } => {
-                if reason.starts_with(code_build::ABSENT) {
-                    format!("Declare a sheet parameter named '{param}', or change the define's 'from' to name one this sheet declares.")
-                } else {
-                    format!("Give sheet parameter '{param}' a number, a boolean or an array of them.")
-                }
-            }
-            CompileError::PidIntegralTimeZero { .. } => {
-                "Give 'ti' a non-zero value, or choose structure 'p' or 'pd' for a controller without an integral term.".to_string()
-            }
-            CompileError::RetiredParam(r) => format!(
-                "Set '{}' to {}.",
-                r.param,
-                r.supported
-                    .iter()
-                    .map(|s| format!("'{s}'"))
-                    .collect::<Vec<_>>()
-                    .join(" or ")
-            ),
-            CompileError::SubsystemParamClash { .. } => "Remove one of them.".to_string(),
-            CompileError::SubsystemSubcktDefClash { .. }
-            | CompileError::SubsystemCodeBuildClash { .. } => {
-                "Change the id of one of them.".to_string()
-            }
-            CompileError::SubsystemBusTypeClash(_) => {
-                "Declare the same members in the same order, or rename one of them.".to_string()
-            }
-            CompileError::RoutingKindUnsupported { .. } => {
-                "Connect it through a named net instead.".to_string()
-            }
-            CompileError::RefNotAnOutput { .. } => {
-                "Fan out from the driving block's own output port instead of chaining from another consumer's input.".to_string()
-            }
-            CompileError::BusTypeDeclaredTwice { .. } => {
-                "Remove one of the two declarations, or rename one and the blocks that use it."
-                    .to_string()
-            }
-            CompileError::InvalidBusType { bus_type, .. } => {
-                format!("Fix the sheet's declaration of bus type '{bus_type}'.")
-            }
-            CompileError::UnknownBusMember(m) => format!(
-                "Correct the name, or add '{}' to the sheet's declaration of bus type '{}'.",
-                m.member, m.bus_type
-            ),
-            CompileError::BusTypeMismatch { .. } => {
-                "Give both blocks the same bus_type, or build a second bundle.".to_string()
-            }
-            CompileError::DuplicateName(_) => "Rename one of the two blocks.".to_string(),
-            CompileError::DuplicateNet(_) => {
-                "Rename one net. A net name's non-alphanumeric characters each become '_', so 'V-OUT' and 'V_OUT' are the same name, and a hand-written net name shares its namespace with the generated 'n_<block>_<port>' form.".to_string()
-            }
-            CompileError::BadInitialCondition(e) => return e.hint(),
-            _ => return None,
-        };
-        Some(hint)
+        crate::diagnostic::Diagnostic::from_compile_error(self).hint
     }
 }
 

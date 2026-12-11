@@ -167,14 +167,13 @@ pub struct PortIncompat {
 }
 
 impl PortIncompat {
-    /// What to do about it, when there is one thing to say: the L4 record's `hint` (#162).
+    /// What to do about it: the L4 record's `hint` (#162), rendered from
+    /// [`crate::diagnostic::HINTS`] (#249).
     pub fn hint(&self) -> Option<String> {
-        match self.failure {
-            CompatFailure::KindMismatch { .. } => {
-                Some("Insert a converter, or correct the wire's kind.".to_string())
-            }
-            _ => None,
-        }
+        crate::diagnostic::Diagnostic::from_builder_error(&super::BuilderError::PortIncompatible(
+            Box::new(self.clone()),
+        ))
+        .hint
     }
 }
 

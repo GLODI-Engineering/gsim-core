@@ -150,9 +150,10 @@ pub struct Diagnostic {
     pub fields: Map<String, Value>,
     /// For a person. Parsed by nobody — see rule 1.
     pub message: String,
-    /// What to do about it, when the producer has something to say; omitted otherwise. Filled
-    /// from the error's own `hint()` ([`CompileError::hint`], [`BuilderError::hint`]), so the
-    /// `message` says what happened and the advice is never inside it (gsim-core#162).
+    /// What to do about it, when the producer has something to say; omitted otherwise. This crate
+    /// always says something: the hint is the code's [`HINTS`] template, rendered from
+    /// `fields` (#249), so the `message` says what happened and the advice is never inside it
+    /// (gsim-core#162).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hint: Option<String>,
 }
@@ -161,23 +162,211 @@ fn record_tag() -> String {
     RECORD.to_string()
 }
 
-/// What one error variant knows about itself: its code, where it is in document terms, and its
-/// own named fields. Built in one exhaustive match per error type, so the compiler is what
-/// notices a new variant.
-type Known = (&'static str, Where, Map<String, Value>);
+/// What one error variant knows about itself: its code, where it is in document terms, its own
+/// named fields, and which of its code's [`HINTS`] templates says what to do about it. Built in
+/// one exhaustive match per error type, so the compiler is what notices a new variant.
+type Known = (&'static str, Where, Map<String, Value>, usize);
+
+/// What to do about every code this crate raises, as templates (gsim-core#249).
+///
+/// One row per `(stage, code)`, and one or more templates per row: a code that covers several
+/// cases (`invalid-block`'s id, type and rotation) has one template per case, and its arm in the
+/// mapping below picks one with `with_hint`. A `{name}` in a template is a key of the record's
+/// `fields`, rendered by [`render_hint`]: a string as it is, a number as written, an array as
+/// `'a', 'b'`, and `{name|or}` as `'a' or 'b'`. A template never names a key its case does not
+/// put in `fields`; a debug build panics when one does, so a test that raises the case fails.
+///
+/// The record's `hint` is **only** ever one of these, rendered, which is what lets
+/// `docs/contract/codes.json` publish them: a messages page reads what to do from there and never
+/// from a `Display` string. The message says what happened and the hint says what to do, so a
+/// template does not repeat the message (#162). `the_hints_are_the_templates_249` in this file's
+/// tests raises every case and checks both.
+#[rustfmt::skip]
+pub const HINTS: &[(Stage, &str, &[&str])] = &[
+    // build
+    (Stage::Build, "cross-paradigm", &["Route through a converter, routing, hierarchy or annotation block."]),
+    (Stage::Build, "cyclic-subckt-def", &["Break the loop: a definition cannot hold an instance of itself, directly or through another definition."]),
+    (Stage::Build, "dangling", &["Add the block first, or correct the block id the wire names."]),
+    (Stage::Build, "duplicate", &["Give one of the two blocks another id."]),
+    (Stage::Build, "duplicate-bus-type", &["Rename the new bus type, or change the existing '{name}' instead of adding a second."]),
+    (Stage::Build, "duplicate-param", &["Rename the new sheet parameter, or change the existing '{name}' instead of adding a second."]),
+    (Stage::Build, "duplicate-subckt-def", &["Give the new subcircuit definition an id no other definition uses."]),
+    (Stage::Build, "duplicate-wire", &["Give the new wire an id no other wire uses, or leave its id out and one is chosen."]),
+    (Stage::Build, "invalid-block", &[
+        "Give the block an id that starts with a letter and holds only letters, digits, '_' and '-'.",
+        "Use a type name as the component library spells it: lower case, dotted, for example 'passive.resistor'.",
+        "Set the rotation to 0, 90, 180 or 270.",
+    ]),
+    (Stage::Build, "invalid-subckt", &[
+        "Give the definition an id that starts with a letter and holds only letters, digits, '_' and '-'.",
+        "Give the port one of the subcircuit port kinds the message lists.",
+    ]),
+    (Stage::Build, "port-dim-mismatch", &["Make both ends carry the same dimension: reshape the signal, or connect a port of the matching width."]),
+    (Stage::Build, "port-fan-in-on-signal", &["Remove wire '{existing_wire}' or this one. To combine two signals, wire both into a block that sums or selects them."]),
+    (Stage::Build, "port-kind-mismatch", &["Insert a converter, or correct the wire's kind."]),
+    (Stage::Build, "port-reserved-kind", &["Use a port kind of the current schema version in place of '{kind}'."]),
+    (Stage::Build, "unknown-block", &["Correct the block id, or add the block first."]),
+    (Stage::Build, "unknown-subckt-def", &["Add subcircuit definition '{def_ref}' to the sheet first, or correct the instance's definition id."]),
+    (Stage::Build, "wrong-number-form", &["Write '{param}' in the form the component declares for it, for example a whole number for an integer parameter."]),
+    // compile
+    (Stage::Compile, "ambiguous-from-tag", &["Give each routing.goto its own tag, or keep only one of {candidates}."]),
+    (Stage::Compile, "bad-code-build", &["Correct {at} in the sheet's build plan."]),
+    (Stage::Compile, "bad-initial-condition", &[
+        "Remove one of the two.",
+        "Write simulation.initial_conditions as a list of entries.",
+        "Give the entry at index {index} of simulation.initial_conditions a 'kind'.",
+        "Change the entry at index {index} to kind 'node' or 'block', or remove it.",
+        "Correct the block id in the entry at index {index}, or remove the entry.",
+        "Give the node entry at index {index} a node name and a number.",
+    ]),
+    (Stage::Compile, "bad-params", &[
+        "Give one parameter of the loop a number, so the others can be computed from it.",
+        "Correct '{text}' at {site}.",
+        "Give sheet parameter '{name}' a number, a boolean or an array of them.",
+    ]),
+    (Stage::Compile, "bad-promotion", &[
+        "Promote from a block inside '{def}', or correct the block id '{block}'.",
+        "Promote a parameter '{block}' has, or correct the name '{param}'.",
+        "Remove one of the two declarations of '{name}'.",
+        "Promote '{block}.{param}' under one name only.",
+        "Promote another parameter, or give '{block}.{param}' a value in place of its expression.",
+        "Rename '{name}' to a letter or underscore followed by letters, digits or underscores.",
+    ]),
+    (Stage::Compile, "bad-rating", &["Give rating '{field}' a value it accepts, or remove it."]),
+    (Stage::Compile, "bus-type-mismatch", &["Give both blocks the same bus_type, or build a second bundle."]),
+    (Stage::Compile, "conflicting-measurement-point", &["Remove one: the wire is the drawing, and the parameter is the older way of naming a net by hand."]),
+    (Stage::Compile, "cyclic-bus", &["Wire the bundle in from a bus block upstream, not from the block's own output."]),
+    (Stage::Compile, "cyclic-from-tag", &["Wire the connection directly, or put a block between the routing.goto and the routing.from."]),
+    (Stage::Compile, "duplicate-bus-type", &["Remove one of the two declarations, or rename one and the blocks that use it."]),
+    (Stage::Compile, "duplicate-name", &["Rename one of the two blocks."]),
+    (Stage::Compile, "duplicate-net", &["Rename one net. A net name's non-alphanumeric characters each become '_', so 'V-OUT' and 'V_OUT' are the same name, and a hand-written net name shares its namespace with the generated 'n_<block>_<port>' form."]),
+    (Stage::Compile, "floating-port", &["Wire the port to a node of the circuit."]),
+    (Stage::Compile, "indexed-ref-arity", &["Wire all {expected} of the block's indexed '{field}' ports, or declare fewer."]),
+    (Stage::Compile, "invalid-bus-type", &["Fix the sheet's declaration of bus type '{bus_type}'."]),
+    (Stage::Compile, "measures-a-net-nothing-stamps-into", &["Wire it to a node a component is connected to."]),
+    (Stage::Compile, "missing-param", &["Give the block a value for '{param}'."]),
+    (Stage::Compile, "not-a-bus-source", &["Drive the port from a routing.bus_creator or a routing.bus_assignment."]),
+    (Stage::Compile, "pid-gain-not-a-number", &["Give '{param}' a number, or a sheet parameter that resolves to one."]),
+    (Stage::Compile, "pid-integral-time-zero", &["Give 'ti' a non-zero value, or choose structure 'p' or 'pd' for a controller without an integral term."]),
+    (Stage::Compile, "ref-not-an-output", &["Fan out from the driving block's own output port instead of chaining from another consumer's input."]),
+    (Stage::Compile, "retired-param", &["Set '{param}' to {accepted|or}."]),
+    (Stage::Compile, "routing-kind-unsupported", &["Connect it through a named net instead."]),
+    (Stage::Compile, "sig2phys-drives-a-node", &["To drive a voltage or a current into the circuit, draw a source.voltage.signal or a source.current.signal between the two nets and wire the signal '{converter}' reads to its 'u' input. A converter.sig2phys only drives a switch's gate."]),
+    (Stage::Compile, "subsystem-bad-param", &["Correct the declaration of '{name}' in the subsystem's parameters."]),
+    (Stage::Compile, "subsystem-boundary-missing", &["Point port '{port}' at a hierarchy.inport or hierarchy.outport inside the subsystem, or add one with id '{boundary_block}'."]),
+    (Stage::Compile, "subsystem-bus-type-clash", &["Declare the same members in the same order, or rename one of them."]),
+    (Stage::Compile, "subsystem-code-build-clash", &["Change the id of one of them."]),
+    (Stage::Compile, "subsystem-duplicate-id", &["Give one of the two an id used nowhere else in the sheet."]),
+    (Stage::Compile, "subsystem-param-clash", &["Remove one of them."]),
+    (Stage::Compile, "subsystem-subckt-def-clash", &["Change the id of one of them."]),
+    (Stage::Compile, "subsystem-unknown-port", &["Add '{port}' to the subsystem's ports, or wire to a port it declares."]),
+    (Stage::Compile, "subsystem-unsupported-content", &["Correct or remove the '{key}' inside the subsystem."]),
+    (Stage::Compile, "subsystem-wire-crosses-boundary", &["Cross the boundary through a subsystem port: wire to its hierarchy.inport or hierarchy.outport inside, and to the subsystem block outside."]),
+    (Stage::Compile, "unconnected-ref", &["Wire the port to the output of the block it should read."]),
+    (Stage::Compile, "unconnected-subckt-port", &["Wire the port to the net the definition expects there."]),
+    (Stage::Compile, "undeclared-subckt-param", &["Remove '{param}' from the instance, or declare it on definition '{def}'."]),
+    (Stage::Compile, "underivable-define", &[
+        "Declare a sheet parameter named '{param}', or change the define's 'from' to name one this sheet declares.",
+        "Give sheet parameter '{param}' a number, a boolean or an array of them.",
+    ]),
+    (Stage::Compile, "unknown-bus-member", &["Correct the name, or add '{member}' to the sheet's declaration of bus type '{bus_type}'."]),
+    (Stage::Compile, "unknown-bus-type", &[
+        "Declare bus type '{bus_type}' in the sheet, or name one it declares.",
+        "Set the block's bus_type to a bus type the sheet declares.",
+    ]),
+    (Stage::Compile, "unknown-port", &["Wire to one of the declared ports, {declared}, or correct the port name."]),
+    (Stage::Compile, "unknown-subckt-def", &["Add subcircuit definition '{def_ref}' to the sheet, or point the instance at one it has."]),
+    (Stage::Compile, "unknown-target", &["Compile for 'general-simulator', the one target this version knows."]),
+    (Stage::Compile, "unknown-type", &[
+        "'{type}' is in the component library, but this engine cannot compile it yet. Replace the block with a component that compiles, or remove it.",
+        "Check the type name against the component library. The closest compilable types: {closest}.",
+        "Check the type name against the component library: no compilable type is close to '{type}'.",
+    ]),
+    (Stage::Compile, "unknown-variant", &["Choose one of the values the component offers for '{param}'."]),
+    (Stage::Compile, "unresolved-from-tag", &["Add a routing.goto with tag '{tag}' on the same port kind, or correct the tag."]),
+    (Stage::Compile, "vector-output-port", &["Wire from the block's first output port instead."]),
+];
+
+/// The templates for one code, empty when the code has none (which a test refuses).
+pub fn hint_templates(stage: Stage, code: &str) -> &'static [&'static str] {
+    HINTS
+        .iter()
+        .find(|(s, c, _)| *s == stage && *c == code)
+        .map(|(_, _, t)| *t)
+        .unwrap_or(&[])
+}
+
+/// One template with the record's `fields` put in. `Err` names the first placeholder `fields`
+/// does not hold.
+pub fn render_hint(template: &str, fields: &Map<String, Value>) -> Result<String, String> {
+    let mut out = String::new();
+    let mut rest = template;
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..open]);
+        let close = rest[open..]
+            .find('}')
+            .map(|c| open + c)
+            .ok_or_else(|| format!("unclosed '{{' in hint template: {template}"))?;
+        let spec = &rest[open + 1..close];
+        let (key, join) = match spec.split_once('|') {
+            Some((key, "or")) => (key, " or "),
+            Some((_, other)) => return Err(format!("unknown placeholder form '|{other}'")),
+            None => (spec, ", "),
+        };
+        let value = fields.get(key).ok_or_else(|| key.to_string())?;
+        out.push_str(&render_value(value, join));
+        rest = &rest[close + 1..];
+    }
+    out.push_str(rest);
+    Ok(out)
+}
+
+fn render_value(value: &Value, join: &str) -> String {
+    match value {
+        Value::String(s) => s.clone(),
+        Value::Array(items) => items
+            .iter()
+            .map(|item| match item {
+                Value::String(s) => format!("'{s}'"),
+                other => other.to_string(),
+            })
+            .collect::<Vec<_>>()
+            .join(join),
+        other => other.to_string(),
+    }
+}
+
+/// The hint a record carries: its code's chosen template, rendered.
+fn hint_for(stage: Stage, (code, _, fields, template): &Known) -> Option<String> {
+    let text = hint_templates(stage, code).get(*template)?;
+    match render_hint(text, fields) {
+        Ok(hint) => Some(hint),
+        Err(missing) => {
+            debug_assert!(
+                false,
+                "{code}: hint template {template} names '{missing}', which its fields lack"
+            );
+            None
+        }
+    }
+}
 
 impl Diagnostic {
     /// The record for a [`BuilderError`] — stage `build`, severity `error` (a builder error is
     /// always a refusal; nothing here is advisory).
     pub fn from_builder_error(e: &BuilderError) -> Diagnostic {
-        let (code, at, fields) = builder_known(e);
-        Diagnostic::new(Stage::Build, code, at, fields, e.to_string(), e.hint())
+        let known = builder_known(e);
+        let hint = hint_for(Stage::Build, &known);
+        let (code, at, fields, _) = known;
+        Diagnostic::new(Stage::Build, code, at, fields, e.to_string(), hint)
     }
 
     /// The record for a [`CompileError`] — stage `compile`, severity `error`.
     pub fn from_compile_error(e: &CompileError) -> Diagnostic {
-        let (code, at, fields) = compile_known(e);
-        Diagnostic::new(Stage::Compile, code, at, fields, e.to_string(), e.hint())
+        let known = compile_known(e);
+        let hint = hint_for(Stage::Compile, &known);
+        let (code, at, fields, _) = known;
+        Diagnostic::new(Stage::Compile, code, at, fields, e.to_string(), hint)
     }
 
     fn new(
@@ -315,12 +504,12 @@ fn port_incompatible_known(inc: &PortIncompat) -> Known {
 
 /// One code, four shapes of field: what the block said that was not usable.
 fn block_error_known(e: &BlockError) -> Known {
-    let f = match e {
-        BlockError::InvalidId(id) => fields([("id", json!(id))]),
-        BlockError::InvalidType(type_name) => fields([("type", json!(type_name))]),
-        BlockError::InvalidRotation(rotation) => fields([("rotation", json!(rotation))]),
+    let (f, hint) = match e {
+        BlockError::InvalidId(id) => (fields([("id", json!(id))]), 0),
+        BlockError::InvalidType(type_name) => (fields([("type", json!(type_name))]), 1),
+        BlockError::InvalidRotation(rotation) => (fields([("rotation", json!(rotation))]), 2),
     };
-    known("invalid-block", nowhere(), f)
+    with_hint(known("invalid-block", nowhere(), f), hint)
 }
 
 /// A definition's own refusals. The cycle keeps its own code, because the fix is different: a
@@ -330,13 +519,16 @@ fn subckt_error_known(e: &SubcktError) -> Known {
         SubcktError::InvalidDefId(id) => {
             known("invalid-subckt", nowhere(), fields([("def", json!(id))]))
         }
-        SubcktError::InvalidPortKind { port, kind } => known(
-            "invalid-subckt",
-            Where {
-                port: Some(port.clone()),
-                ..Where::default()
-            },
-            fields([("kind", json!(kind))]),
+        SubcktError::InvalidPortKind { port, kind } => with_hint(
+            known(
+                "invalid-subckt",
+                Where {
+                    port: Some(port.clone()),
+                    ..Where::default()
+                },
+                fields([("kind", json!(kind))]),
+            ),
+            1,
         ),
         SubcktError::CyclicDefReference { cycle } => known(
             "cyclic-subckt-def",
@@ -351,11 +543,29 @@ fn subckt_error_known(e: &SubcktError) -> Known {
 /// Exhaustive, and the gate reads this body — see the module doc before restructuring it.
 fn compile_known(e: &CompileError) -> Known {
     match e {
-        CompileError::UnknownType { block, type_name } => known(
-            "unknown-type",
-            at_block(block),
-            fields([("type", json!(type_name))]),
-        ),
+        // `closest` is derived here rather than carried by the variant: the compilable types
+        // nearest the name, which the hint lists (#249). Its first template is for a type the
+        // library offers and the registry cannot compile yet, where a near name is no help.
+        CompileError::UnknownType { block, type_name } => {
+            let closest = crate::compile::spec::closest_types(type_name, 3);
+            let hint = if crate::compile::spec::lookup(type_name).is_none()
+                && crate::compile::library::find_component(type_name).is_some()
+            {
+                0
+            } else if closest.is_empty() {
+                2
+            } else {
+                1
+            };
+            with_hint(
+                known(
+                    "unknown-type",
+                    at_block(block),
+                    fields([("type", json!(type_name)), ("closest", json!(closest))]),
+                ),
+                hint,
+            )
+        }
         // A caller's typo rather than a document's defect, which is why it names no block.
         CompileError::UnknownTarget(target) => known(
             "unknown-target",
@@ -418,17 +628,25 @@ fn compile_known(e: &CompileError) -> Known {
             param,
             reason,
             blocks,
-        } => known(
-            "underivable-define",
-            Where {
-                blocks: blocks.clone(),
-                ..Where::default()
+        } => with_hint(
+            known(
+                "underivable-define",
+                Where {
+                    blocks: blocks.clone(),
+                    ..Where::default()
+                },
+                fields([
+                    ("define", json!(define)),
+                    ("param", json!(param)),
+                    ("reason", json!(reason)),
+                ]),
+            ),
+            // Absent from the table, or there and not a value: two different fixes.
+            if reason.starts_with(crate::compile::code_build::ABSENT) {
+                0
+            } else {
+                1
             },
-            fields([
-                ("define", json!(define)),
-                ("param", json!(param)),
-                ("reason", json!(reason)),
-            ]),
         ),
         CompileError::BadParams(e) => param_error_known(e),
         CompileError::BadPromotion(e) => promotion_error_known(e),
@@ -730,10 +948,13 @@ fn compile_known(e: &CompileError) -> Known {
             block,
             bus_type,
             declared,
-        } => known(
-            "unknown-bus-type",
-            at_block(block),
-            fields([("bus_type", json!(bus_type)), ("declared", json!(declared))]),
+        } => with_hint(
+            known(
+                "unknown-bus-type",
+                at_block(block),
+                fields([("bus_type", json!(bus_type)), ("declared", json!(declared))]),
+            ),
+            if bus_type.is_empty() { 1 } else { 0 },
         ),
         // No `where`: a declaration is not a block, a port or a net, and the contract has no
         // slot for one. The name and both member lists are in `fields` (#228).
@@ -817,18 +1038,21 @@ fn compile_known(e: &CompileError) -> Known {
 /// A sheet's parameter table, refused. One code — the fix is always to the table — with the
 /// failing site's own data under it.
 fn param_error_known(e: &ParamError) -> Known {
-    let f = match e {
-        ParamError::Cycle { cycle } => fields([("cycle", json!(cycle))]),
-        ParamError::Unresolvable { site, text, reason } => fields([
-            ("site", json!(site.0)),
-            ("text", json!(text)),
-            ("reason", json!(reason)),
-        ]),
+    let (f, hint) = match e {
+        ParamError::Cycle { cycle } => (fields([("cycle", json!(cycle))]), 0),
+        ParamError::Unresolvable { site, text, reason } => (
+            fields([
+                ("site", json!(site.0)),
+                ("text", json!(text)),
+                ("reason", json!(reason)),
+            ]),
+            1,
+        ),
         ParamError::NotAValue { name, value } => {
-            fields([("name", json!(name)), ("value", value.clone())])
+            (fields([("name", json!(name)), ("value", value.clone())]), 2)
         }
     };
-    known("bad-params", nowhere(), f)
+    with_hint(known("bad-params", nowhere(), f), hint)
 }
 
 /// A definition's promotion, refused. `def` and `name` are on every variant; `block` names a
@@ -906,7 +1130,16 @@ fn promotion_error_known(e: &PromotionError) -> Known {
             fields([("def", json!(def)), ("name", json!(name))]),
         ),
     };
-    known("bad-promotion", at, f)
+    // One template per case, in `HINTS`' order.
+    let hint = match e {
+        PromotionError::NoSuchBlock { .. } => 0,
+        PromotionError::NoSuchParam { .. } => 1,
+        PromotionError::DuplicateName { .. } => 2,
+        PromotionError::SharedTarget { .. } => 3,
+        PromotionError::OverExpression { .. } => 4,
+        PromotionError::InvalidName { .. } => 5,
+    };
+    with_hint(known("bad-promotion", at, f), hint)
 }
 
 /// A sheet's `simulation.initial_conditions`, refused. `index` is the entry's position in the
@@ -944,7 +1177,16 @@ fn initial_condition_known(e: &InitialConditionError) -> Known {
             fields([("index", json!(index)), ("reason", json!(reason))]),
         ),
     };
-    known("bad-initial-condition", at, f)
+    // One template per case, in `HINTS`' order.
+    let hint = match e {
+        InitialConditionError::Conflict { .. } => 0,
+        InitialConditionError::NotAList => 1,
+        InitialConditionError::Malformed { .. } => 2,
+        InitialConditionError::UnknownKind { .. } => 3,
+        InitialConditionError::UnknownBlock { .. } => 4,
+        InitialConditionError::BadNodeEntry { .. } => 5,
+    };
+    with_hint(known("bad-initial-condition", at, f), hint)
 }
 
 /// One variant's answer, assembled.
@@ -954,7 +1196,14 @@ fn initial_condition_known(e: &InitialConditionError) -> Known {
 /// `known("<code>"` out of this file — see the module doc. A code written any other way is a
 /// code the contract is never told about, which is the drift the gate exists to catch.
 fn known(code: &'static str, at: Where, fields: Map<String, Value>) -> Known {
-    (code, at, fields)
+    (code, at, fields, 0)
+}
+
+/// The same answer, with its code's `template`-th [`HINTS`] entry as the hint, for a code that
+/// covers several cases. Wraps a `known(...)` call rather than replacing it, so the code is
+/// still written where the codes generator reads it.
+fn with_hint((code, at, fields, _): Known, template: usize) -> Known {
+    (code, at, fields, template)
 }
 
 /// A wire's endpoint as `block.port`, for a refusal whose `where` names two blocks and so cannot
@@ -1041,7 +1290,6 @@ mod tests {
             "rule 3: absence is spelled by omitting the field, got {value}"
         );
         assert!(value.get("when").is_none(), "{value}");
-        assert!(value.get("hint").is_none(), "{value}");
         assert_eq!(value["fields"]["target"], json!("ngspice"));
     }
 
@@ -1056,5 +1304,499 @@ mod tests {
             value.get("fields").is_none(),
             "an empty map claims the producer looked and found nothing: {value}"
         );
+    }
+
+    /// One of every case this crate can refuse with, so that every hint template is rendered
+    /// at least once. A new variant does not break the build here, but it fails
+    /// `the_hints_are_the_templates_249` whenever it brings a code or template nobody raises.
+    fn every_case() -> Vec<Diagnostic> {
+        use crate::compile::{
+            BusTypeClash, NameCollision, NetCollision, RetiredValue, UnknownMember,
+        };
+        use crate::document::Paradigm;
+        use crate::initial_conditions::InitialConditionError as Ic;
+        use crate::params::Site;
+        use crate::promotion::PromotionError as Pr;
+        let s = |x: &str| x.to_string();
+        let v = |xs: &[&str]| xs.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let ep = |b: &str, p: &str| Endpoint::new(b, p);
+        let inc = |failure| {
+            BuilderError::PortIncompatible(Box::new(PortIncompat {
+                from: ep("a", "out"),
+                to: ep("b", "in"),
+                kind: s("signal"),
+                failure,
+            }))
+        };
+        let build = vec![
+            BuilderError::DuplicateId(s("R1")),
+            BuilderError::DuplicateSubcktDef(s("d")),
+            BuilderError::DuplicateParam(s("k")),
+            BuilderError::DuplicateBusType(s("meas")),
+            BuilderError::DuplicateWireId(s("w1")),
+            BuilderError::DanglingWire { block: s("X") },
+            BuilderError::CrossParadigm {
+                from: Paradigm::SignalFlow,
+                to: Paradigm::PhysicalNetwork,
+            },
+            inc(CompatFailure::ReservedKind { kind: s("thermal") }),
+            inc(CompatFailure::KindMismatch {
+                at: ep("b", "in"),
+                declared: s("physical-electrical"),
+            }),
+            inc(CompatFailure::FanInOnSignal {
+                at: ep("b", "in"),
+                existing_wire: s("w0"),
+            }),
+            inc(CompatFailure::DimMismatch {
+                expected: vec![2],
+                actual: vec![1],
+            }),
+            BuilderError::UnknownBlock(s("X")),
+            BuilderError::Block(BlockError::InvalidId(s("1x"))),
+            BuilderError::Block(BlockError::InvalidType(s("Resistor"))),
+            BuilderError::Block(BlockError::InvalidRotation(45)),
+            BuilderError::UnknownSubcktDef(s("d")),
+            BuilderError::Subckt(SubcktError::InvalidDefId(s("1d"))),
+            BuilderError::Subckt(SubcktError::InvalidPortKind {
+                port: s("p"),
+                kind: s("wobbly"),
+            }),
+            BuilderError::Subckt(SubcktError::CyclicDefReference {
+                cycle: v(&["a", "b", "a"]),
+            }),
+            BuilderError::WrongNumberForm(WrongForm {
+                block: s("c"),
+                param: s("modulus"),
+                said: s("2.5 is not a whole number"),
+            }),
+        ];
+        let bc = |e| CompileError::BadInitialCondition(Box::new(e));
+        let bp = |e| CompileError::BadPromotion(Box::new(e));
+        let mut compile = vec![
+            // unknown-type: a misspelling with near names, and a name near nothing. The third
+            // case, a library component the registry lacks, is added below when one exists.
+            CompileError::UnknownType {
+                block: s("b"),
+                type_name: s("passive.resistr"),
+            },
+            CompileError::UnknownType {
+                block: s("b"),
+                type_name: s("zzzzzzzzzzzzzzzzzzzz.qqqqqqqqqqqqqqqqq"),
+            },
+            CompileError::UnknownTarget(s("other")),
+            CompileError::FloatingPort {
+                block: s("R1"),
+                port: s("p"),
+            },
+            CompileError::UnconnectedRef {
+                block: s("g"),
+                port: s("in"),
+            },
+            CompileError::MissingParam {
+                block: s("R1"),
+                param: s("R"),
+            },
+            CompileError::MeasuresANetNothingStampsInto {
+                block: s("vm"),
+                port: s("p"),
+                net: s("n1"),
+            },
+            CompileError::Sig2PhysDrivesANode {
+                converter: s("cv"),
+                net: s("n1"),
+                block: s("R1"),
+                port: s("p"),
+            },
+            CompileError::ConflictingMeasurementPoint {
+                block: s("vm"),
+                port: s("p"),
+                param: s("node"),
+                wired_net: s("a"),
+                param_value: s("b"),
+            },
+            CompileError::UnderivableDefine {
+                define: s("L_F"),
+                param: s("L_f"),
+                reason: format!(
+                    "{} -- this sheet declares none",
+                    crate::compile::code_build::ABSENT
+                ),
+                blocks: v(&["c"]),
+            },
+            CompileError::UnderivableDefine {
+                define: s("L_F"),
+                param: s("L_f"),
+                reason: s("a string, not a number"),
+                blocks: vec![],
+            },
+            CompileError::BadParams(ParamError::Cycle {
+                cycle: v(&["a", "b", "a"]),
+            }),
+            CompileError::BadParams(ParamError::Unresolvable {
+                site: Site(s("params.k")),
+                text: s("{1 +}"),
+                reason: s("syntax"),
+            }),
+            CompileError::BadParams(ParamError::NotAValue {
+                name: s("k"),
+                value: json!({"x": 1}),
+            }),
+            bp(Pr::NoSuchBlock {
+                def: s("d"),
+                name: s("R"),
+                block: s("r9"),
+                known: v(&["r1"]),
+            }),
+            bp(Pr::NoSuchParam {
+                def: s("d"),
+                name: s("R"),
+                block: s("r1"),
+                param: s("Q"),
+                known: v(&["R"]),
+            }),
+            bp(Pr::DuplicateName {
+                def: s("d"),
+                name: s("R"),
+            }),
+            bp(Pr::SharedTarget {
+                def: s("d"),
+                name: s("R"),
+                other: s("R2"),
+                block: s("r1"),
+                param: s("R"),
+            }),
+            bp(Pr::OverExpression {
+                def: s("d"),
+                name: s("R"),
+                block: s("r1"),
+                param: s("R"),
+                value: s("{2*k}"),
+            }),
+            bp(Pr::InvalidName {
+                def: s("d"),
+                name: s("1R"),
+            }),
+            bc(Ic::Conflict {
+                block: s("c"),
+                var: s("v"),
+                on_block: s("1"),
+                in_simulation: s("2"),
+            }),
+            bc(Ic::NotAList),
+            bc(Ic::Malformed { index: 0 }),
+            bc(Ic::UnknownKind {
+                index: 1,
+                kind: s("wire"),
+            }),
+            bc(Ic::UnknownBlock {
+                index: 2,
+                block: s("x"),
+            }),
+            bc(Ic::BadNodeEntry {
+                index: 3,
+                reason: s("has no name"),
+            }),
+            CompileError::BadCodeBuild {
+                at: s("code_build.steps[0]"),
+                reason: s("has no command"),
+            },
+            CompileError::UnknownSubcktDef {
+                block: s("x1"),
+                def_ref: s("d"),
+            },
+            CompileError::UnconnectedSubcktPort {
+                block: s("x1"),
+                port: s("p"),
+            },
+            CompileError::RetiredParam(Box::new(RetiredValue {
+                block: s("pid"),
+                type_name: s("control.pid"),
+                param: s("form"),
+                value: s("ideal"),
+                supported: v(&["parallel"]),
+            })),
+            CompileError::UndeclaredSubcktParam {
+                block: s("x1"),
+                def: s("d"),
+                param: s("k"),
+                declared: vec![],
+            },
+            CompileError::PidIntegralTimeZero { block: s("pid") },
+            CompileError::PidGainNotANumber {
+                block: s("pid"),
+                param: s("kp"),
+                value: s("fast"),
+            },
+            CompileError::UnknownVariant {
+                block: s("b"),
+                param: s("op"),
+                value: s("xor3"),
+            },
+            CompileError::VectorOutputPort {
+                block: s("m"),
+                port: s("y2"),
+                type_name: s("math.mux"),
+            },
+            CompileError::IndexedRefArity {
+                block: s("sum"),
+                field: s("in"),
+                expected: 3,
+                connected: 2,
+            },
+            CompileError::UnresolvedFromTag {
+                block: s("f"),
+                tag: s("A"),
+            },
+            CompileError::AmbiguousFromTag {
+                block: s("f"),
+                tag: s("A"),
+                candidates: v(&["g1", "g2"]),
+            },
+            CompileError::CyclicFromTag {
+                block: s("f"),
+                tag: s("A"),
+            },
+            CompileError::SubsystemDuplicateId {
+                id: s("R1"),
+                first: s("the sheet"),
+                second: s("'sub'"),
+            },
+            CompileError::UnknownPort {
+                block: s("R1"),
+                r#type: s("passive.resistor"),
+                port: s("q"),
+                declared: v(&["p", "n"]),
+            },
+            CompileError::SubcktInstanceUnknownPort {
+                block: s("x1"),
+                definition: s("d"),
+                port: s("q"),
+                declared: v(&["a"]),
+            },
+            CompileError::SubsystemUnknownPort {
+                block: s("sub"),
+                port: s("q"),
+            },
+            CompileError::SubsystemWireCrossesBoundary {
+                wire: s("w"),
+                block: s("R1"),
+                wire_in: s("the sheet"),
+                block_in: s("'sub'"),
+            },
+            CompileError::SubsystemBoundaryMissing {
+                block: s("sub"),
+                port: s("in1"),
+                boundary_block: s("ip1"),
+            },
+            CompileError::SubsystemUnsupportedContent {
+                block: s("sub"),
+                key: s("params"),
+            },
+            CompileError::SubsystemParamClash {
+                block: s("sub"),
+                name: s("k"),
+                first: s("params"),
+                second: s("defines"),
+            },
+            CompileError::SubsystemBadParam {
+                block: s("sub"),
+                name: s("k"),
+                reason: s("is not a number"),
+            },
+            CompileError::SubsystemSubcktDefClash {
+                id: s("d"),
+                first: s("a"),
+                second: s("b"),
+            },
+            CompileError::SubsystemCodeBuildClash {
+                id: s("st"),
+                first: s("a"),
+                second: s("b"),
+            },
+            CompileError::SubsystemBusTypeClash(Box::new(BusTypeClash {
+                name: s("meas"),
+                first: s("a"),
+                first_members: v(&["x"]),
+                second: s("b"),
+                second_members: v(&["y"]),
+            })),
+            CompileError::RoutingKindUnsupported {
+                block: s("g"),
+                type_name: s("routing.goto"),
+                kind: s("physical-electrical"),
+            },
+            CompileError::RefNotAnOutput {
+                block: s("g"),
+                port: s("in"),
+                peer_block: s("h"),
+                peer_port: s("in"),
+            },
+            CompileError::DuplicateName(Box::new(NameCollision {
+                name: s("Rload"),
+                first: s("Rload"),
+                first_role: s("an element card"),
+                second: s("load"),
+                second_role: s("an element card"),
+                def: None,
+            })),
+            CompileError::DuplicateNet(Box::new(NetCollision {
+                name: s("V_OUT"),
+                first: v(&["a.p"]),
+                second: v(&["b.p"]),
+            })),
+            CompileError::UnknownBusType {
+                block: s("bc"),
+                bus_type: s("meas"),
+                declared: vec![],
+            },
+            CompileError::UnknownBusType {
+                block: s("bc"),
+                bus_type: s(""),
+                declared: v(&["meas"]),
+            },
+            CompileError::InvalidBusType {
+                blocks: vec![],
+                bus_type: s("meas"),
+                reason: s("has no member"),
+            },
+            CompileError::BusTypeDeclaredTwice {
+                name: s("meas"),
+                first_members: v(&["x"]),
+                second_members: v(&["y"]),
+            },
+            CompileError::UnknownBusMember(Box::new(UnknownMember {
+                block: s("sel"),
+                param: s("select"),
+                member: s("i_1"),
+                bus_type: s("meas"),
+                declared: v(&["i_l"]),
+            })),
+            CompileError::BusTypeMismatch {
+                block: s("sel"),
+                bus_type: s("a"),
+                source_block: s("bc"),
+                source_bus_type: s("b"),
+            },
+            CompileError::NotABusSource {
+                block: s("sel"),
+                port: s("in"),
+                source_block: s("k"),
+                source_type: s("source.const"),
+            },
+            CompileError::CyclicBus {
+                block: s("asg"),
+                member: s("x"),
+            },
+            CompileError::BadRating {
+                block: s("R1"),
+                field: s("i_max"),
+                reason: s("is negative"),
+            },
+        ];
+        if let Some(type_name) = catalogue_only_type() {
+            compile.push(CompileError::UnknownType {
+                block: s("b"),
+                type_name,
+            });
+        }
+        build
+            .iter()
+            .map(Diagnostic::from_builder_error)
+            .chain(compile.iter().map(Diagnostic::from_compile_error))
+            .collect()
+    }
+
+    /// A type the component library offers and the registry cannot compile, when there is one.
+    /// Invariant 9 says there is none, and then `unknown-type`'s first template cannot be
+    /// reached through a record: the test renders it from an `unknown-type` record's fields
+    /// instead, so it is still proven to render.
+    fn catalogue_only_type() -> Option<String> {
+        crate::compile::library::catalog()
+            .components
+            .iter()
+            .map(|c| c.component.id.clone())
+            .find(|id| crate::compile::spec::lookup(id).is_none())
+    }
+
+    /// `template` as a pattern: each placeholder stands for any non-empty text.
+    fn template_pattern(template: &str) -> regex::Regex {
+        let mut pattern = String::from("^");
+        let mut rest = template;
+        while let Some(open) = rest.find('{') {
+            pattern.push_str(&regex::escape(&rest[..open]));
+            let close = open + rest[open..].find('}').expect("a closed placeholder");
+            pattern.push_str("(.+)");
+            rest = &rest[close + 1..];
+        }
+        pattern.push_str(&regex::escape(rest));
+        pattern.push('$');
+        regex::Regex::new(&pattern).expect("a valid pattern")
+    }
+
+    #[test]
+    fn the_hints_are_the_templates_249() {
+        use std::collections::BTreeSet;
+        let mut used = BTreeSet::new();
+        let mut problems = Vec::new();
+        for d in every_case() {
+            let templates = hint_templates(d.stage, &d.code);
+            let Some(hint) = &d.hint else {
+                problems.push(format!("{:?} {}: no hint", d.stage, d.code));
+                continue;
+            };
+            match templates
+                .iter()
+                .position(|t| template_pattern(t).is_match(hint))
+            {
+                Some(i) => {
+                    used.insert((format!("{:?}", d.stage), d.code.clone(), i));
+                }
+                None => problems.push(format!(
+                    "{:?} {}: hint {hint:?} is none of its templates",
+                    d.stage, d.code
+                )),
+            }
+            // The message says what happened, the hint what to do (#162).
+            if d.message.contains(hint.as_str()) {
+                problems.push(format!("{}: the hint is inside the message", d.code));
+            }
+        }
+        if catalogue_only_type().is_none() {
+            let d = Diagnostic::from_compile_error(&CompileError::UnknownType {
+                block: "b".to_string(),
+                type_name: "passive.resistr".to_string(),
+            });
+            let template = hint_templates(Stage::Compile, "unknown-type")[0];
+            match render_hint(template, &d.fields) {
+                Ok(_) => {
+                    used.insert(("Compile".to_string(), "unknown-type".to_string(), 0));
+                }
+                Err(missing) => problems.push(format!("unknown-type template 0 lacks '{missing}'")),
+            }
+        }
+        for (stage, code, templates) in HINTS {
+            if templates.is_empty() {
+                problems.push(format!("{stage:?} {code}: a row with no template"));
+            }
+            for i in 0..templates.len() {
+                if !used.contains(&(format!("{stage:?}"), code.to_string(), i)) {
+                    problems.push(format!(
+                        "{stage:?} {code}: template {i} is never rendered by any case here"
+                    ));
+                }
+            }
+        }
+        assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+    }
+
+    #[test]
+    fn a_placeholder_renders_strings_numbers_and_lists() {
+        let f = fields([("a", json!("x")), ("n", json!(3)), ("l", json!(["p", "q"]))]);
+        assert_eq!(
+            render_hint("{a} {n} {l} {l|or}", &f).unwrap(),
+            "x 3 'p', 'q' 'p' or 'q'"
+        );
+        assert_eq!(render_hint("{missing}", &f), Err("missing".to_string()));
     }
 }

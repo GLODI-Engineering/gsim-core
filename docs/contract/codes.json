@@ -15,7 +15,12 @@
     "is in two files.",
     "",
     "schema_version follows the table in l4-diagnostics.md: a code added leaves it",
-    "unchanged (rule 4 covers it); a code removed or respelled bumps it."
+    "unchanged (rule 4 covers it); a code removed or respelled bumps it.",
+    "",
+    "Each stage's `hints` says what to do about each of its codes: the templates a",
+    "record's `hint` is rendered from. A {name} is a key of the record's `fields`; an",
+    "array renders as 'a', 'b', and {name|or} as 'a' or 'b'. A code with several",
+    "templates covers several cases, and its record carries the one that applies."
   ],
   "stages": {
     "build": {
@@ -38,6 +43,62 @@
         "unknown-subckt-def",
         "wrong-number-form"
       ],
+      "hints": {
+        "cross-paradigm": [
+          "Route through a converter, routing, hierarchy or annotation block."
+        ],
+        "cyclic-subckt-def": [
+          "Break the loop: a definition cannot hold an instance of itself, directly or through another definition."
+        ],
+        "dangling": [
+          "Add the block first, or correct the block id the wire names."
+        ],
+        "duplicate": [
+          "Give one of the two blocks another id."
+        ],
+        "duplicate-bus-type": [
+          "Rename the new bus type, or change the existing '{name}' instead of adding a second."
+        ],
+        "duplicate-param": [
+          "Rename the new sheet parameter, or change the existing '{name}' instead of adding a second."
+        ],
+        "duplicate-subckt-def": [
+          "Give the new subcircuit definition an id no other definition uses."
+        ],
+        "duplicate-wire": [
+          "Give the new wire an id no other wire uses, or leave its id out and one is chosen."
+        ],
+        "invalid-block": [
+          "Give the block an id that starts with a letter and holds only letters, digits, '_' and '-'.",
+          "Use a type name as the component library spells it: lower case, dotted, for example 'passive.resistor'.",
+          "Set the rotation to 0, 90, 180 or 270."
+        ],
+        "invalid-subckt": [
+          "Give the definition an id that starts with a letter and holds only letters, digits, '_' and '-'.",
+          "Give the port one of the subcircuit port kinds the message lists."
+        ],
+        "port-dim-mismatch": [
+          "Make both ends carry the same dimension: reshape the signal, or connect a port of the matching width."
+        ],
+        "port-fan-in-on-signal": [
+          "Remove wire '{existing_wire}' or this one. To combine two signals, wire both into a block that sums or selects them."
+        ],
+        "port-kind-mismatch": [
+          "Insert a converter, or correct the wire's kind."
+        ],
+        "port-reserved-kind": [
+          "Use a port kind of the current schema version in place of '{kind}'."
+        ],
+        "unknown-block": [
+          "Correct the block id, or add the block first."
+        ],
+        "unknown-subckt-def": [
+          "Add subcircuit definition '{def_ref}' to the sheet first, or correct the instance's definition id."
+        ],
+        "wrong-number-form": [
+          "Write '{param}' in the form the component declares for it, for example a whole number for an integer parameter."
+        ]
+      },
       "source": "crates/gsim-core/src/document (BuilderError)"
     },
     "compile": {
@@ -91,6 +152,168 @@
         "unresolved-from-tag",
         "vector-output-port"
       ],
+      "hints": {
+        "ambiguous-from-tag": [
+          "Give each routing.goto its own tag, or keep only one of {candidates}."
+        ],
+        "bad-code-build": [
+          "Correct {at} in the sheet's build plan."
+        ],
+        "bad-initial-condition": [
+          "Remove one of the two.",
+          "Write simulation.initial_conditions as a list of entries.",
+          "Give the entry at index {index} of simulation.initial_conditions a 'kind'.",
+          "Change the entry at index {index} to kind 'node' or 'block', or remove it.",
+          "Correct the block id in the entry at index {index}, or remove the entry.",
+          "Give the node entry at index {index} a node name and a number."
+        ],
+        "bad-params": [
+          "Give one parameter of the loop a number, so the others can be computed from it.",
+          "Correct '{text}' at {site}.",
+          "Give sheet parameter '{name}' a number, a boolean or an array of them."
+        ],
+        "bad-promotion": [
+          "Promote from a block inside '{def}', or correct the block id '{block}'.",
+          "Promote a parameter '{block}' has, or correct the name '{param}'.",
+          "Remove one of the two declarations of '{name}'.",
+          "Promote '{block}.{param}' under one name only.",
+          "Promote another parameter, or give '{block}.{param}' a value in place of its expression.",
+          "Rename '{name}' to a letter or underscore followed by letters, digits or underscores."
+        ],
+        "bad-rating": [
+          "Give rating '{field}' a value it accepts, or remove it."
+        ],
+        "bus-type-mismatch": [
+          "Give both blocks the same bus_type, or build a second bundle."
+        ],
+        "conflicting-measurement-point": [
+          "Remove one: the wire is the drawing, and the parameter is the older way of naming a net by hand."
+        ],
+        "cyclic-bus": [
+          "Wire the bundle in from a bus block upstream, not from the block's own output."
+        ],
+        "cyclic-from-tag": [
+          "Wire the connection directly, or put a block between the routing.goto and the routing.from."
+        ],
+        "duplicate-bus-type": [
+          "Remove one of the two declarations, or rename one and the blocks that use it."
+        ],
+        "duplicate-name": [
+          "Rename one of the two blocks."
+        ],
+        "duplicate-net": [
+          "Rename one net. A net name's non-alphanumeric characters each become '_', so 'V-OUT' and 'V_OUT' are the same name, and a hand-written net name shares its namespace with the generated 'n_<block>_<port>' form."
+        ],
+        "floating-port": [
+          "Wire the port to a node of the circuit."
+        ],
+        "indexed-ref-arity": [
+          "Wire all {expected} of the block's indexed '{field}' ports, or declare fewer."
+        ],
+        "invalid-bus-type": [
+          "Fix the sheet's declaration of bus type '{bus_type}'."
+        ],
+        "measures-a-net-nothing-stamps-into": [
+          "Wire it to a node a component is connected to."
+        ],
+        "missing-param": [
+          "Give the block a value for '{param}'."
+        ],
+        "not-a-bus-source": [
+          "Drive the port from a routing.bus_creator or a routing.bus_assignment."
+        ],
+        "pid-gain-not-a-number": [
+          "Give '{param}' a number, or a sheet parameter that resolves to one."
+        ],
+        "pid-integral-time-zero": [
+          "Give 'ti' a non-zero value, or choose structure 'p' or 'pd' for a controller without an integral term."
+        ],
+        "ref-not-an-output": [
+          "Fan out from the driving block's own output port instead of chaining from another consumer's input."
+        ],
+        "retired-param": [
+          "Set '{param}' to {accepted|or}."
+        ],
+        "routing-kind-unsupported": [
+          "Connect it through a named net instead."
+        ],
+        "sig2phys-drives-a-node": [
+          "To drive a voltage or a current into the circuit, draw a source.voltage.signal or a source.current.signal between the two nets and wire the signal '{converter}' reads to its 'u' input. A converter.sig2phys only drives a switch's gate."
+        ],
+        "subsystem-bad-param": [
+          "Correct the declaration of '{name}' in the subsystem's parameters."
+        ],
+        "subsystem-boundary-missing": [
+          "Point port '{port}' at a hierarchy.inport or hierarchy.outport inside the subsystem, or add one with id '{boundary_block}'."
+        ],
+        "subsystem-bus-type-clash": [
+          "Declare the same members in the same order, or rename one of them."
+        ],
+        "subsystem-code-build-clash": [
+          "Change the id of one of them."
+        ],
+        "subsystem-duplicate-id": [
+          "Give one of the two an id used nowhere else in the sheet."
+        ],
+        "subsystem-param-clash": [
+          "Remove one of them."
+        ],
+        "subsystem-subckt-def-clash": [
+          "Change the id of one of them."
+        ],
+        "subsystem-unknown-port": [
+          "Add '{port}' to the subsystem's ports, or wire to a port it declares."
+        ],
+        "subsystem-unsupported-content": [
+          "Correct or remove the '{key}' inside the subsystem."
+        ],
+        "subsystem-wire-crosses-boundary": [
+          "Cross the boundary through a subsystem port: wire to its hierarchy.inport or hierarchy.outport inside, and to the subsystem block outside."
+        ],
+        "unconnected-ref": [
+          "Wire the port to the output of the block it should read."
+        ],
+        "unconnected-subckt-port": [
+          "Wire the port to the net the definition expects there."
+        ],
+        "undeclared-subckt-param": [
+          "Remove '{param}' from the instance, or declare it on definition '{def}'."
+        ],
+        "underivable-define": [
+          "Declare a sheet parameter named '{param}', or change the define's 'from' to name one this sheet declares.",
+          "Give sheet parameter '{param}' a number, a boolean or an array of them."
+        ],
+        "unknown-bus-member": [
+          "Correct the name, or add '{member}' to the sheet's declaration of bus type '{bus_type}'."
+        ],
+        "unknown-bus-type": [
+          "Declare bus type '{bus_type}' in the sheet, or name one it declares.",
+          "Set the block's bus_type to a bus type the sheet declares."
+        ],
+        "unknown-port": [
+          "Wire to one of the declared ports, {declared}, or correct the port name."
+        ],
+        "unknown-subckt-def": [
+          "Add subcircuit definition '{def_ref}' to the sheet, or point the instance at one it has."
+        ],
+        "unknown-target": [
+          "Compile for 'general-simulator', the one target this version knows."
+        ],
+        "unknown-type": [
+          "'{type}' is in the component library, but this engine cannot compile it yet. Replace the block with a component that compiles, or remove it.",
+          "Check the type name against the component library. The closest compilable types: {closest}.",
+          "Check the type name against the component library: no compilable type is close to '{type}'."
+        ],
+        "unknown-variant": [
+          "Choose one of the values the component offers for '{param}'."
+        ],
+        "unresolved-from-tag": [
+          "Add a routing.goto with tag '{tag}' on the same port kind, or correct the tag."
+        ],
+        "vector-output-port": [
+          "Wire from the block's first output port instead."
+        ]
+      },
       "source": "crates/gsim-core/src/compile (CompileError)"
     }
   }
