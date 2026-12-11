@@ -66,7 +66,7 @@ fn no_hint_names_an_internal_module_path() {
         hint_for_type("passive.resistance"),
         hint_for_type("zzzz.qqqqqqqq"),
         Diagnostic::from_compile_error(&CompileError::InvalidBusType {
-            block: "b1".to_string(),
+            blocks: vec!["b1".to_string()],
             bus_type: "meas".to_string(),
             reason: "has no members".to_string(),
         })

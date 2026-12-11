@@ -441,11 +441,15 @@ pub enum CompileError {
     ///
     /// The duplicate is the case worth naming. Selection is by name (answer 1), so two members
     /// called `i_a` would make the first win and the second unreachable — a member a user wired
-    /// a driver into and that nothing can read, with nothing on screen to say so. `block` is
-    /// the block that referenced the declaration, since a declaration has no position of its
-    /// own for an editor to outline.
+    /// a driver into and that nothing can read, with nothing on screen to say so.
+    ///
+    /// Every declaration is checked, whether or not a block uses it (owner's decision,
+    /// gsim-core#230), right after flattening and beside [`Self::BusTypeDeclaredTwice`]. The
+    /// error names the type. `blocks` are the bus blocks that refer to it, in sheet order, so an
+    /// editor has something to outline (a declaration has no position of its own); empty when
+    /// nothing uses it.
     InvalidBusType {
-        block: String,
+        blocks: Vec<String>,
         bus_type: String,
         reason: String,
     },
@@ -900,13 +904,18 @@ impl std::fmt::Display for CompileError {
                 second_members.join(", ")
             ),
             CompileError::InvalidBusType {
-                block,
+                blocks,
                 bus_type,
                 reason,
-            } => write!(
-                f,
-                "bus type '{bus_type}', referred to by block '{block}', {reason}"
-            ),
+            } => match blocks.as_slice() {
+                [] => write!(f, "bus type '{bus_type}' {reason}, and no block uses it"),
+                [one] => write!(f, "bus type '{bus_type}', used by block '{one}', {reason}"),
+                many => write!(
+                    f,
+                    "bus type '{bus_type}', used by blocks '{}', {reason}",
+                    many.join("', '")
+                ),
+            },
             CompileError::UnknownBusMember(m) => write!(
                 f,
                 "block '{}' {} '{}' in its '{}' list, which bus type '{}' does not declare (it declares {}) -- a bus block names members, so a name with no member behind it is refused rather than added to the bundle",
@@ -1779,6 +1788,9 @@ pub fn compile_with(
     // After flattening, so a group's identical declaration has already been kept once (#197)
     // and this sees exactly the sheet's own repeats (#228).
     bus::refuse_a_name_declared_twice(model)?;
+    // Every declaration, used or not (#230): a malformed type is wrong on its own, and the
+    // next block to refer to it would inherit the problem.
+    bus::refuse_a_malformed_declaration(model)?;
     let promoted =
         crate::promotion::apply(model).map_err(|e| CompileError::BadPromotion(Box::new(e)))?;
     // Beside promotion and for the same reason: a `kind: "block"` initial condition becomes an
