@@ -137,6 +137,36 @@ pub fn refuse_a_name_declared_twice(model: &Model) -> Result<(), CompileError> {
     Ok(())
 }
 
+/// Refuses a malformed bus type declaration, whether or not any block uses it (owner's
+/// decision, gsim-core#230): no members, a blank member name, or one name twice. The record
+/// names the type, and lists the bus blocks that refer to it so an editor can outline them.
+pub fn refuse_a_malformed_declaration(model: &Model) -> Result<(), CompileError> {
+    for bus in &model.bus_types {
+        if let Err(reason) = well_formed(bus) {
+            let users = model
+                .blocks
+                .iter()
+                .chain(model.subckt_defs.iter().flat_map(|d| d.blocks.iter()))
+                .filter(|b| is_bus_block(b))
+                .filter(|b| {
+                    b.params
+                        .get(BUS_TYPE_PARAM)
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        == Some(bus.name.as_str())
+                })
+                .map(|b| b.id.clone())
+                .collect();
+            return Err(CompileError::InvalidBusType {
+                blocks: users,
+                bus_type: bus.name.clone(),
+                reason,
+            });
+        }
+    }
+    Ok(())
+}
+
 /// The declared type a bus block refers to, or the refusal naming what the document does
 /// declare.
 pub fn declared_type<'a>(model: &'a Model, block: &Block) -> Result<&'a BusType, CompileError> {
@@ -157,19 +187,13 @@ pub fn declared_type<'a>(model: &'a Model, block: &Block) -> Result<&'a BusType,
         })
 }
 
-/// A declaration a bundle cannot be resolved against, whatever is wired to it.
+/// Why a declaration cannot be resolved against, whatever is wired to it, or `Ok`.
 ///
 /// Refused rather than worked around: an empty member list is a bundle with nothing in it, and
 /// a repeated or blank name makes "select by name" ambiguous — which would make the first
 /// match win and the other member unreachable, with nothing on screen to say so.
-fn well_formed(block: &Block, bus: &BusType) -> Result<(), CompileError> {
-    let refuse = |reason: String| {
-        Err(CompileError::InvalidBusType {
-            block: block.id.clone(),
-            bus_type: bus.name.clone(),
-            reason,
-        })
-    };
+fn well_formed(bus: &BusType) -> Result<(), String> {
+    let refuse = Err;
     if bus.members.is_empty() {
         return refuse("declares no members, so there is nothing in the bundle".to_string());
     }
@@ -190,8 +214,9 @@ fn well_formed(block: &Block, bus: &BusType) -> Result<(), CompileError> {
 /// Every bus block's own declaration, checked before any wire is followed.
 pub fn validate_scope(blocks: &[Block], model: &Model) -> Result<(), CompileError> {
     for block in blocks.iter().filter(|b| is_bus_block(b)) {
+        // Already well formed: `refuse_a_malformed_declaration` checked every declaration
+        // before any scope was built (#230).
         let bus = declared_type(model, block)?;
-        well_formed(block, bus)?;
         let (param, names) = match block.r#type.as_str() {
             SELECTOR_TYPE => (SELECT_PARAM, selected(block)),
             ASSIGNMENT_TYPE => (ASSIGN_PARAM, assigned(block)),
@@ -651,8 +676,8 @@ mod tests {
         );
         let err = netlist(b).unwrap_err();
         assert!(
-            matches!(&err, CompileError::InvalidBusType { block, bus_type, .. }
-                     if block == "bus1" && bus_type == "meas"),
+            matches!(&err, CompileError::InvalidBusType { blocks, bus_type, .. }
+                     if blocks == &["bus1"] && bus_type == "meas"),
             "{err:?}"
         );
         assert!(err.to_string().contains("declares 'i' twice"), "{err}");

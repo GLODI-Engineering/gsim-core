@@ -223,7 +223,9 @@ are **real diagnostics**, never panics. Six codes in the `compile` stage of the 
 | `cyclic-bus` | a bundle assigned, however indirectly, from itself | break the loop |
 
 Each fills `where.blocks` with the offending block — two blocks where the refusal is about a
-relationship — so an editor can outline what the user drew.
+relationship — so an editor can outline what the user drew. `invalid-bus-type` is the exception
+since the amendment below: it is about a declaration, so it lists the blocks that use the type,
+which may be none.
 `docs/contract/fixtures/compile-unknown-bus-member.json` records the undeclared-member case as
 bytes, and `crates/gsim-core/tests/codes_json_is_generated_206.rs` is what proves the vocabulary
 and what is raised are the same list (it generates `codes.json` from the mapping, gsim-core#206).
@@ -309,11 +311,45 @@ only there are one type, and the first one's text is kept.
 - `subsystem-unsupported-content` no longer covers a body `bus_types` table. It still covers one
   that does not parse as a table of bus types, which cannot be hoisted at all, and a malformed
   body `subckt_defs` or `code_build` (0008's amendment).
-- A hoisted type is checked like any sheet type when a bus block uses it: `invalid-bus-type` for
-  no members or a repeated member, `unknown-bus-member` for a name it does not list. Hoisting adds
-  only the clash.
+- A hoisted type is checked like any sheet type: `invalid-bus-type` for no members or a
+  repeated member (whether or not a block uses it, since the amendment below), and
+  `unknown-bus-member` for a name it does not list. Hoisting adds only the clash.
 - `schema_version` is unchanged: a code was added to the `compile` stage, none removed or
   respelled.
 - `tests/a_grouped_subsystem_hoists_its_bus_types_197.rs` holds the rule to the property
   flattening exists for: declaring the type inside a group compiles to the same netlist as
   declaring it on the sheet.
+
+## Amendment — every declaration is checked, used or not (#228, #230)
+
+### Context
+
+A declaration was checked only through a block that used it. A sheet could repeat a type name in
+`model.bus_types` (#228), or carry a malformed type that nothing used (`members: ["a", "a"]`,
+#230), and compile without a word. With two declarations of one name, which one a creator and a
+selector resolved to depended on lookup order.
+
+### Decision
+
+The owner's decision (2026-12-11): **every bus type declaration is checked, whether or not a block
+uses it**, right after flattening, so a grouped subsystem's identical copy has already been kept
+once (the #197 amendment).
+
+- A name declared twice is refused as `duplicate-bus-type`, the code the builder already raised
+  for a second `declare_bus_type` (#163), now also at stage `compile`. This holds even when the
+  member lists agree, because the next edit to one of them would make them disagree with nothing
+  on screen to say so.
+- A declaration with no members, a blank member or one member twice is refused as
+  `invalid-bus-type`. The record names the type, and `where.blocks` lists the bus blocks that use
+  it, which may be none.
+
+<!-- anchored: crates/gsim-core/src/compile/bus.rs :: pub fn refuse_a_name_declared_twice -->
+<!-- anchored: crates/gsim-core/src/compile/bus.rs :: pub fn refuse_a_malformed_declaration -->
+
+### Consequences
+
+- A malformed or repeated declaration is a property of the document, so it is reported before
+  any wire is followed. A block that uses the type no longer meets the problem first.
+- `CompileError::InvalidBusType` carries `blocks: Vec<String>` instead of `block: String`.
+- `schema_version` is unchanged: `duplicate-bus-type` was added to the `compile` stage, and
+  nothing was removed or respelled.

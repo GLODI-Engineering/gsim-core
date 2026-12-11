@@ -750,13 +750,18 @@ fn compile_known(e: &CompileError) -> Known {
                 ("second_members", json!(second_members)),
             ]),
         ),
+        // The blocks that use the type, which may be none (#230): a declaration has no place
+        // of its own.
         CompileError::InvalidBusType {
-            block,
+            blocks,
             bus_type,
             reason,
         } => known(
             "invalid-bus-type",
-            at_block(block),
+            Where {
+                blocks: blocks.clone(),
+                ..Where::default()
+            },
             fields([("bus_type", json!(bus_type)), ("reason", json!(reason))]),
         ),
         CompileError::UnknownBusMember(m) => known(
