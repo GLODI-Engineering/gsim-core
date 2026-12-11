@@ -35,8 +35,9 @@
 //! So a name is claimed by exactly one block, and a collision is refused here, where both
 //! blocks are visible, rather than left to be discovered by whoever reads a result.
 
-use super::spec::{self};
-use super::{general_simulator::x_card_name, CompileContext, CompileError, NameCollision, Scope};
+use super::general_simulator::{emitted_outputs, x_card_name};
+use super::spec::{self, FieldSpec};
+use super::{CompileContext, CompileError, NameCollision, Scope};
 use crate::document::{Endpoint, SubcktDef};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -58,6 +59,10 @@ pub enum CardRole {
     Part { suffix: String },
     /// An `X` card instantiating a `.SUBCKT`.
     Instance,
+    /// A name a multi-output block's card declares in its `outputs=` list, other than the
+    /// card's own name: a `source.file`'s second column, `scope_vb` (#236). No card is called
+    /// this; it is a signal the engine registers for that block, and `port` says which.
+    Output,
 }
 
 /// One netlist name, and the drawn object it came from.
@@ -73,6 +78,11 @@ pub struct ElementOrigin {
     pub blocks: Vec<String>,
     #[serde(flatten)]
     pub role: CardRole,
+    /// The block's output port this name is the signal of, when the name is one of the names
+    /// its card's `outputs=` list declares: on every [`CardRole::Output`] entry, and on the
+    /// card's own entry for the first output, which takes the card's name. Absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub port: Option<String>,
     /// The `.SUBCKT` card name whose body this came from, or `None` at the top level.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub def: Option<String>,
@@ -192,6 +202,7 @@ impl Walker<'_, '_> {
                     blocks: here.clone(),
                     role: CardRole::Instance,
                     def: def_name.clone(),
+                    port: None,
                 });
                 self.record_ports(scope, &block.id, prefix, path, boundary);
                 self.instance(
@@ -240,6 +251,7 @@ impl Walker<'_, '_> {
                             suffix: part.suffix.to_string(),
                         },
                         def: def_name.clone(),
+                        port: None,
                     });
                 }
             }
@@ -259,12 +271,47 @@ impl Walker<'_, '_> {
                     role_word(&role),
                     def.map(|d| &d.name),
                 )?;
+                // A multi-output block's card declares its outputs' names (#236). The first is
+                // the card's own name, so it is this entry's port; each other one is a name of
+                // its own, claimed like any card name, because the engine registers it as a
+                // signal and a front end looks it up here.
+                let declares_outputs = spec.kind.is_some_and(|k| {
+                    k.fields
+                        .iter()
+                        .any(|f| matches!(f, FieldSpec::Outputs { .. }))
+                });
+                let outputs = if declares_outputs {
+                    emitted_outputs(scope, block, spec).unwrap_or_default()
+                } else {
+                    Vec::new()
+                };
+                let own_port = outputs
+                    .iter()
+                    .find(|(_, output)| *output == name)
+                    .map(|(port, _)| port.clone());
                 self.elements.push(ElementOrigin {
                     element: format!("{prefix}{name}"),
                     blocks: here.clone(),
                     role,
                     def: def_name.clone(),
+                    port: own_port,
                 });
+                for (port, output) in outputs.into_iter().filter(|(_, o)| *o != name) {
+                    self.claim(
+                        &mut claimed,
+                        &output,
+                        &here,
+                        "an output name",
+                        def.map(|d| &d.name),
+                    )?;
+                    self.elements.push(ElementOrigin {
+                        element: format!("{prefix}{output}"),
+                        blocks: here.clone(),
+                        role: CardRole::Output,
+                        def: def_name.clone(),
+                        port: Some(port),
+                    });
+                }
             }
 
             self.record_ports(scope, &block.id, prefix, path, boundary);
@@ -282,6 +329,7 @@ impl Walker<'_, '_> {
                     blocks: here.clone(),
                     role: CardRole::Instance,
                     def: def_name.clone(),
+                    port: None,
                 });
                 let nested = self.nested_boundary(
                     &instance.def_ref,
@@ -443,6 +491,7 @@ fn role_word(role: &CardRole) -> &'static str {
         CardRole::ElementAndBlock => "an element card and its kind= card",
         CardRole::Part { .. } => "part of a composite",
         CardRole::Instance => "an X card",
+        CardRole::Output => "an output name",
     }
 }
 
