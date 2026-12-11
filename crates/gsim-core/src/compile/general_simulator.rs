@@ -346,16 +346,13 @@ fn emit_pid_gains(block: &Block, tokens: &mut Vec<String>) -> Result<(), Compile
         (ki, kd)
     };
     // The engine reads `n` on every card and refuses `n <= 0`. Without a derivative term its
-    // value cannot change the transfer function, so a structure that has none does not need it.
-    let n = match param(block, "n") {
-        Some(v) => spec::render_value(v),
-        None if has_d => {
-            return Err(CompileError::MissingParam {
-                block: block.id.clone(),
-                param: "n".to_string(),
-            })
-        }
-        None => "100".to_string(),
+    // value cannot change the transfer function, so a structure that has none does not read it:
+    // the catalogue hides the field there (`visible_when`, #186), and a value the user cannot
+    // see must not be able to make the engine refuse the card.
+    let n = if has_d {
+        spec::render_value(required("n")?)
+    } else {
+        "100".to_string()
     };
 
     tokens.push(format!("kp={}", spec::render_value(kp)));

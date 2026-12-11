@@ -8,8 +8,8 @@
 //! Everything *upstream* identifies it by the **block id** the editor assigned when the user
 //! dropped the symbol. A front end showing a rule violation on the schematic has to cross that
 //! gap, and it is the compiler that chose the names, so it is the compiler that has to say what
-//! it chose. See `general-simulator`'s `book/dev-guide/src/output-contract.md`, of which this
-//! map is the first layer.
+//! it chose. See `docs/contract/output-contract.md`, of which this map is the first layer (L0),
+//! and `docs/contract/fixtures/l0/` for the bytes it produces.
 //!
 //! Deriving the map downstream — reimplementing [`spec::element_name`] in the front end — is
 //! both the coupling a bridge exists to remove and, as the next section shows, impossible.

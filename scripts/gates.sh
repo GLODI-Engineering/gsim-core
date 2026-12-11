@@ -43,6 +43,7 @@ step "repository checks"
 ./scripts/check-examples-documented.sh
 ./scripts/check-advertised-gates-tracked.sh
 ./scripts/check-gate-scope.sh
+./scripts/test-check-gate-scope.sh
 ./scripts/check-documented-gate-is-ci.sh
 ./scripts/test-check-skill-copies.sh
 ./scripts/check-diagnostic-codes.sh
