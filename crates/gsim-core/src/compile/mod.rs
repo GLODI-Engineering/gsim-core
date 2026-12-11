@@ -449,6 +449,25 @@ pub enum CompileError {
         bus_type: String,
         reason: String,
     },
+    /// One bus type name declared twice in `model.bus_types` (gsim-core#228).
+    ///
+    /// A bus type is a name and an ordered member list (decision 0011 §1), and a bus block
+    /// reads it by name, so two declarations of one name are two answers to one question:
+    /// which one a creator and a selector resolve to would depend on lookup order. Refused
+    /// even when the member lists agree, because the next edit to one of them makes them
+    /// disagree with nothing on screen to say so.
+    ///
+    /// `ModelBuilder::declare_bus_type` already refuses a second declaration
+    /// (`BuilderError::DuplicateBusType`, #163); a document written by hand or by another tool
+    /// never passes through the builder, which is how this compiled silently. The same code,
+    /// `duplicate-bus-type`, at stage `compile`. A grouped subsystem repeating a sheet's type
+    /// with the same members is not this: hoisting keeps one declaration (#197), and other
+    /// members are [`Self::SubsystemBusTypeClash`].
+    BusTypeDeclaredTwice {
+        name: String,
+        first_members: Vec<String>,
+        second_members: Vec<String>,
+    },
     /// A selector naming a member the declared type does not list, or an assignment assigning
     /// to one.
     ///
@@ -870,6 +889,16 @@ impl std::fmt::Display for CompileError {
                         .join(", ")
                 }
             ),
+            CompileError::BusTypeDeclaredTwice {
+                name,
+                first_members,
+                second_members,
+            } => write!(
+                f,
+                "bus type '{name}' is declared twice in this sheet, with members [{}] and [{}] -- a bus block reads its type by name, so one name has one declaration",
+                first_members.join(", "),
+                second_members.join(", ")
+            ),
             CompileError::InvalidBusType {
                 block,
                 bus_type,
@@ -1004,6 +1033,10 @@ impl CompileError {
             }
             CompileError::RefNotAnOutput { .. } => {
                 "Fan out from the driving block's own output port instead of chaining from another consumer's input.".to_string()
+            }
+            CompileError::BusTypeDeclaredTwice { .. } => {
+                "Remove one of the two declarations, or rename one and the blocks that use it."
+                    .to_string()
             }
             CompileError::InvalidBusType { bus_type, .. } => {
                 format!("Fix the sheet's declaration of bus type '{bus_type}'.")
@@ -1743,6 +1776,9 @@ pub fn compile_with(
     // Goto visibilities (gsim-core#88, `docs/decisions/0008` §2).
     let flattened = hierarchy::flatten(model)?;
     let model = &flattened.model;
+    // After flattening, so a group's identical declaration has already been kept once (#197)
+    // and this sees exactly the sheet's own repeats (#228).
+    bus::refuse_a_name_declared_twice(model)?;
     let promoted =
         crate::promotion::apply(model).map_err(|e| CompileError::BadPromotion(Box::new(e)))?;
     // Beside promotion and for the same reason: a `kind: "block"` initial condition becomes an

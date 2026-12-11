@@ -205,8 +205,9 @@ impl Hoist {
                 .flat_map(|plan| plan.steps.iter())
                 .map(|s| (s.id.clone(), top()))
                 .collect(),
-            // A sheet that repeats a name itself is `bus::declared_type`'s to read (first
-            // match), so the first sheet declaration is the one a group is compared with.
+            // A sheet that repeats a name itself is refused once flattening is done
+            // (`bus::refuse_a_name_declared_twice`, #228); until then the first sheet
+            // declaration is the one a group is compared with.
             bus_owner: model
                 .bus_types
                 .iter()
