@@ -15,6 +15,11 @@ out before writing code. This file lists only what mechanical checks cannot enfo
    Documentation of any kind, and **every deletion or rename**, is governed by
    [`write-documentation`](.agents/skills/write-documentation/SKILL.md); every gate, check and
    copied file by [`write-a-gate`](.agents/skills/write-a-gate/SKILL.md).
+   **Every change that touches behaviour, an option, a message or a component** - an addition, a
+   fix or a rename - follows [`add-a-capability`](.agents/skills/add-a-capability/SKILL.md):
+   the same pull request answers every document that describes it. This is mandatory, not
+   advice. Where a capability lives across the repositories is
+   [`navigate-the-stack`](.agents/skills/navigate-the-stack/SKILL.md).
 4. **`docs/decisions/`** — lasting design rationale; read before revisiting a settled question.
 
 ## Project layout

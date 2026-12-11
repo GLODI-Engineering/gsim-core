@@ -46,6 +46,8 @@ step "repository checks"
 ./scripts/test-check-gate-scope.sh
 ./scripts/check-documented-gate-is-ci.sh
 ./scripts/test-check-skill-copies.sh
+./scripts/check-skills-listed.sh
+./scripts/test-check-skills-listed.sh
 ./scripts/check-diagnostic-codes.sh
 
 printf '\nAll gates passed.\n'
