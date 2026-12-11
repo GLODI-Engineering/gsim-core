@@ -59,7 +59,9 @@ that function, however faithfully — the information is gone. Two consequences,
     {"element": "Rload",    "blocks": ["load"],      "role": "element"},
     {"element": "DSW",      "blocks": ["SW"],        "role": "element_and_block"},
     {"element": "FT1_pri",  "blocks": ["T1"],        "role": "part", "suffix": "pri"},
-    {"element": "X2.Rin",   "blocks": ["X2", "in"],  "role": "element", "def": "LEAF"}
+    {"element": "X2.Rin",   "blocks": ["X2", "in"],  "role": "element", "def": "LEAF"},
+    {"element": "scope",    "blocks": ["scope"],     "role": "block", "port": "out0"},
+    {"element": "scope_vb", "blocks": ["scope"],     "role": "output", "port": "out1"}
   ],
   "nets": [
     {"net": "n_Rbot_p1", "ports": [{"blocks": ["Rload"], "port": "p2"},
@@ -72,9 +74,10 @@ that function, however faithfully — the information is gone. Two consequences,
 |---|---|
 | `element` | the name as the **flattened** deck spells it, which is what L2 and L3 carry: `X1.Rin`, not the body-local `Rin` |
 | `blocks` | block ids from the top sheet inward; the last is the block that produced the card, the ones before it are the instances it sits inside |
-| `role` | `element`, `block`, `element_and_block`, `part`, `instance` — what kind of card claimed the name |
+| `role` | `element`, `block`, `element_and_block`, `part`, `instance` — what kind of card claimed the name; or `output`, a name no card is called but a multi-output block's card declares for one of its outputs (`outputs=scope,scope_vb`) |
 | `suffix` | on a `part` only: which half of a composite (a transformer's `pri`/`sec`) |
 | `def` | the `.SUBCKT` whose body it came from, absent at the top level |
+| `port` | the block's output port this name is the signal of, when its card declares a list of output names: on every `output` entry, and on the card's own entry for the first output, which takes the card's name. Absent otherwise |
 | `nets[].ports` | every drawn port on that node, including a ground symbol's and a subsheet connector's |
 
 ### Rules
@@ -90,9 +93,10 @@ that function, however faithfully — the information is gone. Two consequences,
 bindings hand it back (`gsim_py.compile`, the wasm `compile`).
 <!-- anchored: crates/gsim-core/src/compile/mod.rs :: pub provenance: Provenance, -->
 The shape above is the one
-[`fixtures/l0/divider.provenance.json`](fixtures/l0/divider.provenance.json) records from a real
-compile, and `crates/gsim-core/tests/the_l0_identity_map_is_the_fixture_157.rs` fails when the
-two differ. Whether a run carries the map through to its result document is a property of the
+[`fixtures/l0/divider.provenance.json`](fixtures/l0/divider.provenance.json) and
+[`fixtures/l0/two-output-file-source.provenance.json`](fixtures/l0/two-output-file-source.provenance.json)
+record from real compiles, and `crates/gsim-core/tests/the_l0_identity_map_is_the_fixture_157.rs`
+fails when either differs from what this compiler emits. Whether a run carries the map through to its result document is a property of the
 engine and the front end that ran it, and is stated in their conformance notes.
 
 ---
