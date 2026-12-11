@@ -81,7 +81,7 @@
 //! conditional (so one pass decides everything); each value is one of that parameter's
 //! `choices`, listed once; and a parameter's condition is the same in the component's `params`
 //! and in every tier. The editor's `block-metadata.schema.json` declares the same field
-//! (GLODI-Engineering/omni-schematics, issue linked from gsim-core#186), and CI validates this
+//! (GLODI-Engineering/omni-schematics#464), and CI validates this
 //! catalogue against it.
 
 use std::sync::OnceLock;
