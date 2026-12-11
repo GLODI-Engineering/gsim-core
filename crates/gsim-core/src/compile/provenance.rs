@@ -56,6 +56,9 @@ pub enum CardRole {
     ElementAndBlock,
     /// One card of a composite block's expansion — a transformer's `ET1_pri`/`FT1_sec`, a
     /// coupled-inductor pair's `LK1_a`. `suffix` is the sub-element's name within its parent.
+    ///
+    /// Also the companion `kind=sig2phys` card of a signal-controlled source (`Vs_u` beside the
+    /// element card `Vs`), where `suffix` is the signal input port it reads, `u`.
     Part { suffix: String },
     /// An `X` card instantiating a `.SUBCKT`.
     Instance,
@@ -312,6 +315,30 @@ impl Walker<'_, '_> {
                         port: Some(port),
                     });
                 }
+            }
+
+            // A signal-controlled source emits a second card, the `kind=sig2phys` its value
+            // names. It is the block's as much as the element card is, and it is what a run
+            // reports the source's drive under, so it is claimed and mapped like any other.
+            if let spec::ElementTail::SignalDriven { input, .. } = spec.tail {
+                let element = spec::card_name(&block.id, spec);
+                let name = spec::signal_driver_name(&element, input);
+                self.claim(
+                    &mut claimed,
+                    &name,
+                    &here,
+                    "part of a composite",
+                    def.map(|d| &d.name),
+                )?;
+                self.elements.push(ElementOrigin {
+                    element: format!("{prefix}{name}"),
+                    blocks: here.clone(),
+                    role: CardRole::Part {
+                        suffix: input.to_string(),
+                    },
+                    def: def_name.clone(),
+                    port: None,
+                });
             }
 
             self.record_ports(scope, &block.id, prefix, path, boundary);

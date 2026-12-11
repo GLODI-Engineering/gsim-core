@@ -127,6 +127,11 @@ pub enum Emits {
     /// A `kind=` block card.
     Block { kind: String },
     /// Both — an element card whose real parameters live on an accompanying block card.
+    ///
+    /// The two usually share one name (an ideal switch's `DSW` element and `DSW kind=...`
+    /// card). A signal-controlled source is the exception: its `kind=sig2phys` card is named
+    /// apart from the element (`Vs_u` beside `Vs`), because the engine reads a source value
+    /// naming the source itself as its own transient function. The provenance map lists both.
     ElementAndBlock { letter: char, kind: String },
     /// Several ordinary element cards, emitted inline -- a composite device such as an ideal
     /// transformer (an `E`/`F` pair) or coupled inductors (`L`, `L`, `K`). `letters` lists the
@@ -433,7 +438,9 @@ fn params_of(spec: &TypeSpec) -> Vec<ParamCapability> {
             form: ParamForm::List,
         }),
         // A model token names a `.MODEL` card; the parameters live on the `kind=` card below.
-        ElementTail::Model(_) | ElementTail::None => {}
+        // A signal-driven source's value is the companion card's name and that card's `in=`
+        // is resolved from the wiring: neither is something a user types.
+        ElementTail::Model(_) | ElementTail::SignalDriven { .. } | ElementTail::None => {}
     }
 
     // Trailing element fields (`C1 p n 1u ic=400`) are parameters a card reads just as much
@@ -487,6 +494,15 @@ fn emits_of(spec: &TypeSpec, kind: Option<&String>) -> Emits {
                 .into_iter()
                 .map(|card| card.into_iter().map(str::to_string).collect())
                 .collect(),
+        };
+    }
+    // A signal-controlled source writes its element card and a `kind=sig2phys` companion
+    // under a name of its own (`Vs` and `Vs_u`, see `ElementTail::SignalDriven`): both cards,
+    // so both are declared. The names are in the provenance map, never re-derived from this.
+    if let (Some(letter), ElementTail::SignalDriven { .. }) = (spec.device_letter, spec.tail) {
+        return Emits::ElementAndBlock {
+            letter,
+            kind: "sig2phys".to_string(),
         };
     }
     match (spec.device_letter, kind) {

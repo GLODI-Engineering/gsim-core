@@ -141,8 +141,46 @@ pub enum ElementTail {
     /// This is the one transient shape that cannot be described by a fixed field list, which
     /// is why it needs its own variant rather than another `n`-field tuple.
     Pwl { points: &'static str },
+    /// The value is a **signal**: the name of a companion `kind=sig2phys` card this block also
+    /// emits, fed by the block's signal `input` port.
+    ///
+    /// ```text
+    /// Vs n_Rload_p 0 Vs_u
+    /// Vs_u kind=sig2phys domain=voltage in=SIG
+    /// ```
+    ///
+    /// This is the one form in which `general-simulator` lets a signal set a source: a `V`/`I`
+    /// card whose value is a bare symbol naming a declared block is a block-driven source, and
+    /// that block must be a `kind=sig2phys` of the matching domain (`V` → `voltage`, `I` →
+    /// `current`), or the run is refused as `source-not-sig2-physical-converter`. So the
+    /// converter is not something the user draws and wires to a net -- it is part of the
+    /// source, and the source's `p`/`n` are the only terminals the signal reaches the circuit
+    /// through.
+    ///
+    /// The companion is named [`signal_driver_name`]: the element name, `_`, the input port.
+    /// It cannot share the element's name the way an ideal switch's two cards do: the engine
+    /// reads a `V`/`I` value that names the source itself as that source's own transient
+    /// function, never as a block.
+    SignalDriven {
+        /// `voltage` or `current` -- must match the device letter, which the engine checks.
+        domain: &'static str,
+        /// The signal port whose driver feeds the companion's `in=`.
+        input: &'static str,
+    },
     /// Nothing after the nodes.
     None,
+}
+
+/// The name of the companion `kind=sig2phys` card an [`ElementTail::SignalDriven`] source
+/// emits, from the source's own element name: `Vs` with input `u` is `Vs_u`.
+///
+/// Derived from the element name rather than the block id so the pair reads as one device in a
+/// netlist and in a waveform list, and so two sources never collide: two blocks with distinct
+/// element names have distinct companions. A *third* block whose own name happens to be
+/// `Vs_u` is refused as [`crate::compile::CompileError::DuplicateName`], like any other
+/// collision -- see `compile::provenance`.
+pub fn signal_driver_name(element: &str, input: &str) -> String {
+    format!("{element}_{input}")
 }
 
 /// How many ports a family whose port *count* is set by a parameter actually has.
@@ -1286,6 +1324,28 @@ pub const REGISTRY: &[TypeSpec] = &[
             per: "PER",
         },
         ..TypeSpec::empty("source.current.pulse")
+    },
+    // -- signal-controlled sources -------------------------------------------
+    //
+    // The one way a signal enters the electrical domain as a source: `V<name> p n <name>_u`
+    // plus `<name>_u kind=sig2phys domain=... in=<driver of u>`. See ElementTail::SignalDriven.
+    TypeSpec {
+        device_letter: Some('V'),
+        node_ports: SOURCE_PINS,
+        tail: ElementTail::SignalDriven {
+            domain: "voltage",
+            input: "u",
+        },
+        ..TypeSpec::empty("source.voltage.signal")
+    },
+    TypeSpec {
+        device_letter: Some('I'),
+        node_ports: SOURCE_PINS,
+        tail: ElementTail::SignalDriven {
+            domain: "current",
+            input: "u",
+        },
+        ..TypeSpec::empty("source.current.signal")
     },
     // -- composites: emitted inline as several ordinary cards ----------------
     //

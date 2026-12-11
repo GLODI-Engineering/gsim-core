@@ -90,6 +90,7 @@ fn tier_params(tier: &Value) -> Map<String, Value> {
 /// input driven and every physical pin on a net, then compiles it.
 fn compile_at_tier(
     registry_type: &str,
+    catalogue_paradigm: Option<&str>,
     ports: &[TierPort],
     params: Map<String, Value>,
 ) -> Result<String, CompileError> {
@@ -118,7 +119,12 @@ fn compile_at_tier(
         .unwrap_or_else(|e| panic!("{t}: adding block: {e}"));
     };
 
-    let converter = registry_type.starts_with("converter.");
+    // The catalogue's own paradigm, not only the id: a signal-controlled source
+    // (`source.voltage.signal`) is a converter too -- its signal input `u` takes a signal-flow
+    // wire directly, and putting a `converter.sig2phys` in front of it would test a sheet
+    // nobody should draw.
+    let converter =
+        registry_type.starts_with("converter.") || catalogue_paradigm == Some("converter");
     let physical = ports.iter().any(|p| p.kind != "signal");
     let paradigm = match (converter, physical) {
         (true, _) => Paradigm::Converter,
@@ -349,7 +355,12 @@ fn every_compilable_component_compiles_at_every_tier_it_offers() {
             let ports = tier_ports(tier);
             let params = tier_params(tier);
             checked += 1;
-            let result = compile_at_tier(registry_type, &ports, params);
+            let result = compile_at_tier(
+                registry_type,
+                entry.component.paradigm.as_deref(),
+                &ports,
+                params,
+            );
             if known_broken(&entry.component.id, name) {
                 // A fixed entry must be taken off the list, or the list stops describing
                 // reality and the next reader trusts it anyway.
