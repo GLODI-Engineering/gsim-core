@@ -6,10 +6,10 @@ Two files from the repository that owns the `.gsim_sch` format, copied here **by
 |---|---|
 | Source | `GLODI-Engineering/omni-schematics`, `docs/contract/gsim-sch-canonical-form/` |
 | Spec | `docs/specs/gsim-sch-format.md` §17.4 (key order) and §17.5 (number text) |
-| Commit | `bcd1b60234377f8f987fabf501849034f88c49e5` (omni-schematics#375); first copied at `cc34e8b879e9eeb8be4595d16f747160703a386a` (omni-schematics#370) |
-| Issue here | gsim-core#168 (first copy), gsim-core#180 (re-copy); upstream omni-schematics#272 and #368 |
-| `key-order.json` | 37 object types, each with its declared key order and what its object-valued keys hold. **Generated** upstream from `gsim_sch.schema.json`. Re-copied at `bcd1b60` because omni-schematics#375 declared four fields this crate already wrote: `model.bus_types` (a new `BusType` object: `name`, `members`, `doc`) and a block's `ratings`, `comment_before` and `comment_after`. Before that, they were undeclared, so they were written after the declared keys, lexicographically, which was not where the editor writes them. |
-| `numbers.json` | 22 `(value, text, real_text)` vectors. **Hand-written** upstream. Byte-identical at `bcd1b60` and `cc34e8b8`, so the re-copy did not touch it. |
+| Commit | `c4912a15188cb3917d9433f3240061057186f2ea` (omni-schematics#511); before that `bcd1b60` (omni-schematics#375); first copied at `cc34e8b879e9eeb8be4595d16f747160703a386a` (omni-schematics#370) |
+| Issue here | gsim-core#168 (first copy), gsim-core#180 and #282 (re-copies); upstream omni-schematics#272 and #368 |
+| `key-order.json` | 39 object types, each with its declared key order and what its object-valued keys hold. **Generated** upstream from `gsim_sch.schema.json`. Re-copied at `bcd1b60` because omni-schematics#375 declared four fields this crate already wrote: `model.bus_types` (a new `BusType` object: `name`, `members`, `doc`) and a block's `ratings`, `comment_before` and `comment_after`. Before that, they were undeclared, so they were written after the declared keys, lexicographically, which was not where the editor writes them. Re-copied at `c4912a1` because omni-schematics#508 and #511 added `measurements` and `rules` to `SimulationDirective`, after `output` in that order, and the `Measurement` and `Rule` objects, which declare `name` and `type` only. |
+| `numbers.json` | 22 `(value, text, real_text)` vectors. **Hand-written** upstream. Byte-identical at `c4912a1`, `bcd1b60` and `cc34e8b8`, so no re-copy has touched it. |
 
 ## Why they are copied and not fetched, and why this is the same arrangement in reverse
 

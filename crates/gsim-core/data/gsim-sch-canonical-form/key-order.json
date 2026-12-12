@@ -215,6 +215,13 @@
       ],
       "children": {}
     },
+    "Measurement": {
+      "keys": [
+        "name",
+        "type"
+      ],
+      "children": {}
+    },
     "Model": {
       "keys": [
         "id",
@@ -286,19 +293,30 @@
       ],
       "children": {}
     },
+    "Rule": {
+      "keys": [
+        "name",
+        "type"
+      ],
+      "children": {}
+    },
     "SimulationDirective": {
       "keys": [
         "default_analysis",
         "analyses",
         "solver",
         "initial_conditions",
-        "output"
+        "output",
+        "measurements",
+        "rules"
       ],
       "children": {
         "analyses": "Analysis",
         "solver": "SolverOptions",
         "initial_conditions": "ICEntry",
-        "output": "OutputOptions"
+        "output": "OutputOptions",
+        "measurements": "Measurement",
+        "rules": "Rule"
       }
     },
     "SolverOptions": {
