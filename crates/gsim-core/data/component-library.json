@@ -1155,6 +1155,210 @@
       "compiles_to": "control.pid"
     },
     {
+      "id": "control.discrete_pid",
+      "name": "control.discrete_pid",
+      "aliases": [
+        "discrete pid",
+        "digital pid",
+        "discretepid",
+        "digital pi",
+        "z-domain pid"
+      ],
+      "ports": {
+        "inputs": [
+          {
+            "id": "in",
+            "kind": {
+              "dims": "scalar",
+              "domain": "signal"
+            },
+            "label": "",
+            "offset": 20,
+            "side": "left"
+          }
+        ],
+        "outputs": [
+          {
+            "id": "out",
+            "kind": {
+              "dims": "scalar",
+              "domain": "signal"
+            },
+            "label": "",
+            "offset": 20,
+            "side": "right"
+          }
+        ]
+      },
+      "params": [
+        {
+          "default": 1.0,
+          "description": "Proportional gain.",
+          "label": "Kp",
+          "name": "kp",
+          "type": "number"
+        },
+        {
+          "default": 0.0,
+          "description": "Integral gain: the integral term is Ki times the discrete integral of the error.",
+          "label": "Ki",
+          "name": "ki",
+          "type": "number"
+        },
+        {
+          "default": 0.0,
+          "description": "Derivative gain.",
+          "label": "Kd",
+          "name": "kd",
+          "type": "number"
+        },
+        {
+          "default": 100.0,
+          "description": "Derivative filter pole in rad/s. The filter is always forward Euler, whatever the integration method.",
+          "label": "Filter N",
+          "min": 0,
+          "name": "n",
+          "type": "number"
+        },
+        {
+          "default": 0.0001,
+          "description": "Fixed sample period in seconds. The controller runs once per period.",
+          "label": "Sample time",
+          "min": 0,
+          "name": "ts",
+          "type": "number"
+        },
+        {
+          "choices": [
+            "forward",
+            "backward",
+            "trapezoidal"
+          ],
+          "default": "forward",
+          "description": "How the integral term advances each sample. forward: y[k] = y[k-1] + T\u00b7e[k-1], no feedthrough. backward: y[k] = y[k-1] + T\u00b7e[k]. trapezoidal: y[k] = y[k-1] + (T/2)\u00b7(e[k-1] + e[k]).",
+          "label": "Integration",
+          "name": "integration_method",
+          "type": "enum"
+        },
+        {
+          "default": -1e+30,
+          "description": "Output clamp, low. The integrator stops winding up here.",
+          "label": "Output clamp low",
+          "name": "clamp_lo",
+          "type": "number"
+        },
+        {
+          "default": 1e+30,
+          "description": "Output clamp, high. The integrator stops winding up here.",
+          "label": "Output clamp high",
+          "name": "clamp_hi",
+          "type": "number"
+        }
+      ],
+      "port_sigs": {
+        "in": "inherit",
+        "out": "from(in)"
+      },
+      "fidelities": [
+        {
+          "doc": "Discrete-time PID controller sampled at a fixed period: u[k] = Kp\u00b7e[k] + Ki\u00b7(discrete integral of e) + Kd\u00b7(filtered discrete derivative of e), with a fixed anti-windup clamp.",
+          "params": [
+            {
+              "default": 1.0,
+              "doc": "Proportional gain.",
+              "id": "kp",
+              "type": "number",
+              "unit": "1"
+            },
+            {
+              "default": 0.0,
+              "doc": "Integral gain: the integral term is Ki times the discrete integral of the error.",
+              "id": "ki",
+              "type": "number",
+              "unit": "1/s"
+            },
+            {
+              "default": 0.0,
+              "doc": "Derivative gain.",
+              "id": "kd",
+              "type": "number",
+              "unit": "s"
+            },
+            {
+              "default": 100.0,
+              "doc": "Derivative filter pole in rad/s. The filter is always forward Euler, whatever the integration method.",
+              "id": "n",
+              "min": 0,
+              "type": "number",
+              "unit": "rad/s"
+            },
+            {
+              "default": 0.0001,
+              "doc": "Fixed sample period in seconds. The controller runs once per period.",
+              "id": "ts",
+              "min": 0,
+              "type": "number",
+              "unit": "s"
+            },
+            {
+              "choices": [
+                "forward",
+                "backward",
+                "trapezoidal"
+              ],
+              "default": "forward",
+              "doc": "How the integral term advances each sample. forward: y[k] = y[k-1] + T\u00b7e[k-1], no feedthrough. backward: y[k] = y[k-1] + T\u00b7e[k]. trapezoidal: y[k] = y[k-1] + (T/2)\u00b7(e[k-1] + e[k]).",
+              "id": "integration_method",
+              "type": "enum"
+            },
+            {
+              "default": -1e+30,
+              "doc": "Output clamp, low. The integrator stops winding up here.",
+              "id": "clamp_lo",
+              "type": "number",
+              "unit": "1"
+            },
+            {
+              "default": 1e+30,
+              "doc": "Output clamp, high. The integrator stops winding up here.",
+              "id": "clamp_hi",
+              "type": "number",
+              "unit": "1"
+            }
+          ],
+          "ports": [
+            {
+              "direction": "in",
+              "id": "in",
+              "kind": "signal",
+              "label": "",
+              "offset": 20,
+              "side": "left"
+            },
+            {
+              "direction": "out",
+              "id": "out",
+              "kind": "signal",
+              "label": "",
+              "offset": 20,
+              "side": "right"
+            }
+          ],
+          "tier": "ideal"
+        }
+      ],
+      "behavior": {
+        "causality": "causal",
+        "domain": "signal",
+        "equation_template": "control.discrete_pid",
+        "state_count": "dynamic"
+      },
+      "paradigm": "signal-flow",
+      "domain": "signal",
+      "version": 1,
+      "compiles_to": "control.discrete_pid"
+    },
+    {
       "id": "control.product",
       "name": "control.product",
       "type": "signal-flow.math.product",

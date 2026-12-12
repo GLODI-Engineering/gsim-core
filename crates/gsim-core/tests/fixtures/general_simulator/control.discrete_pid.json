@@ -1,0 +1,50 @@
+{
+  "name": "control.discrete_pid",
+  "label": "Discrete PID",
+  "category": "control",
+  "parameters": [
+    { "name": "kp", "type": "number", "default": 1.0 },
+    { "name": "ki", "type": "number", "default": 0.0 },
+    { "name": "kd", "type": "number", "default": 0.0 },
+    {
+      "name": "n",
+      "type": "number",
+      "default": 100.0,
+      "validate": "${{ value > 0 }}",
+      "error": "n (derivative filter pole) must be positive"
+    },
+    {
+      "name": "ts",
+      "type": "number",
+      "default": 0.0001,
+      "validate": "${{ value > 0 }}",
+      "error": "ts (sample time) is required and must be a positive periodic value, same rule as discrete_transfer_function"
+    },
+    {
+      "name": "integration_method",
+      "type": "enum",
+      "default": "forward",
+      "validate": "${{ matches(value, '^(forward|backward|trapezoidal)$') }}",
+      "error": "integration_method must be one of forward/backward/trapezoidal"
+    },
+    { "name": "clamp_lo", "type": "number", "default": -1e30 },
+    {
+      "name": "clamp_hi",
+      "type": "number",
+      "default": 1e30,
+      "validate": "${{ value >= params.clamp_lo }}",
+      "error": "clamp_hi must be at least clamp_lo"
+    }
+  ],
+  "ports": [
+    { "id": "in", "side": "left", "kind": "signal", "direction": "in" },
+    { "id": "out", "side": "right", "kind": "signal", "direction": "out" }
+  ],
+  "geometry": {
+    "bbox": [60, 40],
+    "primitives": [
+      { "type": "rect", "x": 0, "y": 0, "w": 60, "h": 40 },
+      { "type": "text", "x": 30, "y": 20, "text": "PID(z)" }
+    ]
+  }
+}
