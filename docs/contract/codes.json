@@ -111,6 +111,7 @@
         "bad-params",
         "bad-promotion",
         "bad-rating",
+        "bad-rule",
         "bad-sample-offset",
         "bus-type-mismatch",
         "conflicting-measurement-point",
@@ -191,6 +192,10 @@
         ],
         "bad-rating": [
           "Give rating '{field}' a value it accepts, or remove it."
+        ],
+        "bad-rule": [
+          "Correct rule '{name}' in simulation.rules, or remove it.",
+          "Correct the entry at index {index} of simulation.rules, or remove it."
         ],
         "bad-sample-offset": [
           "Set 'to' to 0, or give 'ts' a fixed period instead of 'variable'.",

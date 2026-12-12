@@ -220,6 +220,10 @@ pub const HINTS: &[(Stage, &str, &[&str])] = &[
         "Correct the block id in the entry at index {index}, or remove the entry.",
         "Give the node entry at index {index} a node name and a number.",
     ]),
+    (Stage::Compile, "bad-rule", &[
+        "Correct rule '{name}' in simulation.rules, or remove it.",
+        "Correct the entry at index {index} of simulation.rules, or remove it.",
+    ]),
     (Stage::Compile, "bad-measurement", &[
         "Correct measurement '{name}' in simulation.measurements, or remove it.",
         "Correct the entry at index {index} of simulation.measurements, or remove it.",
@@ -708,6 +712,22 @@ fn compile_known(e: &CompileError) -> Known {
                 None => 1,
             };
             with_hint(known("bad-measurement", nowhere(), f), hint)
+        }
+        // A rule is not a block either; the entry is found by its index.
+        CompileError::BadRule {
+            index,
+            name,
+            reason,
+        } => {
+            let mut f = fields([("index", json!(index)), ("reason", json!(reason))]);
+            let hint = match name {
+                Some(name) => {
+                    f.insert("name".to_string(), json!(name));
+                    0
+                }
+                None => 1,
+            };
+            with_hint(known("bad-rule", nowhere(), f), hint)
         }
         CompileError::UnknownMeasuredSignal {
             measurement,
@@ -1598,6 +1618,16 @@ mod tests {
                 index: 3,
                 reason: s("has no name"),
             }),
+            CompileError::BadRule {
+                index: 0,
+                name: Some(s("Ilim")),
+                reason: s("has no 'type'"),
+            },
+            CompileError::BadRule {
+                index: 2,
+                name: None,
+                reason: s("is not an object"),
+            },
             CompileError::BadMeasurement {
                 index: 0,
                 name: Some(s("Vrms")),

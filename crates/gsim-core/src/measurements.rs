@@ -648,7 +648,7 @@ pub(crate) fn read_one(index: usize, entry: &Value) -> Result<Measurement, Measu
 }
 
 /// A measurement's name becomes a card name and a `.log` key, so it is one token.
-fn is_name(name: &str) -> bool {
+pub(crate) fn is_name(name: &str) -> bool {
     let mut chars = name.chars();
     chars.next().is_some_and(|c| c.is_ascii_alphabetic())
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')

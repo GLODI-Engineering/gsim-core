@@ -168,6 +168,14 @@ pub enum CompileError {
         name: Option<String>,
         reason: String,
     },
+    /// An entry of `simulation.rules` that cannot be one `kind=rule` card (#261): not an
+    /// object, no usable name, a name used twice, an unknown type, a key or value that is not
+    /// one token, or a bound rule whose `target` the netlist does not produce.
+    BadRule {
+        index: usize,
+        name: Option<String>,
+        reason: String,
+    },
     /// A measurement names a signal the netlist does not produce, so the engine would find no
     /// column of that name (#254). `closest` is the produced names nearest it, possibly none.
     UnknownMeasuredSignal {
@@ -690,6 +698,15 @@ impl std::fmt::Display for CompileError {
             } => match name {
                 Some(name) => write!(f, "measurement '{name}' {reason}"),
                 None => write!(f, "simulation.measurements[{index}] {reason}"),
+            },
+            CompileError::BadRule {
+                index,
+                name,
+                reason,
+            } => match name {
+                Some(name) => write!(f, "rule '{name}' {reason}"),
+                None if reason.starts_with("simulation.rules") => write!(f, "{reason}"),
+                None => write!(f, "simulation.rules[{index}] {reason}"),
             },
             CompileError::UnknownMeasuredSignal {
                 measurement,
@@ -1903,6 +1920,41 @@ pub fn compile_with(
         let cards: Vec<String> = measurements.iter().map(crate::measurements::card).collect();
         out.netlist = format!(
             "{body}\n\n* Measurements the sheet declares, evaluated after the run into <netlist>.log.\n{}\n",
+            cards.join("\n")
+        );
+    }
+    // A rule reads the finished deck the same way (#261): a bound rule's target is checked
+    // against the names the deck produces, or it would watch nothing and never fire.
+    let rules = crate::rules::read(model).map_err(|e| CompileError::BadRule {
+        index: e.index,
+        name: e.name,
+        reason: e.reason,
+    })?;
+    for (index, rule) in rules.iter().enumerate() {
+        if let Some(target) = &rule.target {
+            if !provenance.produced.contains(target) {
+                let closest = crate::measurements::closest(target, provenance.produced.iter(), 3);
+                let suggestion = if closest.is_empty() {
+                    String::new()
+                } else {
+                    format!(" The closest it produces: {}.", closest.join(", "))
+                };
+                return Err(CompileError::BadRule {
+                    index,
+                    name: Some(rule.name.clone()),
+                    reason: format!(
+                        "watches '{target}', which this netlist does not produce, so the rule \
+                         would never fire.{suggestion}"
+                    ),
+                });
+            }
+        }
+    }
+    if !rules.is_empty() {
+        let body = out.netlist.trim_end_matches('\n').to_string();
+        let cards: Vec<String> = rules.iter().map(crate::rules::card).collect();
+        out.netlist = format!(
+            "{body}\n\n* Rules the sheet declares, checked by the engine while it runs.\n{}\n",
             cards.join("\n")
         );
     }
