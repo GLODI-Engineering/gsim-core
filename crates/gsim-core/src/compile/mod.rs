@@ -2117,9 +2117,11 @@ pub fn compile_in(
 }
 
 /// Every name a measurement on `model` may read, sorted: the engine's output columns for the
-/// deck `model` compiles to. `V(<net>)` for every net but the reference, `I(<name>)` for the
-/// branch current of every `V`, `L`, `E` and `H` card, and every signal block's name with the
-/// extra names its `outputs=` list declares (#254, #265).
+/// deck `model` compiles to. `V(<net>)` for every net but the reference, `I(<name>)` for every
+/// element card whose current the engine writes (`V`, `L`, `E`, `H`, and since
+/// general-simulator 0.19.0 `R`, `C`, `D`, `I`, `G`, `F`: see
+/// [`provenance::CURRENT_LETTERS`]), and every signal block's name with the extra names its
+/// `outputs=` list declares (#254, #265, #289).
 ///
 /// The sheet's own `simulation.measurements` are left out of the compile, so a measurement
 /// being edited cannot hide the names it is being edited to read. Any other refusal is
