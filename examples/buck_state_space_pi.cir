@@ -7,7 +7,8 @@ Dfw 0 SW idealdiodemodel
 Lf SW VOUT 0.0001
 Cf VOUT 0 0.0001
 Rload VOUT 0 5
-DSW kind=ideal_switch r_on=0.01 body_g_breakdown=0 body_v_breakdown=-500 body_g_off=1e-9 body_v_f=0.5 body_g_on=200 v_gs_th=0.5 gate=block ctrl=GATE
+VG n_DSW_g SW VG_u
+DSW kind=ideal_switch r_on=0.01 body_g_breakdown=0 body_v_breakdown=-500 body_g_off=1e-9 body_v_f=0.5 body_g_on=200 v_gs_th=0.5 gate=block ctrl=VG_u
 Dfw kind=ideal_diode g_breakdown=0 v_breakdown=-500 g_off=1e-9 v_f=0 g_on=200
 VSENSE kind=phys2sig node=VOUT
 VFILT kind=tf num=[1] den=[1e-5,1] in=VSENSE
@@ -15,4 +16,4 @@ REF kind=const value=12
 PI kind=statespace a=[[0]] b=[[50,-50]] c=[[1]] d=[[0.005,-0.005]] inputs=REF,VFILT
 DUTY kind=saturation limit=0.95 in=PI
 MOD kind=pwm freq=100000 in=DUTY outputs=MOD,MOD_comp
-GATE kind=sig2phys domain=voltage in=MOD
+VG_u kind=sig2phys domain=voltage in=MOD

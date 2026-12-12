@@ -251,6 +251,16 @@ pub const HINTS: &[(Stage, &str, &[&str])] = &[
     (Stage::Compile, "duplicate-name", &["Rename one of the two blocks."]),
     (Stage::Compile, "duplicate-net", &["Rename one net. A net name's non-alphanumeric characters each become '_', so 'V-OUT' and 'V_OUT' are the same name, and a hand-written net name shares its namespace with the generated 'n_<block>_<port>' form."]),
     (Stage::Compile, "floating-port", &["Wire the port to a node of the circuit."]),
+    (Stage::Compile, "gate-drive", &[
+        "Draw a source.voltage.signal with its p on '{switch}.g' and its n on '{switch}.s', and wire the gate signal to its 'u' input.",
+        "Keep one driver on the gate of '{switch}'.",
+        "Remove '{block}' from the gate, and wire the source.voltage.signal's p straight to '{switch}.g' and its n to '{switch}.s'.",
+        "Drive the gate with a source.voltage.signal in place of '{block}': its p on '{switch}.g', its n on '{switch}.s'.",
+        "Turn '{source}' round: its p on '{switch}.g' and its n on '{switch}.s'.",
+        "Wire the n terminal of '{source}' to '{switch}.s', on net '{reference_net}'.",
+        "Remove the wire from '{switch}.g' to the reference, and drive the gate with a source.voltage.signal across '{switch}.g' and '{switch}.s'.",
+        "Draw a source.voltage.signal with its p on '{switch}.g' and its n on '{switch}.s', and wire '{peer}' to its 'u' input.",
+    ]),
     (Stage::Compile, "indexed-ref-arity", &["Wire all {expected} of the block's indexed '{field}' ports, or declare fewer."]),
     (Stage::Compile, "invalid-bus-type", &["Fix the sheet's declaration of bus type '{bus_type}'."]),
     (Stage::Compile, "measures-a-net-nothing-stamps-into", &["Wire it to a node a component is connected to."]),
@@ -266,7 +276,7 @@ pub const HINTS: &[(Stage, &str, &[&str])] = &[
     (Stage::Compile, "ref-not-an-output", &["Fan out from the driving block's own output port instead of chaining from another consumer's input."]),
     (Stage::Compile, "retired-param", &["Set '{param}' to {accepted|or}."]),
     (Stage::Compile, "routing-kind-unsupported", &["Connect it through a named net instead."]),
-    (Stage::Compile, "sig2phys-drives-a-node", &["To drive a voltage or a current into the circuit, draw a source.voltage.signal or a source.current.signal between the two nets and wire the signal '{converter}' reads to its 'u' input. A converter.sig2phys only drives a switch's gate."]),
+    (Stage::Compile, "sig2phys-drives-a-node", &["To drive a voltage or a current into the circuit, draw a source.voltage.signal or a source.current.signal between the two nets and wire the signal '{converter}' reads to its 'u' input. A switch's gate is driven the same way, by a source.voltage.signal across its gate and source terminals."]),
     (Stage::Compile, "subsystem-bad-param", &["Correct the declaration of '{name}' in the subsystem's parameters."]),
     (Stage::Compile, "subsystem-boundary-missing", &["Point port '{port}' at a hierarchy.inport or hierarchy.outport inside the subsystem, or add one with id '{boundary_block}'."]),
     (Stage::Compile, "subsystem-bus-type-clash", &["Declare the same members in the same order, or rename one of them."]),
@@ -652,6 +662,62 @@ fn compile_known(e: &CompileError) -> Known {
             },
             fields([("converter", json!(converter)), ("net", json!(net))]),
         ),
+        // `net` is this crate's name for the gate's net, so it is in `fields`; it is omitted
+        // for a gate on no net. `problem` says which case, and picks the hint.
+        CompileError::GateDrive {
+            switch,
+            net,
+            problem,
+        } => {
+            use crate::compile::GateProblem as P;
+            let (case, mut extra, hint): (&str, Map<String, Value>, usize) = match problem.as_ref()
+            {
+                P::NoDriver => ("no-driver", no_fields(), 0),
+                P::TwoDrivers { first, second } => (
+                    "two-drivers",
+                    fields([("first", json!(first)), ("second", json!(second))]),
+                    1,
+                ),
+                P::Unrepresentable {
+                    block,
+                    port,
+                    type_name,
+                } => (
+                    "unrepresentable",
+                    fields([
+                        ("block", json!(block)),
+                        ("port", json!(port)),
+                        ("type", json!(type_name)),
+                    ]),
+                    2,
+                ),
+                P::CurrentSource { block } => {
+                    ("current-source", fields([("block", json!(block))]), 3)
+                }
+                P::Reversed { source } => ("reversed", fields([("source", json!(source))]), 4),
+                P::WrongReference {
+                    source,
+                    source_net,
+                    reference_net,
+                } => (
+                    "wrong-reference",
+                    fields([
+                        ("source", json!(source)),
+                        ("source_net", json!(source_net)),
+                        ("reference_net", json!(reference_net)),
+                    ]),
+                    5,
+                ),
+                P::TiedToReference => ("tied-to-reference", no_fields(), 6),
+                P::SignalWired { peer } => ("signal-wired", fields([("peer", json!(peer))]), 7),
+            };
+            extra.insert("switch".to_string(), json!(switch));
+            extra.insert("problem".to_string(), json!(case));
+            if !net.is_empty() {
+                extra.insert("net".to_string(), json!(net));
+            }
+            with_hint(known("gate-drive", at_port(switch, "g"), extra), hint)
+        }
         CompileError::ConflictingMeasurementPoint {
             block,
             port,
@@ -1528,6 +1594,59 @@ mod tests {
                 net: s("n1"),
                 block: s("R1"),
                 port: s("p"),
+            },
+            CompileError::GateDrive {
+                switch: s("SW"),
+                net: s("n_SW_g"),
+                problem: Box::new(crate::compile::GateProblem::NoDriver),
+            },
+            CompileError::GateDrive {
+                switch: s("SW"),
+                net: s("n_SW_g"),
+                problem: Box::new(crate::compile::GateProblem::TwoDrivers {
+                    first: s("VG1.p"),
+                    second: s("VG2.p"),
+                }),
+            },
+            CompileError::GateDrive {
+                switch: s("SW"),
+                net: s("n_SW_g"),
+                problem: Box::new(crate::compile::GateProblem::Unrepresentable {
+                    block: s("Rg"),
+                    port: s("p2"),
+                    type_name: s("passive.resistor"),
+                }),
+            },
+            CompileError::GateDrive {
+                switch: s("SW"),
+                net: s("n_SW_g"),
+                problem: Box::new(crate::compile::GateProblem::CurrentSource { block: s("IG") }),
+            },
+            CompileError::GateDrive {
+                switch: s("SW"),
+                net: s("n_SW_g"),
+                problem: Box::new(crate::compile::GateProblem::Reversed { source: s("VG") }),
+            },
+            CompileError::GateDrive {
+                switch: s("SW"),
+                net: s("n_SW_g"),
+                problem: Box::new(crate::compile::GateProblem::WrongReference {
+                    source: s("VG"),
+                    source_net: s("0"),
+                    reference_net: s("SWN"),
+                }),
+            },
+            CompileError::GateDrive {
+                switch: s("SW"),
+                net: s("0"),
+                problem: Box::new(crate::compile::GateProblem::TiedToReference),
+            },
+            CompileError::GateDrive {
+                switch: s("SW"),
+                net: s(""),
+                problem: Box::new(crate::compile::GateProblem::SignalWired {
+                    peer: s("MOD.main"),
+                }),
             },
             CompileError::ConflictingMeasurementPoint {
                 block: s("vm"),

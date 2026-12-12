@@ -1273,6 +1273,18 @@ fn emit_field(
         FieldSpec::Ref { field, port } => {
             tokens.push(format!("{field}={}", scope.ref_name(&block.id, port)?))
         }
+        FieldSpec::GateDrive { field, port, .. } => {
+            // Resolved once per scope, before emission, by `resolve_gate_drives`.
+            let name =
+                scope
+                    .gate_drive
+                    .get(&block.id)
+                    .ok_or_else(|| CompileError::UnconnectedRef {
+                        block: block.id.clone(),
+                        port: (*port).to_string(),
+                    })?;
+            tokens.push(format!("{field}={name}"))
+        }
         FieldSpec::PrevRef { field, port } => {
             tokens.push(format!("{field}=prev:{}", scope.ref_name(&block.id, port)?))
         }
@@ -3687,12 +3699,12 @@ mod tests {
         compile(&b.into_model(), "general-simulator").map(|out| out.netlist)
     }
 
-    /// The gate drive of #90, with or without the gate resistor that makes it a real node.
+    /// The deprecated gate drive of #90, with or without a gate resistor.
     ///
-    /// Without the resistor the converter's output reaches only the switch's `g`, a signal
-    /// port -- so no physical net exists there at all. With it, the output also lands on a
-    /// resistor terminal, which **is** a position on a card, and that net has no driver.
-    fn gate_drive(with_gate_resistor: bool) -> Result<String, CompileError> {
+    /// Without the resistor the converter's output reaches only the switch's `g`, which stamps
+    /// nothing. With it, the gate net also holds a resistor terminal, a position on a card,
+    /// which the ideal switch has no gate model for (#244).
+    fn gate_drive_model(with_gate_resistor: bool) -> crate::document::Model {
         let mut b = ModelBuilder::new("m", "Gate drive", 10);
         add(
             &mut b,
@@ -3738,7 +3750,11 @@ mod tests {
             elec(&mut b, "GATE", "out", "Rg", "p");
             elec(&mut b, "Rg", "n", "gnd", "gnd");
         }
-        compile(&b.into_model(), "general-simulator").map(|out| out.netlist)
+        b.into_model()
+    }
+
+    fn gate_drive(with_gate_resistor: bool) -> Result<String, CompileError> {
+        compile(&gate_drive_model(with_gate_resistor), "general-simulator").map(|out| out.netlist)
     }
 
     #[test]
@@ -3794,9 +3810,41 @@ mod tests {
     fn a_sig2phys_wired_into_a_real_node_is_refused_by_name() {
         // #90. `Rg`'s terminal is a position on a card and the converter stamps nothing, so
         // this net has no driver -- and KCL solves an undriven net to a silently wrong 0
-        // rather than failing. The drawn gate drive was simply absent from the circuit while
-        // the run reported numbers anyway.
-        let err = gate_drive(true).expect_err("a net nothing drives must not compile");
+        // rather than failing. No gate is on this net, so it is #90's refusal, not a gate's.
+        let mut b = ModelBuilder::new("m", "Converter onto a node", 10);
+        add(
+            &mut b,
+            "GATE",
+            "converter.sig2phys",
+            Paradigm::Converter,
+            json!({"domain": "voltage"}),
+        );
+        add(
+            &mut b,
+            "MOD",
+            "source.const",
+            Paradigm::SignalFlow,
+            json!({"value": 1.0}),
+        );
+        add(
+            &mut b,
+            "Rg",
+            "passive.resistor",
+            Paradigm::PhysicalNetwork,
+            json!({"R": 10}),
+        );
+        add(
+            &mut b,
+            "gnd",
+            "routing.ground",
+            Paradigm::PhysicalNetwork,
+            json!({}),
+        );
+        sig(&mut b, "MOD", "out", "GATE", "in");
+        elec(&mut b, "GATE", "out", "Rg", "p");
+        elec(&mut b, "Rg", "n", "gnd", "gnd");
+        let err = compile(&b.into_model(), "general-simulator")
+            .expect_err("a net nothing drives must not compile");
         match &err {
             CompileError::Sig2PhysDrivesANode {
                 converter, block, ..
@@ -3814,19 +3862,46 @@ mod tests {
     }
 
     #[test]
+    fn a_gate_resistor_is_refused_as_something_the_ideal_gate_cannot_read() {
+        // #244. The same resistor, now on a switch's gate net: the ideal switch has no gate
+        // model, so the refusal is the gate's, and it names the resistor to remove.
+        let err = gate_drive(true).expect_err("a gate resistor must not compile");
+        match &err {
+            CompileError::GateDrive {
+                switch, problem, ..
+            } => {
+                assert_eq!(switch, "DSW");
+                assert!(
+                    matches!(problem.as_ref(),
+                        crate::compile::GateProblem::Unrepresentable { block, .. } if block == "Rg"),
+                    "{problem:?}"
+                );
+            }
+            other => panic!("wrong error: {other:?}"),
+        }
+    }
+
+    #[test]
     fn a_sig2phys_driving_a_switch_gate_still_compiles() {
-        // The gesture #90 must not break -- and it never reaches the check at all, which is
-        // worth saying because the obvious guess is wrong. `ideal.switch`'s `g` is a **signal**
-        // port in the catalogue, so `causal_endpoints` marks that endpoint causal and
-        // `nets::resolve_scope` drops the wire: the converter's output is on no net, and there
-        // is no net for anything to be undriven on. The switch reads the converter by name,
-        // as `ctrl=`.
-        let netlist = gate_drive(false).unwrap_or_else(|e| panic!("{e}"));
+        // The deprecated gesture keeps compiling for one release (#244). The gate is an
+        // electrical terminal now, so the wire makes a net holding the converter's output and
+        // the gate; neither stamps, so #90's rule has nothing to refuse, and the gate resolver
+        // reads the converter off the net and names it as `ctrl=`, with a note.
+        let out = compile(&gate_drive_model(false), "general-simulator")
+            .unwrap_or_else(|e| panic!("{e}"));
+        let netlist = out.netlist;
         assert!(netlist.contains("DSW 0 0 idealswitchmodel"), "{netlist}");
         assert!(netlist.contains("ctrl=GATE"), "{netlist}");
         assert!(
             netlist.contains("GATE kind=sig2phys domain=voltage in=MOD"),
             "{netlist}"
+        );
+        assert!(
+            out.notes
+                .iter()
+                .any(|n| n.contains("deprecated") && n.contains("source.voltage.signal")),
+            "{:?}",
+            out.notes
         );
     }
 
@@ -4788,23 +4863,16 @@ mod tests {
     }
 
     #[test]
-    fn chaining_a_reference_from_one_gate_to_another_is_rejected_not_renamed() {
-        let err = compile(&shared_gate_bridge(true).into_model(), "general-simulator").unwrap_err();
-        assert_eq!(
-            err,
-            CompileError::RefNotAnOutput {
-                block: "DS1A".to_string(),
-                port: "g".to_string(),
-                peer_block: "DS1B".to_string(),
-                peer_port: "g".to_string(),
-            }
-        );
-        // The old failure was silent, so the message is half the fix: it has to name both
-        // ends and say what to do instead.
-        let text = err.to_string();
-        assert!(text.contains("DS1A.g"), "{text}");
-        assert!(text.contains("DS1B.g"), "{text}");
-        assert!(text.contains("drives nothing"), "{text}");
+    fn chaining_one_gate_to_another_shares_the_drive_now_that_a_gate_is_a_node() {
+        // Before #244 a gate was a signal port, so a gate-to-gate wire was a reference to an
+        // input and was refused as `RefNotAnOutput` (it used to compile to `ctrl=DS1B`, a
+        // circuit nobody drew). A gate is an electrical terminal now: the wire puts both gates
+        // on one net, the driver on it drives both, and both name it.
+        let netlist = compile(&shared_gate_bridge(true).into_model(), "general-simulator")
+            .unwrap_or_else(|e| panic!("{e}"))
+            .netlist;
+        assert_eq!(netlist.matches("ctrl=GATE").count(), 2, "{netlist}");
+        assert!(!netlist.contains("ctrl=DS1B"), "{netlist}");
     }
 
     #[test]

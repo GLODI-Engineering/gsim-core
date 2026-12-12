@@ -49,6 +49,19 @@
 //! is *drawn*. That is a construct the netlist grammar cannot express, which is what #77's third
 //! ask collects rather than works around; it is reported there and tracked separately.
 
+//!
+//! # Amended by #244: a gate is no longer a signal port
+//!
+//! The owner decided (gsim-core#244) that a signal enters the circuit only through a component
+//! that owns the crossing, and that a switch gate is no exception: `ideal.switch.g` is a
+//! `physical-electrical` port now, driven by a `source.voltage.signal` across `g` and `s`. So
+//! the wire this file was built around is no longer a causal reference spelled wrong. It is an
+//! electrical wire between two ports that stamp nothing, and it makes a net. What still must
+//! hold is the number: that net reaches no card, and the switch still reads its drive by name.
+//! The deprecated converter is read off the net by `compile::resolve_gate_drives`, and a gate
+//! resistor on that net is refused there (`gate-drive`) rather than becoming the undriven node
+//! this file's "what this does not fix" describes.
+
 use gsim_core::compile::{compile, CompileOutput};
 use gsim_core::document::{ConnectOptions, Endpoint, Model, ModelBuilder, NewBlockSpec, Paradigm};
 use serde_json::{json, Map, Value};
@@ -201,29 +214,23 @@ fn nets_of(out: &CompileOutput, block: &str, port: &str) -> Vec<String> {
 }
 
 #[test]
-fn a_gate_pin_the_library_calls_signal_sits_on_no_net() {
+fn a_gate_net_of_ports_that_stamp_nothing_reaches_no_card() {
+    // Since #244 the gate is electrical, so this wire makes a net: the converter's output and
+    // the gate, neither of which is a position on any card. The net is in the provenance, as
+    // every drawn net is, and its name must still reach no card -- a node there would be the
+    // undriven node #90 and #77 were about.
     let out = compiled(&sheet_whose_gate_wire_is_spelled_physical());
-    let on = nets_of(&out, "DSW", "g");
-    assert!(
-        on.is_empty(),
-        "DSW.g is declared `signal` by the library, and the compiler put it on {on:?} because \
-         the wire drawn into it says `physical-electrical`. A node invented for a causal \
-         reference is reported by the solver as a voltage (#80, #77)"
-    );
-    // The other end of that same wire. This holds *because* the wire is filtered whole, not
-    // because the converter's output port is understood -- see the module doc's "what this does
-    // not fix": wire it to an acausal port instead and a node is still invented.
-    let converter = nets_of(&out, "GATE", "out");
-    assert!(
-        converter.is_empty(),
-        "GATE.out sits on {converter:?}; a `kind=sig2phys` card declares no node, so a net \
-         there is undriven and KCL solves it to a silently wrong 0"
-    );
-    assert!(
-        !out.netlist.contains("n_DSW_g") && !out.netlist.contains("n_GATE_out"),
-        "the invented node reached the deck:\n{}",
-        out.netlist
-    );
+    let gate = nets_of(&out, "DSW", "g");
+    assert_eq!(gate, nets_of(&out, "GATE", "out"), "one wire, one net");
+    for net in &gate {
+        assert!(
+            !out.netlist
+                .split_whitespace()
+                .any(|token| token == net.as_str()),
+            "the gate net {net} reached the deck:\n{}",
+            out.netlist
+        );
+    }
 }
 
 #[test]
@@ -268,7 +275,8 @@ fn no_element_card_carries_a_node_that_came_from_a_signal_port() {
     let model = sheet_whose_gate_wire_is_spelled_physical();
     let out = compiled(&model);
 
-    let signal_ports: Vec<(&str, &str)> = vec![("DSW", "g"), ("GATE", "out"), ("MOD", "out")];
+    // `DSW.g` was in this list until #244 made the gate an electrical port; see the module doc.
+    let signal_ports: Vec<(&str, &str)> = vec![("MOD", "out")];
     for net in &out.provenance.nets {
         for port in &net.ports {
             let here = (

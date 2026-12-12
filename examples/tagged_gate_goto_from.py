@@ -10,8 +10,9 @@ Neither block is a device, so neither may appear in the emitted netlist. This sc
 the whole path end to end:
 
   1. A gate command (`CMD -> KGATE`) is broadcast under the tag `GATE_CMD` by `Ggate`.
-  2. `Fgate` picks it up and feeds a `converter.sig2phys` gate driver -- there is **no wire**
-     between `KGATE` and `GATE` anywhere in the document.
+  2. `Fgate` picks it up and feeds the gate drive `VG`, a `source.voltage.signal` across the
+     switch's gate and source terminal -- there is **no wire** between `KGATE` and `VG`
+     anywhere in the document.
   3. `Fmon` picks up the *same* tag and feeds a monitor gain, proving one Goto fans out to
      many Froms.
   4. The compiled `.cir` names the real upstream driver (`in=KGATE`) at both consumers and
@@ -129,10 +130,12 @@ def power_stage_and_control(model):
 def consumers(model):
     """The two blocks that read the broadcast command, added after the routing blocks so that
     both variants list their `kind=` cards in the same order."""
-    model = add(model, "GATE", "converter.sig2phys", "converter", (40, 60),
-                {"domain": "voltage"})
+    model = add(model, "VG", "source.voltage.signal", "converter", (40, 60))
     model = add(model, "MON", "control.gain", "signal-flow", (40, -80), {"k": MON_GAIN})
-    model = wire(model, ("GATE", "out"), ("DSW", "g"), "physical-electrical")
+    # The gate is an electrical terminal (gsim-core#244): VG sits across the gate and the
+    # switch's source terminal.
+    model = wire(model, ("VG", "p"), ("DSW", "g"), "physical-electrical")
+    model = wire(model, ("VG", "n"), ("DSW", "s"), "physical-electrical")
     return model
 
 
@@ -148,7 +151,7 @@ def build_tagged(mon_tag=TAG):
     model = routing(model, "Fmon", "routing.from", (-40, -80), mon_tag)
     model = consumers(model)
     model = wire(model, ("KGATE", "out"), ("Ggate", "in"), "signal")
-    model = wire(model, ("Fgate", "out"), ("GATE", "in"), "signal")
+    model = wire(model, ("Fgate", "out"), ("VG", "u"), "signal")
     model = wire(model, ("Fmon", "out"), ("MON", "in"), "signal")
     return model
 
@@ -158,7 +161,7 @@ def build_directly_wired():
     model = gsim_py.new_model("tagged_gate", "Tag-routed gate command", 10)
     model = power_stage_and_control(model)
     model = consumers(model)
-    model = wire(model, ("KGATE", "out"), ("GATE", "in"), "signal")
+    model = wire(model, ("KGATE", "out"), ("VG", "u"), "signal")
     model = wire(model, ("KGATE", "out"), ("MON", "in"), "signal")
     return model
 
@@ -189,14 +192,14 @@ def main():
     # ...and no wire ever joins KGATE to either consumer.
     for w in parsed["wires"]:
         pair = {w["from"]["block"], w["to"]["block"]}
-        assert pair != {"KGATE", "GATE"} and pair != {"KGATE", "MON"}, w
+        assert pair != {"KGATE", "VG"} and pair != {"KGATE", "MON"}, w
 
     netlist = compile_netlist(model)
 
     # Both consumers name the real upstream driver, reached only through the tag.
-    assert "GATE kind=sig2phys domain=voltage in=KGATE" in netlist, netlist
+    assert "VG_u kind=sig2phys domain=voltage in=KGATE" in netlist, netlist
     assert "MON kind=gain k=2 in=KGATE" in netlist, netlist
-    assert "DSW kind=ideal_switch" in netlist and "ctrl=GATE" in netlist, netlist
+    assert "DSW kind=ideal_switch" in netlist and "ctrl=VG_u" in netlist, netlist
     # Zero netlist footprint for either routing block.
     for token in ("Ggate", "Fgate", "Fmon", "routing.goto", "routing.from", TAG):
         assert token not in netlist, (token, netlist)

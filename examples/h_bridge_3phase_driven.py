@@ -6,7 +6,8 @@ library *stamp*, an incomplete fragment exposing 11 boundary attachment points (
 fails with `unconnected-ref: port 'lega_high.g' must reference another block's output`.
 
 This script takes that same stamp and completes it into a real 3-phase inverter -- DC link,
-ground, one phase-shift PWM modulator per leg, a gate-drive converter per switch, and a
+ground, one phase-shift PWM modulator per leg, a gate drive per switch (a
+`source.voltage.signal` across the switch's gate and source terminal, gsim-core#244), and a
 star-connected R-L load -- then compiles it with `gsim_py.compile` and (if
 `general-simulator` is on PATH or GSIM_SIMULATOR is set) runs the result.
 
@@ -99,16 +100,20 @@ def build():
 
         # main -> high-side gate, comp -> low-side gate. The `comp` output is the one that
         # needs its own emitted name (`MOD_a_comp`); getting it wrong breaks the leg.
+        # Each gate is driven against its own switch's source terminal: the phase node for a
+        # high-side switch, the DC- rail for a low-side one.
         for side, mod_port in (("high", "main"), ("low", "comp")):
-            gate_id = f"GATE_{leg}_{side}"
-            model = add(model, gate_id, "converter.sig2phys", "converter", "physical-electrical",
-                        (i * 150 - 60, -180 if side == "high" else 220),
-                        {"domain": "voltage"})
-            model = wire(model, (mod_id, mod_port), (gate_id, "in"), "signal")
+            gate_id = f"VG_{leg}_{side}"
+            gate = boundary[f"gate_{leg}_{side}"]
+            model = add(model, gate_id, "source.voltage.signal", "converter",
+                        "physical-electrical",
+                        (i * 150 - 60, -180 if side == "high" else 220))
+            model = wire(model, (mod_id, mod_port), (gate_id, "u"), "signal")
+            model = connect_elec(model, {"block": gate_id, "port": "p"}, gate)
             model = connect_elec(
                 model,
-                {"block": gate_id, "port": "out"},
-                boundary[f"gate_{leg}_{side}"],
+                {"block": gate_id, "port": "n"},
+                {"block": gate["block"], "port": "s"},
             )
 
     # -- star-connected R-L load ---------------------------------------------
@@ -141,8 +146,9 @@ def main():
     # Per-output naming: the low side is gated by the modulator's *second* output.
     for leg in ("a", "b", "c"):
         assert f"outputs=MOD_{leg},MOD_{leg}_comp" in netlist, netlist
-        assert f"GATE_{leg}_low kind=sig2phys domain=voltage in=MOD_{leg}_comp" in netlist, netlist
-        assert f"GATE_{leg}_high kind=sig2phys domain=voltage in=MOD_{leg}" in netlist, netlist
+        assert f"VG_{leg}_low_u kind=sig2phys domain=voltage in=MOD_{leg}_comp" in netlist, netlist
+        assert f"VG_{leg}_high_u kind=sig2phys domain=voltage in=MOD_{leg}" in netlist, netlist
+        assert f"ctrl=VG_{leg}_high_u" in netlist and f"ctrl=VG_{leg}_low_u" in netlist, netlist
 
     out_path = os.path.join(os.path.dirname(__file__), "h_bridge_3phase_driven.cir")
     with open(out_path, "w") as f:

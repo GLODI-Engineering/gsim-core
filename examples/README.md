@@ -52,8 +52,9 @@ boundary attachment points a caller is expected to wire; compiling it standalone
 fails with `unconnected-ref: port 'lega_high.g' must reference another block's output`.
 
 This script completes that same stamp into a real 3-phase inverter (DC link, ground, one
-phase-shift PWM modulator per leg, a gate-drive converter per switch, star-connected R-L
-load), compiles it with `gsim_py.compile`, and runs the result through `general-simulator`.
+phase-shift PWM modulator per leg, a gate drive per switch, star-connected R-L load). Each
+gate drive is a `source.voltage.signal` across the switch's gate and its own source terminal:
+the phase node for a high-side switch, the DC− rail for a low-side one (gsim-core#244), compiles it with `gsim_py.compile`, and runs the result through `general-simulator`.
 
 Beyond the flat path it proves **per-output naming** for real: each leg's high-side switch is
 gated by its modulator's *first* output (aliasing the modulator's own name) and its low-side
@@ -88,9 +89,15 @@ its one state. That also makes it a real test of the `inputs=` list whose length
 from `b`'s own column count. The measurement path runs through a `kind=tf` single-pole
 filter, so both linear families are in one loop.
 
+The gate is an electrical terminal (gsim-core#244). `VG`, a `source.voltage.signal`, sits across
+the switch's gate and its source terminal, the switching node, and the PWM drives its `u` input.
+The switch reads `ctrl=VG_u`, the source's own companion, so the gate adds no block and no lag:
+run through `general-simulator` on 2026-12-12, this deck and the one it replaced, which drove the
+gate through a `converter.sig2phys`, gave the same averages to 13 significant figures.
+
 ```
 general-simulator buck_state_space_pi.cir --mode transient --tfinal 2e-2 --dt 5e-8
-exit 0, 400000 steps, 14 columns
+exit 0, 400000 steps, 16 columns
 V(VOUT) settled 12.1516 V against a 12 V reference; duty 0.4979 (open-loop ideal 0.5)
 ```
 
@@ -116,7 +123,7 @@ Needs a simulator built with the optional Python support
 answers `PythonSupportNotCompiledIn`.
 
 ```
-exit 0, 200000 steps, 15 columns
+exit 0, 200000 steps
 V(VOUT) 11.9820 V; SLEW (slew-limited duty) 0.5000; HEAD (FF_headroom) 12.0000 V
 ```
 
@@ -329,14 +336,16 @@ tag, behaving exactly as if wired straight to that Goto's own driver. Neither is
 neither may reach the netlist.
 
 A single-switch 24 V chopper whose gate command is broadcast under the tag `GATE_CMD` and
-picked up by **two** Froms — one feeding the `converter.sig2phys` gate driver, one feeding a
-monitor gain — with no wire anywhere between `KGATE` and either consumer:
+picked up by **two** Froms — one feeding the gate drive `VG`, a `source.voltage.signal` across
+the switch's gate and source terminal, one feeding a monitor gain — with no wire anywhere
+between `KGATE` and either consumer:
 
 ```
-DSW kind=ideal_switch r_on=0.01 ... gate=block ctrl=GATE
+VG n_DSW_g SW VG_u                             <- the gate drive's own card
+DSW kind=ideal_switch r_on=0.01 ... gate=block ctrl=VG_u
 CMD kind=const value=1
 KGATE kind=gain k=1 in=CMD
-GATE kind=sig2phys domain=voltage in=KGATE     <- reached only through the tag
+VG_u kind=sig2phys domain=voltage in=KGATE     <- reached only through the tag
 MON kind=gain k=2 in=KGATE                     <- same tag, second consumer
 ```
 

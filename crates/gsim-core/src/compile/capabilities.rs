@@ -313,6 +313,7 @@ fn param_from_field(field: &FieldSpec, out: &mut Vec<ParamCapability>) {
         | FieldSpec::Refs { .. }
         | FieldSpec::RefsIndexed { .. }
         | FieldSpec::PrevRef { .. }
+        | FieldSpec::GateDrive { .. }
         | FieldSpec::OptionalRef { .. }
         | FieldSpec::Outputs { .. } => {}
     }

@@ -439,6 +439,22 @@ pub enum FieldSpec {
         field: &'static str,
         port: &'static str,
     },
+    /// `field=<name of the sig2phys that drives this gate>` -- a gated device's `ctrl=`.
+    ///
+    /// The gate is a **physical-electrical** port referenced to the device's `reference`
+    /// terminal (gsim-core#244): a signal enters the circuit only through a component that owns
+    /// the crossing, and a gate is no exception. The port stamps nothing, because the ideal
+    /// switch has no gate model. The compiler reads the gate's net instead: a
+    /// `source.voltage.signal` with `p` on the gate and `n` on the reference terminal is the
+    /// gate drive, and `ctrl=` names that source's own companion `<Vs>_u`. The engine's rule
+    /// that `ctrl=` names a voltage-domain sig2phys is then met with no extra block and no lag.
+    /// Everything else on the gate net is refused, in [`super::CompileError::GateDrive`]. See
+    /// `super::resolve_gate_drives`.
+    GateDrive {
+        field: &'static str,
+        port: &'static str,
+        reference: &'static str,
+    },
     /// Like [`Self::Ref`], but **omitted entirely** when the port is absent or undriven rather
     /// than being a hard [`super::CompileError::UnconnectedRef`].
     ///
@@ -540,6 +556,9 @@ pub struct TypeSpec {
     ///   consumer reads it from the other end. `general-mna` is explicit that the block "has no
     ///   terminals and stamps nothing into the MNA system, so a net sharing its name is merely
     ///   undriven, and KCL solves it to a silently wrong `0` rather than failing" (#90).
+    /// * **A gate.** `ideal.switch`'s `g` is an electrical terminal of a device with no gate
+    ///   model, so it is no position on the card: the compiler reads the gate's net and names
+    ///   the `source.voltage.signal` driving it as `ctrl=` (#244, [`FieldSpec::GateDrive`]).
     ///
     /// The list exists rather than the ports being added to [`Self::node_ports`] because a
     /// card's nodes are positional and these are not, and
@@ -1684,12 +1703,16 @@ pub const REGISTRY: &[TypeSpec] = &[
                     field: "gate",
                     value: "block",
                 },
-                FieldSpec::Ref {
+                FieldSpec::GateDrive {
                     field: "ctrl",
                     port: "g",
+                    reference: "s",
                 },
             ],
         }),
+        // The gate is an electrical terminal that stamps nothing: the ideal switch has no gate
+        // capacitance or resistance, so what drives the gate is read off its net (#244).
+        unstamped_ports: &["g"],
         ..TypeSpec::empty("ideal.switch")
     },
     TypeSpec {
@@ -2835,6 +2858,21 @@ fn edit_distance(a: &str, b: &str) -> usize {
         }
     }
     row[b.len()]
+}
+
+/// A gated device's gate port and the terminal its gate voltage is measured against, or `None`
+/// for a type with no gate. See [`FieldSpec::GateDrive`].
+pub fn gate_drive(spec: &TypeSpec) -> Option<(&'static str, &'static str)> {
+    spec.kind
+        .as_ref()?
+        .fields
+        .iter()
+        .find_map(|field| match field {
+            FieldSpec::GateDrive {
+                port, reference, ..
+            } => Some((*port, *reference)),
+            _ => None,
+        })
 }
 
 pub fn lookup(type_name: &str) -> Option<&'static TypeSpec> {
