@@ -335,6 +335,21 @@ pub enum FieldSpec {
         param: &'static str,
         means_nothing: f64,
     },
+    /// A sample offset, `to=<seconds>`, checked against the block's period parameter (#259).
+    ///
+    /// The engine's `parse_sample_time` takes an offset `to=` beside a periodic `ts=`: the
+    /// block runs at $k T + t_o$ instead of $k T$, which is how two controllers sharing a period
+    /// run out of phase, or how an interrupt is placed inside a switching period. Omitted at 0,
+    /// which is the engine's own default, so every sheet saved before the parameter existed
+    /// compiles to the card it did. A non-zero offset is refused here, with the engine's own
+    /// wording, in the three cases the engine refuses: on `ts=variable`, with no period at all,
+    /// and outside $0 \le t_o < T$ (checked only when both values are plain numbers; an
+    /// expression is the engine's to evaluate and check).
+    SampleOffset {
+        field: &'static str,
+        param: &'static str,
+        period: &'static str,
+    },
     /// `field=<the block's param value>`, or `fallback` when the parameter is absent.
     ///
     /// For a field the target **requires** and whose absence has a documented meaning. The
@@ -1903,6 +1918,11 @@ pub const REGISTRY: &[TypeSpec] = &[
                 // `parse_required_periodic_sample_time`: mandatory here, unlike the optional
                 // `ts=` on cscript/pyblock/pyfunc.
                 req("ts", "ts"),
+                FieldSpec::SampleOffset {
+                    field: "to",
+                    param: "to",
+                    period: "ts",
+                },
                 FieldSpec::RefsIndexed {
                     field: "inputs",
                     prefix: "in",
@@ -1937,6 +1957,11 @@ pub const REGISTRY: &[TypeSpec] = &[
                 req("num", "num"),
                 req("den", "den"),
                 req("ts", "ts"),
+                FieldSpec::SampleOffset {
+                    field: "to",
+                    param: "to",
+                    period: "ts",
+                },
                 FieldSpec::Ref {
                     field: "in",
                     port: "in",
@@ -2066,6 +2091,11 @@ pub const REGISTRY: &[TypeSpec] = &[
         [
             req("lib", "lib"),
             opt("ts", "ts"),
+            FieldSpec::SampleOffset {
+                field: "to",
+                param: "to",
+                period: "ts"
+            },
             opt("xc_count", "xc_count")
         ]
     ),
@@ -2075,6 +2105,11 @@ pub const REGISTRY: &[TypeSpec] = &[
         [
             req("path", "path"),
             opt("ts", "ts"),
+            FieldSpec::SampleOffset {
+                field: "to",
+                param: "to",
+                period: "ts"
+            },
             opt("xc_count", "xc_count")
         ]
     ),
@@ -2084,7 +2119,12 @@ pub const REGISTRY: &[TypeSpec] = &[
         [
             req("path", "path"),
             req("function", "function"),
-            opt("ts", "ts")
+            opt("ts", "ts"),
+            FieldSpec::SampleOffset {
+                field: "to",
+                param: "to",
+                period: "ts"
+            }
         ]
     ),
     script_block!(
@@ -2093,7 +2133,12 @@ pub const REGISTRY: &[TypeSpec] = &[
         [
             req("path", "path"),
             req("function", "function"),
-            opt("ts", "ts")
+            opt("ts", "ts"),
+            FieldSpec::SampleOffset {
+                field: "to",
+                param: "to",
+                period: "ts"
+            }
         ]
     ),
     script_block!(
@@ -2103,6 +2148,11 @@ pub const REGISTRY: &[TypeSpec] = &[
             req("path", "path"),
             req("function", "function"),
             opt("ts", "ts"),
+            FieldSpec::SampleOffset {
+                field: "to",
+                param: "to",
+                period: "ts"
+            },
             opt("xc_count", "xc_count")
         ]
     ),

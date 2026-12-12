@@ -389,6 +389,14 @@
           "min": 0,
           "name": "ts",
           "type": "number"
+        },
+        {
+          "default": 0.0,
+          "description": "Sample offset in seconds: the block runs at k\u00b7ts + to instead of k\u00b7ts, which puts two blocks sharing a period out of phase, or an interrupt inside a switching period. 0 means none. Needs a fixed period, and must be less than it.",
+          "label": "Sample offset",
+          "min": 0,
+          "name": "to",
+          "type": "number"
         }
       ],
       "port_sigs": {
@@ -447,6 +455,14 @@
               "default": 0.1,
               "doc": "Fixed sample period in seconds.",
               "id": "ts",
+              "min": 0,
+              "type": "number",
+              "unit": "s"
+            },
+            {
+              "default": 0.0,
+              "doc": "Sample offset in seconds: the block runs at k\u00b7ts + to instead of k\u00b7ts, which puts two blocks sharing a period out of phase, or an interrupt inside a switching period. 0 means none. Needs a fixed period, and must be less than it.",
+              "id": "to",
               "min": 0,
               "type": "number",
               "unit": "s"
@@ -545,6 +561,14 @@
           "min": 0,
           "name": "ts",
           "type": "number"
+        },
+        {
+          "default": 0.0,
+          "description": "Sample offset in seconds: the block runs at k\u00b7ts + to instead of k\u00b7ts, which puts two blocks sharing a period out of phase, or an interrupt inside a switching period. 0 means none. Needs a fixed period, and must be less than it.",
+          "label": "Sample offset",
+          "min": 0,
+          "name": "to",
+          "type": "number"
         }
       ],
       "port_sigs": {
@@ -578,6 +602,14 @@
               "default": 0.1,
               "doc": "Fixed sample period in seconds.",
               "id": "ts",
+              "min": 0,
+              "type": "number",
+              "unit": "s"
+            },
+            {
+              "default": 0.0,
+              "doc": "Sample offset in seconds: the block runs at k\u00b7ts + to instead of k\u00b7ts, which puts two blocks sharing a period out of phase, or an interrupt inside a switching period. 0 means none. Needs a fixed period, and must be less than it.",
+              "id": "to",
               "min": 0,
               "type": "number",
               "unit": "s"
@@ -3516,6 +3548,14 @@
           "type": "string"
         },
         {
+          "default": 0.0,
+          "description": "Sample offset in seconds: the block runs at k\u00b7ts + to instead of k\u00b7ts, which puts two blocks sharing a period out of phase, or an interrupt inside a switching period. 0 means none. Needs a fixed period, and must be less than it.",
+          "label": "Sample offset",
+          "min": 0,
+          "name": "to",
+          "type": "number"
+        },
+        {
           "default": 0,
           "description": "Number of continuous states the script owns.",
           "label": "Continuous states",
@@ -3559,6 +3599,14 @@
               "doc": "Sample period in seconds, or \"variable\". Empty means continuous.",
               "id": "ts",
               "type": "string",
+              "unit": "s"
+            },
+            {
+              "default": 0.0,
+              "doc": "Sample offset in seconds: the block runs at k\u00b7ts + to instead of k\u00b7ts, which puts two blocks sharing a period out of phase, or an interrupt inside a switching period. 0 means none. Needs a fixed period, and must be less than it.",
+              "id": "to",
+              "min": 0,
+              "type": "number",
               "unit": "s"
             },
             {
@@ -3703,6 +3751,14 @@
           "type": "string"
         },
         {
+          "default": 0.0,
+          "description": "Sample offset in seconds: the block runs at k\u00b7ts + to instead of k\u00b7ts, which puts two blocks sharing a period out of phase, or an interrupt inside a switching period. 0 means none. Needs a fixed period, and must be less than it.",
+          "label": "Sample offset",
+          "min": 0,
+          "name": "to",
+          "type": "number"
+        },
+        {
           "default": 0,
           "description": "Number of continuous states the script owns.",
           "label": "Continuous states",
@@ -3752,6 +3808,14 @@
               "doc": "Sample period in seconds, or \"variable\". Empty means continuous.",
               "id": "ts",
               "type": "string",
+              "unit": "s"
+            },
+            {
+              "default": 0.0,
+              "doc": "Sample offset in seconds: the block runs at k\u00b7ts + to instead of k\u00b7ts, which puts two blocks sharing a period out of phase, or an interrupt inside a switching period. 0 means none. Needs a fixed period, and must be less than it.",
+              "id": "to",
+              "min": 0,
+              "type": "number",
               "unit": "s"
             },
             {
@@ -3894,6 +3958,14 @@
           "label": "Sample time",
           "name": "ts",
           "type": "string"
+        },
+        {
+          "default": 0.0,
+          "description": "Sample offset in seconds: the block runs at k\u00b7ts + to instead of k\u00b7ts, which puts two blocks sharing a period out of phase, or an interrupt inside a switching period. 0 means none. Needs a fixed period, and must be less than it.",
+          "label": "Sample offset",
+          "min": 0,
+          "name": "to",
+          "type": "number"
         }
       ],
       "port_sigs": {
@@ -3937,6 +4009,14 @@
               "doc": "Sample period in seconds, or \"variable\". Empty means continuous.",
               "id": "ts",
               "type": "string",
+              "unit": "s"
+            },
+            {
+              "default": 0.0,
+              "doc": "Sample offset in seconds: the block runs at k\u00b7ts + to instead of k\u00b7ts, which puts two blocks sharing a period out of phase, or an interrupt inside a switching period. 0 means none. Needs a fixed period, and must be less than it.",
+              "id": "to",
+              "min": 0,
+              "type": "number",
               "unit": "s"
             }
           ],
@@ -4066,6 +4146,14 @@
           "type": "string"
         },
         {
+          "default": 0.0,
+          "description": "Sample offset in seconds: the block runs at k\u00b7ts + to instead of k\u00b7ts, which puts two blocks sharing a period out of phase, or an interrupt inside a switching period. 0 means none. Needs a fixed period, and must be less than it.",
+          "label": "Sample offset",
+          "min": 0,
+          "name": "to",
+          "type": "number"
+        },
+        {
           "default": 0,
           "description": "Number of continuous states the script owns.",
           "label": "Continuous states",
@@ -4109,6 +4197,14 @@
               "doc": "Sample period in seconds, or \"variable\". Empty means continuous.",
               "id": "ts",
               "type": "string",
+              "unit": "s"
+            },
+            {
+              "default": 0.0,
+              "doc": "Sample offset in seconds: the block runs at k\u00b7ts + to instead of k\u00b7ts, which puts two blocks sharing a period out of phase, or an interrupt inside a switching period. 0 means none. Needs a fixed period, and must be less than it.",
+              "id": "to",
+              "min": 0,
+              "type": "number",
               "unit": "s"
             },
             {
@@ -4251,6 +4347,14 @@
           "label": "Sample time",
           "name": "ts",
           "type": "string"
+        },
+        {
+          "default": 0.0,
+          "description": "Sample offset in seconds: the block runs at k\u00b7ts + to instead of k\u00b7ts, which puts two blocks sharing a period out of phase, or an interrupt inside a switching period. 0 means none. Needs a fixed period, and must be less than it.",
+          "label": "Sample offset",
+          "min": 0,
+          "name": "to",
+          "type": "number"
         }
       ],
       "port_sigs": {
@@ -4294,6 +4398,14 @@
               "doc": "Sample period in seconds, or \"variable\". Empty means continuous.",
               "id": "ts",
               "type": "string",
+              "unit": "s"
+            },
+            {
+              "default": 0.0,
+              "doc": "Sample offset in seconds: the block runs at k\u00b7ts + to instead of k\u00b7ts, which puts two blocks sharing a period out of phase, or an interrupt inside a switching period. 0 means none. Needs a fixed period, and must be less than it.",
+              "id": "to",
+              "min": 0,
+              "type": "number",
               "unit": "s"
             }
           ],
