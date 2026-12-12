@@ -343,6 +343,52 @@ fn compile(model_json: &str, target: &str) -> PyResult<String> {
     })
 }
 
+/// One `simulation.measurements` entry as its line in the engine's syntax (#265):
+/// `Vout_rms type=rms out=V(vout) from=20m to=40m`. Raises with the `bad-measurement` record
+/// compile would give the same entry.
+///
+/// **Shared JSON contract** (identical to `gsim-wasm`'s `measurementToText`).
+#[pyfunction]
+fn measurement_to_text(entry_json: &str) -> PyResult<String> {
+    let entry: Value = parse_json(entry_json, "measurement")?;
+    gsim_core::measurements::to_text(&entry).map_err(|e| {
+        compile_err_to_py(CompileError::BadMeasurement {
+            index: 0,
+            name: e.name,
+            reason: e.reason,
+        })
+    })
+}
+
+/// A measurement line read back into its entry, as JSON (#265). `produced_json`, when given,
+/// is the list `produced_signals` returned, and every signal the line reads must be in it.
+/// Raises with the `bad-measurement` or `unknown-measured-signal` record compile would give,
+/// plus `fields.column` (1-based, in characters) and `fields.field`.
+///
+/// **Shared JSON contract** (identical to `gsim-wasm`'s `measurementFromText`).
+#[pyfunction]
+#[pyo3(signature = (line, produced_json=None))]
+fn measurement_from_text(line: &str, produced_json: Option<&str>) -> PyResult<String> {
+    let produced: Option<std::collections::BTreeSet<String>> = produced_json
+        .map(|text| parse_json(text, "produced signals"))
+        .transpose()?;
+    let entry = gsim_core::measurements::from_text(line, produced.as_ref())
+        .map_err(|e| diagnostic_to_py(Diagnostic::from_measurement_text(&e)))?;
+    to_json(&entry)
+}
+
+/// The names a measurement on `model_json` may read, as a sorted JSON list: the engine's
+/// output columns for the deck it compiles to (#265). The sheet's own measurements are left
+/// out of the compile; any other refusal raises as `compile` does.
+///
+/// **Shared JSON contract** (identical to `gsim-wasm`'s `producedSignals`).
+#[pyfunction]
+fn produced_signals(model_json: &str, target: &str) -> PyResult<String> {
+    let model: Model = parse_json(model_json, "model")?;
+    let names = gsim_core::compile::produced_signals(&model, target).map_err(compile_err_to_py)?;
+    to_json(&names)
+}
+
 /// Removes a block and cascades to every wire touching it. Returns the updated `Model` JSON.
 #[pyfunction]
 fn remove_block(model_json: &str, block_id: &str) -> PyResult<String> {
@@ -585,6 +631,9 @@ fn gsim_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(new_model, m)?)?;
     m.add_function(wrap_pyfunction!(add_block, m)?)?;
     m.add_function(wrap_pyfunction!(compile, m)?)?;
+    m.add_function(wrap_pyfunction!(measurement_to_text, m)?)?;
+    m.add_function(wrap_pyfunction!(measurement_from_text, m)?)?;
+    m.add_function(wrap_pyfunction!(produced_signals, m)?)?;
     m.add_function(wrap_pyfunction!(add_subckt_def, m)?)?;
     m.add_function(wrap_pyfunction!(instantiate_subckt, m)?)?;
     m.add_function(wrap_pyfunction!(remove_block, m)?)?;

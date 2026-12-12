@@ -410,6 +410,69 @@ pub fn compile(model_json: &str, target: &str) -> Result<String, JsValue> {
     compile_impl(model_json, target).map_err(js_refusal)
 }
 
+fn measurement_to_text_impl(entry_json: &str) -> Result<String, Refusal> {
+    let entry: Value = parse_json(entry_json, "measurement")?;
+    gsim_core::measurements::to_text(&entry).map_err(|e| {
+        Diagnostic::from_compile_error(&compile::CompileError::BadMeasurement {
+            index: 0,
+            name: e.name,
+            reason: e.reason,
+        })
+        .into()
+    })
+}
+
+/// One `simulation.measurements` entry as its line in the engine's syntax (#265):
+/// `Vout_rms type=rms out=V(vout) from=20m to=40m`. Throws with the `bad-measurement` record
+/// compile would give the same entry.
+///
+/// **Shared JSON contract** (identical to `gsim-py`'s `measurement_to_text`).
+#[wasm_bindgen(js_name = measurementToText)]
+pub fn measurement_to_text(entry_json: &str) -> Result<String, JsValue> {
+    measurement_to_text_impl(entry_json).map_err(js_refusal)
+}
+
+fn measurement_from_text_impl(
+    line: &str,
+    produced_json: Option<String>,
+) -> Result<String, Refusal> {
+    let produced: Option<std::collections::BTreeSet<String>> = produced_json
+        .map(|text| parse_json(&text, "produced signals"))
+        .transpose()?;
+    let entry = gsim_core::measurements::from_text(line, produced.as_ref())
+        .map_err(|e| Diagnostic::from_measurement_text(&e))?;
+    Ok(respond_json(&entry)?)
+}
+
+/// A measurement line read back into its entry, as JSON (#265). `producedJson`, when given, is
+/// the list `producedSignals` returned, and every signal the line reads must be in it. Throws
+/// with the `bad-measurement` or `unknown-measured-signal` record compile would give, plus
+/// `fields.column` (1-based, in characters) and `fields.field`.
+///
+/// **Shared JSON contract** (identical to `gsim-py`'s `measurement_from_text`).
+#[wasm_bindgen(js_name = measurementFromText)]
+pub fn measurement_from_text(line: &str, produced_json: Option<String>) -> Result<String, JsValue> {
+    measurement_from_text_impl(line, produced_json).map_err(js_refusal)
+}
+
+fn produced_signals_impl(model_json: &str, target: &str) -> Result<String, Refusal> {
+    let model: Model = parse_json(model_json, "model")?;
+    let names = compile::produced_signals(&model, target)
+        .map_err(|e| Diagnostic::from_compile_error(&e))?;
+    Ok(respond_json(&names)?)
+}
+
+/// The names a measurement on `modelJson` may read, as a sorted JSON list: the engine's output
+/// columns for the deck it compiles to (#265). The editor's signal picker reads this before any
+/// run. The sheet's own measurements are left out of the compile; any other refusal throws as
+/// `compile` does.
+///
+/// **Shared JSON contract** (identical to `gsim-py`'s `produced_signals`).
+#[wasm_bindgen(js_name = producedSignals)]
+pub fn produced_signals(model_json: &str, target: &str) -> Result<String, JsValue> {
+    produced_signals_impl(model_json, target).map_err(js_refusal)
+}
+
 fn add_subckt_def_impl(model_json: &str, def_json: &str) -> Result<String, Refusal> {
     let model: Model = parse_json(model_json, "model")?;
     let def: SubcktDef = parse_json(def_json, "subckt def")?;
@@ -1723,6 +1786,49 @@ mod tests {
     /// The message a caller already reads is the error's own words, unchanged by the record
     /// being there — the editor's current handling of a failed compile keeps working. Since
     /// gsim-core#249 every code has a hint, so the thrown text is the message and then the hint.
+    #[test]
+    fn a_measurement_line_round_trips_and_a_bad_one_carries_its_column_265() {
+        let entry = r#"{"name":"Vout_rms","type":"rms","out":"V(vout)","from":0.02,"to":0.04}"#;
+        let line = measurement_to_text_impl(entry).unwrap();
+        assert_eq!(line, "Vout_rms type=rms out=V(vout) from=20m to=40m");
+        let back: Value =
+            serde_json::from_str(&measurement_from_text_impl(&line, None).unwrap()).unwrap();
+        assert_eq!(back["from"], serde_json::json!(0.02));
+
+        let produced = Some(r#"["V(vout)","I(V1)"]"#.to_string());
+        let Err(Refusal::Diagnostic(d)) =
+            measurement_from_text_impl("Vout_rms type=rms out=V(vot)", produced)
+        else {
+            panic!("an unknown signal is a typed refusal")
+        };
+        assert_eq!(d.code, "unknown-measured-signal");
+        assert_eq!(d.fields["column"], serde_json::json!(23));
+        assert_eq!(d.fields["closest"][0], serde_json::json!("V(vout)"));
+
+        let Err(Refusal::Diagnostic(d)) = measurement_to_text_impl(r#"{"name":"V","type":"rms"}"#)
+        else {
+            panic!("an entry compile refuses is a typed refusal")
+        };
+        assert_eq!(d.code, "bad-measurement");
+    }
+
+    #[test]
+    fn the_produced_signals_are_the_compiles_265() {
+        let mut model = new_model("m1", "Measured", 10);
+        model = add_signal_block(&model, "c1", "source.const", json!({"value": 1.0}));
+        model = add_signal_block(&model, "g1", "control.gain", json!({"k": 2.0}));
+        model = wire_up(&model, ("c1", "out"), ("g1", "in"), "signal");
+        // A measurement that reads a name nothing produces does not hide the names.
+        let mut doc: Value = serde_json::from_str(&model).unwrap();
+        doc["simulation"]["measurements"] =
+            json!([{"name": "M", "type": "max", "out": "not_yet_typed"}]);
+        let names: Vec<String> = serde_json::from_str(
+            &produced_signals_impl(&doc.to_string(), "general-simulator").unwrap(),
+        )
+        .unwrap();
+        assert_eq!(names, ["c1", "g1"]);
+    }
+
     #[test]
     fn the_record_is_added_beside_the_message_not_instead_of_it() {
         let model = new_model("m1", "M", 10);

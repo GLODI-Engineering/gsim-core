@@ -263,7 +263,18 @@ K_avg kind=measure type=avg out=K
 
 A signal is a name the netlist produces: `V(<net>)` for a node voltage, `I(<name>)` for the
 current through a voltage source or an inductor, or a signal block's name. Any other name is
-refused at compile time, with the closest names that do exist. The circuit is an RC low-pass
+refused at compile time, with the closest names that do exist. `gsim_py.produced_signals` lists those names
+before any run.
+
+Each entry also has a text form: the card without `kind=measure`, with numbers written using the
+engine's suffixes. `gsim_py.measurement_to_text` writes it and `gsim_py.measurement_from_text`
+reads it back into the same entry. A line that is refused carries the column at fault:
+
+```
+Vin_rms type=rms out=V(n_R1_p) from=20m to=40m
+```
+
+ The circuit is an RC low-pass
 driven by a 1 V, 50 Hz sine. With `general-simulator` available, the script runs it and
 compares the engine's `.log` with the analytic values: $1/\sqrt{2}$ for the input RMS, the
 low-pass gain $1/\sqrt{1 + (\omega R C)^2}$ for the output, and a THD of 0.

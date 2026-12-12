@@ -5,7 +5,7 @@
 //! `crate::measurements`' own tests hold the entry grammar; these hold what only a whole
 //! compile can: which names a deck produces, and where the cards land.
 
-use gsim_core::compile::{compile, CompileError};
+use gsim_core::compile::{compile, produced_signals, CompileError};
 use gsim_core::document::{ConnectOptions, Endpoint, Model, ModelBuilder, NewBlockSpec, Paradigm};
 use serde_json::{json, Value};
 
@@ -291,4 +291,55 @@ fn the_produced_names_are_the_engines_columns() {
     let columns: std::collections::BTreeSet<String> =
         header.split(',').skip(1).map(str::to_string).collect();
     assert_eq!(columns, out.provenance.produced, "\n{}", out.netlist);
+    // And what the editor's signal picker reads (#265) is the same set.
+    let picker = produced_signals(&sheet().into_model(), "general-simulator").unwrap();
+    assert_eq!(
+        picker
+            .into_iter()
+            .collect::<std::collections::BTreeSet<_>>(),
+        columns
+    );
+}
+
+/// #265: the picker's names are the compile's, sorted, and a measurement that reads a name the
+/// sheet does not produce, which is what an entry being typed does, does not hide them.
+#[test]
+fn the_picker_lists_what_the_deck_produces_whatever_the_measurements_say() {
+    let produced = compile(&sheet().into_model(), "general-simulator")
+        .unwrap()
+        .provenance
+        .produced;
+    let broken = with_measurements(json!([{"name": "M", "type": "max", "out": "V(half_typ"}]));
+    let picker = produced_signals(&broken, "general-simulator").unwrap();
+    assert_eq!(picker, produced.into_iter().collect::<Vec<_>>());
+}
+
+/// #265: an entry, and the entry its line reads back as, compile to the same deck.
+#[test]
+fn an_entry_and_its_line_compile_to_the_same_deck() {
+    let entries = json!([
+        {"name": "Vrms", "type": "rms", "out": "V(n_C1_p)", "from": 2e-5, "to": 1e-4},
+        {"name": "Fs", "type": "freq", "out": "PWM", "on": 0.6, "off": 0.4},
+        {"name": "Four", "type": "four", "out": "I(Vac)", "fundamental": 5e4, "harmonics": 5},
+    ]);
+    let lines: Vec<String> = entries
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| gsim_core::measurements::to_text(e).unwrap())
+        .collect();
+    let produced = produced_signals(&sheet().into_model(), "general-simulator")
+        .unwrap()
+        .into_iter()
+        .collect();
+    let read_back: Vec<Value> = lines
+        .iter()
+        .map(|l| Value::Object(gsim_core::measurements::from_text(l, Some(&produced)).unwrap()))
+        .collect();
+    let deck = |m: Value| {
+        compile(&with_measurements(m), "general-simulator")
+            .unwrap()
+            .netlist
+    };
+    assert_eq!(deck(entries), deck(Value::Array(read_back)), "{lines:?}");
 }

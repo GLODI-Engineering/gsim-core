@@ -1732,6 +1732,21 @@ pub fn compile(model: &Model, target: &str) -> Result<CompileOutput, CompileErro
     compile_with(model, target_for(target)?.as_ref())
 }
 
+/// Every name a measurement on `model` may read, sorted: the engine's output columns for the
+/// deck `model` compiles to. `V(<net>)` for every net but the reference, `I(<name>)` for the
+/// branch current of every `V`, `L`, `E` and `H` card, and every signal block's name with the
+/// extra names its `outputs=` list declares (#254, #265).
+///
+/// The sheet's own `simulation.measurements` are left out of the compile, so a measurement
+/// being edited cannot hide the names it is being edited to read. Any other refusal is
+/// returned: a sheet that does not compile has no columns.
+pub fn produced_signals(model: &Model, target: &str) -> Result<Vec<String>, CompileError> {
+    let mut without = model.clone();
+    without.simulation.remove("measurements");
+    let out = compile(&without, target)?;
+    Ok(out.provenance.produced.into_iter().collect())
+}
+
 /// Compiles `model` with a [`NetlistTarget`] the caller supplies.
 ///
 /// Exists so that a target can be written and tested *outside* `target_for`'s match — which

@@ -222,6 +222,7 @@ pub const HINTS: &[(Stage, &str, &[&str])] = &[
     (Stage::Compile, "bad-measurement", &[
         "Correct measurement '{name}' in simulation.measurements, or remove it.",
         "Correct the entry at index {index} of simulation.measurements, or remove it.",
+        "Correct the measurement text at column {column}.",
     ]),
     (Stage::Compile, "bad-params", &[
         "Give one parameter of the loop a number, so the others can be computed from it.",
@@ -374,6 +375,29 @@ impl Diagnostic {
         let known = compile_known(e);
         let hint = hint_for(Stage::Compile, &known);
         let (code, at, fields, _) = known;
+        Diagnostic::new(Stage::Compile, code, at, fields, e.to_string(), hint)
+    }
+
+    /// The record for a refused measurement line (#265): the code compile gives the same
+    /// entry, `bad-measurement` or `unknown-measured-signal`, with the line's `column` (1-based,
+    /// in characters) and the `field` at fault in `fields`.
+    pub fn from_measurement_text(e: &crate::measurements::TextError) -> Diagnostic {
+        let (code, at, mut fields, template) = compile_known(&e.error);
+        fields.insert("column".to_string(), json!(e.column));
+        if let Some(field) = &e.field {
+            fields.insert("field".to_string(), json!(field));
+        }
+        // A line is not an entry of a list, so it has no index; it has a column.
+        let template = if code == "bad-measurement" {
+            fields.remove("index");
+            2
+        } else {
+            template
+        };
+        let hint = hint_for(
+            Stage::Compile,
+            &(code, Where::default(), fields.clone(), template),
+        );
         Diagnostic::new(Stage::Compile, code, at, fields, e.to_string(), hint)
     }
 
@@ -1768,6 +1792,21 @@ mod tests {
             .iter()
             .map(Diagnostic::from_builder_error)
             .chain(compile.iter().map(Diagnostic::from_compile_error))
+            .chain(
+                // A measurement line (#265): the same codes, with a column.
+                [
+                    "V type=rms",
+                    "V type=rms out=V(otu)",
+                    "V type=rms out=nothing_like_it",
+                ]
+                .iter()
+                .map(|line| {
+                    let produced = ["V(out)".to_string()].into_iter().collect();
+                    let e = crate::measurements::from_text(line, Some(&produced))
+                        .expect_err("each line is refused");
+                    Diagnostic::from_measurement_text(&e)
+                }),
+            )
             .collect()
     }
 
