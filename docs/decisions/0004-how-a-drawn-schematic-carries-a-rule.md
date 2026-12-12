@@ -85,6 +85,10 @@ a panel rather than types in a palette.
   *from* the solution, not solved for), and a voltage rating needs exactly two terminals to be
   across. Both facts are already in the `TypeSpec`, so `TypeSpec::ratings()` reads them off it
   and there is no second list to drift.
+  *Amended 2026-12-12 (#292):* since general-simulator 0.19.0 the engine also reads the
+  current it computes for `R`, `C`, `D`, `I`, `G` and `F` (general-simulator#292), so a current
+  rating needs a device whose current the engine reads, `provenance::CURRENT_LETTERS`. A sensor's
+  0 V source is a meter and still takes none.
 - **The checks are duplicated from the engine on purpose, and may never be laxer than it.** A
   rating is typed into an inspector, and the moment to say *"a resistor has no branch current
   to limit"* is while that inspector is open — not after a run the user started and waited for.

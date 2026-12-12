@@ -576,7 +576,7 @@ pub enum CompileError {
     /// A rating on a block the engine would refuse it on, or one that is not a limit at all.
     ///
     /// Caught here rather than left to the engine on purpose: a rating is written in the
-    /// editor's inspector, and the moment to say "a resistor has no branch current to limit"
+    /// editor's inspector, and the moment to say "a coupling has no current of its own to limit"
     /// is while that inspector is open, not after a run the user started and waited for. The
     /// checks and their wording follow the engine's own (`general-simulator-cli/src/rules.rs`
     /// `ratings_of`), because disagreeing with it would be worse than not checking: a document

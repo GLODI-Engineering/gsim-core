@@ -65,12 +65,12 @@ pub const RATING_FIELDS: &[&str] = &[
 /// `general-simulator` emitter refuses it at compile time, before a run is even started.
 pub const RATING_LIMITS: &[&str] = &["i_max", "i_sat", "v_max"];
 
-/// The device letters whose branch current the solver actually solves for.
+/// The device letters whose branch current the solver actually solves for, an MNA unknown.
 ///
-/// Verified against the engine's own `branch_current` (`general-simulator-cli/src/rules.rs`): a
-/// resistor's or a switch's current is *computed from* the solution rather than solved for, so
-/// `I(R1)` is not a quantity a rule can watch and `i_max` on a resistor is a netlist the engine
-/// rejects. Refusing it here means the editor says so while the schematic is open.
+/// A resistor's or a switch's current is *computed from* the solution rather than solved for.
+/// A run writes it as a column and a rating reads it since general-simulator 0.19.0 (see
+/// [`super::provenance::CURRENT_LETTERS`], which is what [`TypeSpec::ratings`] follows), but a
+/// `kind=phys2sig` card's `branch=` still reads only these.
 pub const BRANCH_CURRENT_LETTERS: &[char] = &['V', 'L', 'E', 'H'];
 
 /// What follows an element card's positional nodes.
@@ -615,8 +615,9 @@ pub struct TypeSpec {
 impl TypeSpec {
     /// The rating fields a block of this type may carry, in emission order.
     ///
-    /// Derived, never stored: a current rating needs a branch current the solver solves for
-    /// (see [`BRANCH_CURRENT_LETTERS`]) and a voltage rating needs exactly two terminals to be
+    /// Derived, never stored: a current rating needs a device whose current the engine reads
+    /// (see [`super::provenance::CURRENT_LETTERS`]: every letter but `K` since general-simulator
+    /// 0.19.0, general-simulator#292) and a voltage rating needs exactly two terminals to be
     /// *across*, so both answers are already in this spec and a second list would only drift
     /// from it. A type that emits no element card at all carries no ratings: there is no device
     /// line to write them on.
@@ -628,7 +629,7 @@ impl TypeSpec {
         if self.sensor.is_some() {
             return Vec::new();
         }
-        let current = BRANCH_CURRENT_LETTERS.contains(&letter);
+        let current = super::provenance::CURRENT_LETTERS.contains(&letter);
         let voltage = self.node_ports.len() == 2;
         RATING_FIELDS
             .iter()
