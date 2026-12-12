@@ -12,13 +12,17 @@ filter into a 5 ohm load, switched at 100 kHz. Control loop:
                                                              |
     REF (12 V) ---------------------------------------------- PI (2-input statespace)
                                                              |
-                                          duty <--saturation-'  --> pwm --> sig2phys --> gate
+                                          duty <--saturation-'  --> pwm --> VG --> gate
 
 The compensator is a genuine **MIMO** state-space: rather than needing a separate summing
 block, it takes `[ref, measurement]` as two inputs and forms the error itself --
 `b=[[ki,-ki]]`, `d=[[kp,-kp]]`, `a=[[0]]`, `c=[[1]]` is exactly a PI controller, with the
 integrator as its one state. That is also what makes it a real test of the `inputs=` list
 whose length comes from `b`'s own column count.
+
+The gate is an electrical terminal (gsim-core#244). `VG`, a `source.voltage.signal`, sits across
+the switch's gate and its source terminal, the switching node, and the PWM drives its `u` input.
+The switch then reads `ctrl=VG_u`, the source's own companion: no extra block and no lag.
 
 Run it:
 
@@ -149,8 +153,9 @@ def build():
     model = add(model, "DUTY", "control.saturation", "signal-flow", (140, -20),
                 {"limit": 0.95})
     model = add(model, "MOD", "power.pwm1", "signal-flow", (40, -20), {"freq": FSW})
-    model = add(model, "GATE", "converter.sig2phys", "converter", (40, 60),
-                {"domain": "voltage"})
+    # The gate drive: a signal-controlled voltage source from the switch's gate to its source
+    # terminal. A high-side switch's source terminal is the switching node, not ground.
+    model = add(model, "VG", "source.voltage.signal", "converter", (40, 60))
 
     s = "signal"
     model = wire(model, ("REF", "out"), ("PI", "in0"), s)
@@ -158,8 +163,9 @@ def build():
     model = wire(model, ("VFILT", "out"), ("PI", "in1"), s)
     model = wire(model, ("PI", "out0"), ("DUTY", "in"), s)
     model = wire(model, ("DUTY", "out"), ("MOD", "in"), s)
-    model = wire(model, ("MOD", "main"), ("GATE", "in"), s)
-    model = wire(model, ("GATE", "out"), ("DSW", "g"), e)
+    model = wire(model, ("MOD", "main"), ("VG", "u"), s)
+    model = wire(model, ("VG", "p"), ("DSW", "g"), e)
+    model = wire(model, ("VG", "n"), ("DSW", "s"), e)
     return model
 
 
@@ -175,6 +181,8 @@ def main():
     assert "VFILT kind=tf num=[1] den=[1e-5,1] in=VSENSE" in netlist, netlist
     assert "DUTY kind=saturation limit=0.95 in=PI" in netlist, netlist
     assert "MOD kind=pwm freq=100000 in=DUTY outputs=MOD,MOD_comp" in netlist, netlist
+    assert "gate=block ctrl=VG_u" in netlist, netlist
+    assert "VG_u kind=sig2phys domain=voltage in=MOD" in netlist, netlist
     # The probe names *some* net and it is the one it was wired to -- asserted by finding it
     # rather than by spelling it, because the name is the compiler's to choose now that this
     # circuit no longer invents one. Asserting a literal would be asserting the naming scheme.

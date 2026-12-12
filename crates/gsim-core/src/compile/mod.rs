@@ -88,8 +88,9 @@ pub enum CompileError {
     /// solves to a silently wrong `0` rather than refusing: the drawn gate drive is simply
     /// absent from the circuit and the run reports numbers anyway (#90).
     ///
-    /// Wiring it to a port that is itself unstamped is fine and is how a gate drive is drawn —
-    /// a switch's `g` is read back out as `ctrl=`, never as a node.
+    /// Wiring it to a port that is itself unstamped is not this: a switch's `g` stamps nothing
+    /// either, and a converter on a gate is the deprecated gate drive that
+    /// `resolve_gate_drives` still reads, with a note, for one release (#244).
     ///
     /// What the user meant by such a wire is a source, and a source is what the hint offers:
     /// `source.voltage.signal` / `source.current.signal` compile to the engine's block-driven
@@ -99,6 +100,23 @@ pub enum CompileError {
         net: String,
         block: String,
         port: String,
+    },
+    /// A gated device's gate net holds something the ideal switch cannot read as a gate drive
+    /// (gsim-core#244).
+    ///
+    /// The gate is a physical-electrical port referenced to the device's low terminal, and the
+    /// one drive the ideal switch can represent is a `source.voltage.signal` with `p` on the gate
+    /// and `n` on that terminal: its companion is what `ctrl=` names. The ideal switch has no gate
+    /// capacitance and no gate resistance, so a resistor, a current source, a second driver or a
+    /// gate tied to the reference would each compile to a gate the engine does not have.
+    /// [`GateProblem`] says which, and the hint says what to draw instead.
+    GateDrive {
+        /// The gated device.
+        switch: String,
+        /// The net its gate sits on, as this crate named it; empty when the gate is on no net.
+        net: String,
+        /// Boxed: its largest case would otherwise make every `CompileError` larger.
+        problem: Box<GateProblem>,
     },
     /// A measurement block says where to measure **twice**, and the two statements are not
     /// guaranteed to agree: its sense port is wired to a net, and its parameter names one too.
@@ -619,6 +637,37 @@ pub struct UnknownMember {
     pub declared: Vec<String>,
 }
 
+/// What is wrong with a gate drive — see [`CompileError::GateDrive`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GateProblem {
+    /// Nothing on the gate net drives it.
+    NoDriver,
+    /// Two drivers on one gate net, each as `block.port`.
+    TwoDrivers { first: String, second: String },
+    /// A component the ideal switch has no gate model for sits on the gate net: a gate
+    /// resistor, a capacitor, a subcircuit terminal.
+    Unrepresentable {
+        block: String,
+        port: String,
+        type_name: String,
+    },
+    /// A current source drives the gate. With no gate capacitance its voltage is undefined.
+    CurrentSource { block: String },
+    /// A `source.voltage.signal` has its `n` on the gate, so it would drive the gate negative.
+    Reversed { source: String },
+    /// The driving source's `n` is not on the device's reference terminal, so the voltage it
+    /// sets is not the gate-to-source voltage the switch compares with `v_gs_th`.
+    WrongReference {
+        source: String,
+        source_net: String,
+        reference_net: String,
+    },
+    /// The gate is wired to the reference net, so it can never turn on.
+    TiedToReference,
+    /// A signal output is wired straight to the gate, as `block.port`.
+    SignalWired { peer: String },
+}
+
 /// Which two nets claimed one node name — see [`CompileError::DuplicateNet`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NetCollision {
@@ -662,6 +711,52 @@ impl std::fmt::Display for CompileError {
                 f,
                 "converter '{converter}' is wired into net '{net}', which '{block}.{port}' stamps into -- but a sig2phys drives nothing it is wired to, it is read by name, so that net would have no driver and the solver would quietly report it as 0 V"
             ),
+            CompileError::GateDrive {
+                switch,
+                net,
+                problem,
+            } => match problem.as_ref() {
+                GateProblem::NoDriver => write!(
+                    f,
+                    "the gate of '{switch}' is on net '{net}', and nothing on that net drives it"
+                ),
+                GateProblem::TwoDrivers { first, second } => write!(
+                    f,
+                    "the gate of '{switch}' is driven twice, by '{first}' and by '{second}', on net '{net}' -- an ideal switch reads one gate voltage"
+                ),
+                GateProblem::Unrepresentable {
+                    block,
+                    port,
+                    type_name,
+                } => write!(
+                    f,
+                    "'{block}.{port}' ({type_name}) is on the gate net '{net}' of '{switch}', but the ideal switch has no gate model -- no gate capacitance, no gate resistance -- so it reads only a voltage source wired straight across its gate and source, and anything else on the gate would be simulated as absent"
+                ),
+                GateProblem::CurrentSource { block } => write!(
+                    f,
+                    "current source '{block}' drives the gate of '{switch}', but the ideal switch has no gate capacitance, so a current into its gate sets no gate voltage"
+                ),
+                GateProblem::Reversed { source } => write!(
+                    f,
+                    "'{source}' has its n terminal on the gate of '{switch}', so it would drive the gate below the source terminal"
+                ),
+                GateProblem::WrongReference {
+                    source,
+                    source_net,
+                    reference_net,
+                } => write!(
+                    f,
+                    "'{source}' drives the gate of '{switch}' against net '{source_net}', but the switch compares its gate with its own source terminal, on net '{reference_net}', so the voltage it reads would not be the one drawn"
+                ),
+                GateProblem::TiedToReference => write!(
+                    f,
+                    "the gate of '{switch}' is wired to the reference net, so it can never turn on"
+                ),
+                GateProblem::SignalWired { peer } => write!(
+                    f,
+                    "signal '{peer}' is wired straight to the gate of '{switch}', but a gate is an electrical terminal: a signal enters the circuit only through a source"
+                ),
+            },
             CompileError::ConflictingMeasurementPoint {
                 block,
                 port,
@@ -1257,6 +1352,9 @@ pub struct Scope<'a> {
     /// reference landing on a selector's pin renders the upstream driver's own name, leaving
     /// none of the three bus blocks with any netlist footprint. See [`bus`].
     pub bus_source: bus::BusSources,
+    /// Gate lowering, already resolved: gated block id -> the sig2phys name its `ctrl=` takes.
+    /// See `resolve_gate_drives`.
+    pub gate_drive: BTreeMap<String, String>,
 }
 
 impl Scope<'_> {
@@ -1310,10 +1408,9 @@ impl Scope<'_> {
         fallback
     }
 
-    /// What a `field=` reference on `(block, port)` renders to: the driving block's output
-    /// name, or — when the driver is this def's own boundary — the boundary *port* name, which
-    /// is what an `X` card substitutes into positionally.
-    pub fn ref_name(&self, block: &str, port: &str) -> Result<String, CompileError> {
+    /// The endpoint that really drives `(block, port)`: the wire's far end, with Goto/From and
+    /// bus lowering already applied.
+    pub fn resolved_peer(&self, block: &str, port: &str) -> Result<&Endpoint, CompileError> {
         let peer = self
             .peer_of(block, port)
             .ok_or_else(|| CompileError::UnconnectedRef {
@@ -1322,17 +1419,24 @@ impl Scope<'_> {
             })?;
         // Goto/From lowering (§10): a reference that lands on a `routing.from` means the real
         // driver behind that From's matched `routing.goto`. `from_source` is already fully
-        // chased, so one substitution is enough and every case below -- def boundary,
+        // chased, so one substitution is enough and every case after this -- def boundary,
         // vector-output rejection, output naming -- then sees the real source endpoint.
         let peer = self.from_source.get(&peer.block).unwrap_or(peer);
         // Bus lowering ([`bus`]), the same substitution one level more specific: a reference
         // that lands on a `routing.bus_selector`'s pin means the driver of that *member*, so
         // the table is keyed by the pin -- one selector's pins carry different members. Already
         // fully chased too, so one substitution is enough here as well.
-        let peer = self
+        Ok(self
             .bus_source
             .get(&(peer.block.clone(), peer.port.clone()))
-            .unwrap_or(peer);
+            .unwrap_or(peer))
+    }
+
+    /// What a `field=` reference on `(block, port)` renders to: the driving block's output
+    /// name, or — when the driver is this def's own boundary — the boundary *port* name, which
+    /// is what an `X` card substitutes into positionally.
+    pub fn ref_name(&self, block: &str, port: &str) -> Result<String, CompileError> {
+        let peer = self.resolved_peer(block, port)?;
         if let Some(def) = self.def {
             if peer.block == def.id {
                 return Ok(peer.port.clone());
@@ -1550,6 +1654,7 @@ fn build_scope<'a>(
         def,
         from_source: BTreeMap::new(),
         bus_source: bus::BusSources::new(),
+        gate_drive: BTreeMap::new(),
     };
     // Goto/From lowering runs here — after `outputs` (the chase uses `peer_of`, whose
     // driver-preference consults it) and before any target ever calls `ref_name`. Doing it as
@@ -1563,8 +1668,205 @@ fn build_scope<'a>(
     // `field=` shape picks the substitution up for free and a bundle nothing can resolve fails
     // compilation whether or not a target would have read it.
     scope.bus_source = bus::resolve_scope(&scope, model)?;
+    // Gate lowering reads the nets and the two tables above, and runs before the unstamped-port
+    // check so that a converter and a source on one gate are reported as two drivers rather
+    // than as a converter on a stamped node.
+    scope.gate_drive = resolve_gate_drives(&scope, notes)?;
     refuse_unstamped_ports_that_mean_nothing(&scope, &refs)?;
     Ok(scope)
+}
+
+/// The type whose `p` terminal drives a gate (gsim-core#244).
+const GATE_SOURCE: &str = "source.voltage.signal";
+/// The raw converter a gate still accepts for one release, with a deprecation note.
+const DEPRECATED_GATE_DRIVER: &str = "converter.sig2phys";
+
+/// Resolves every gated device's `ctrl=` in a scope (gsim-core#244).
+///
+/// A gate is a physical-electrical port referenced to the device's low terminal. The one drive
+/// the ideal switch can represent is a `source.voltage.signal` with `p` on the gate and `n` on
+/// that terminal (on ground when the terminal is), and `ctrl=` then names the source's own
+/// companion `<Vs>_u`, so the engine's gate rule is met with no extra block and no lag. Two
+/// shapes from before the rule still compile for one release, each with a note: a
+/// `converter.sig2phys` wired to the gate, by either kind of wire. A gate wired to its
+/// subcircuit's boundary keeps the boundary port's name, as every other reference does.
+/// Everything else is a [`CompileError::GateDrive`] saying what to draw instead.
+fn resolve_gate_drives(
+    scope: &Scope<'_>,
+    notes: &mut Vec<String>,
+) -> Result<BTreeMap<String, String>, CompileError> {
+    let mut drives = BTreeMap::new();
+    for block in scope.blocks {
+        let Some((port, reference)) = spec::lookup(&block.r#type).and_then(spec::gate_drive) else {
+            continue;
+        };
+        let here = Endpoint::new(&block.id, port);
+        let name = match scope.nets.net_of(&here) {
+            Some(net) => gate_on_a_net(scope, block, port, reference, net, notes)?,
+            None => gate_by_reference(scope, block, port, notes)?,
+        };
+        drives.insert(block.id.clone(), name);
+    }
+    Ok(drives)
+}
+
+fn deprecated_gate_note(switch: &str, converter: &str, port: &str, reference: &str) -> String {
+    format!(
+        "block '{switch}': its gate is driven by converter.sig2phys '{converter}', which is \
+         deprecated and will be refused in the next release -- draw a source.voltage.signal \
+         with its p on '{switch}.{port}' and its n on '{switch}.{reference}', and wire the signal \
+         '{converter}' reads to its 'u' input"
+    )
+}
+
+/// A gate on no net: wired, if at all, by a signal wire.
+fn gate_by_reference(
+    scope: &Scope<'_>,
+    block: &Block,
+    port: &str,
+    notes: &mut Vec<String>,
+) -> Result<String, CompileError> {
+    let peer = scope.resolved_peer(&block.id, port)?;
+    if scope.def.is_some_and(|def| def.id == peer.block) {
+        return scope.ref_name(&block.id, port);
+    }
+    let peer_type = scope.block(&peer.block).map(|b| b.r#type.as_str());
+    if peer_type == Some(DEPRECATED_GATE_DRIVER) {
+        let reference = spec::lookup(&block.r#type)
+            .and_then(spec::gate_drive)
+            .map(|(_, reference)| reference)
+            .unwrap_or("s");
+        notes.push(deprecated_gate_note(
+            &block.id,
+            &peer.block,
+            port,
+            reference,
+        ));
+        return scope.ref_name(&block.id, port);
+    }
+    Err(CompileError::GateDrive {
+        switch: block.id.clone(),
+        net: String::new(),
+        problem: Box::new(GateProblem::SignalWired {
+            peer: format!("{}.{}", peer.block, peer.port),
+        }),
+    })
+}
+
+/// A gate on a net: read what else is on it.
+fn gate_on_a_net(
+    scope: &Scope<'_>,
+    block: &Block,
+    port: &str,
+    reference: &str,
+    net: &str,
+    notes: &mut Vec<String>,
+) -> Result<String, CompileError> {
+    let refuse = |problem| CompileError::GateDrive {
+        switch: block.id.clone(),
+        net: net.to_string(),
+        problem: Box::new(problem),
+    };
+    if net == nets::REFERENCE_NET {
+        return Err(refuse(GateProblem::TiedToReference));
+    }
+    let here = Endpoint::new(&block.id, port);
+    let mut drivers: Vec<&Endpoint> = Vec::new();
+    let mut blockers: Vec<(&Endpoint, &Block)> = Vec::new();
+    let mut on_boundary = false;
+    for (endpoint, other_net) in scope.nets.entries() {
+        if other_net != net || *endpoint == here {
+            continue;
+        }
+        if scope.def.is_some_and(|def| def.id == endpoint.block) {
+            on_boundary = true;
+            continue;
+        }
+        let Some(other) = scope.block(&endpoint.block) else {
+            continue;
+        };
+        let other_port = endpoint.port.as_str();
+        if other.subckt_ref.is_some() {
+            // A subcircuit's terminal is a card position the ideal gate cannot see into.
+            blockers.push((endpoint, other));
+            continue;
+        }
+        let Some(other_spec) = spec::lookup(&other.r#type) else {
+            continue;
+        };
+        let is_driver = (other.r#type == GATE_SOURCE && other_port == "p")
+            || (other.r#type == DEPRECATED_GATE_DRIVER && other_port == "out");
+        if is_driver {
+            drivers.push(endpoint);
+        } else if spec::gate_drive(other_spec).is_some_and(|(gate, _)| gate == other_port) {
+            // Another device's gate on the same drive: each is checked on its own.
+        } else if other_spec.node_ports.contains(&other_port) {
+            blockers.push((endpoint, other));
+        }
+        // Anything else stamps nothing: a measurement, a junction.
+    }
+    if on_boundary {
+        // Driven from outside this definition: the reference resolves to the boundary port.
+        return scope.ref_name(&block.id, port);
+    }
+    if let Some((endpoint, other)) = blockers.first() {
+        let problem = if other.r#type == GATE_SOURCE {
+            GateProblem::Reversed {
+                source: other.id.clone(),
+            }
+        } else if other.r#type.starts_with("source.current") {
+            GateProblem::CurrentSource {
+                block: other.id.clone(),
+            }
+        } else {
+            GateProblem::Unrepresentable {
+                block: other.id.clone(),
+                port: endpoint.port.clone(),
+                type_name: other.r#type.clone(),
+            }
+        };
+        return Err(refuse(problem));
+    }
+    let driver = match drivers.as_slice() {
+        [] => return Err(refuse(GateProblem::NoDriver)),
+        [one] => *one,
+        [first, second, ..] => {
+            return Err(refuse(GateProblem::TwoDrivers {
+                first: format!("{}.{}", first.block, first.port),
+                second: format!("{}.{}", second.block, second.port),
+            }))
+        }
+    };
+    let source = scope
+        .block(&driver.block)
+        .expect("driver came from this scope");
+    if source.r#type == DEPRECATED_GATE_DRIVER {
+        notes.push(deprecated_gate_note(&block.id, &source.id, port, reference));
+        return scope
+            .outputs
+            .name_of(&source.id, &driver.port)
+            .map(str::to_string)
+            .ok_or_else(|| CompileError::RefNotAnOutput {
+                block: block.id.clone(),
+                port: port.to_string(),
+                peer_block: source.id.clone(),
+                peer_port: driver.port.clone(),
+            });
+    }
+    let source_net = scope.nets.net_of(&Endpoint::new(&source.id, "n"));
+    let reference_net = scope.nets.net_of(&Endpoint::new(&block.id, reference));
+    if source_net.is_none() || source_net != reference_net {
+        return Err(refuse(GateProblem::WrongReference {
+            source: source.id.clone(),
+            source_net: source_net.unwrap_or("(unwired)").to_string(),
+            reference_net: reference_net.unwrap_or("(unwired)").to_string(),
+        }));
+    }
+    let source_spec = spec::lookup(&source.r#type).expect("the gate source has a spec");
+    Ok(spec::signal_driver_name(
+        &spec::card_name(&source.id, source_spec),
+        "u",
+    ))
 }
 
 /// How a component uses one of its [`spec::TypeSpec::unstamped_ports`].
@@ -1607,8 +1909,8 @@ fn unstamped_use(spec: &spec::TypeSpec, port: &str) -> Option<UnstampedUse> {
 /// heuristic names it and the probe reports the reference rail however it was drawn.
 ///
 /// What makes a terminal "real" is [`spec::TypeSpec::node_ports`] — a position on a card. A port
-/// that is itself unstamped is neither: a switch's `g` is read back out as `ctrl=`, never as a
-/// node, which is how a gate drive is drawn.
+/// that is itself unstamped is neither: a switch's `g` is read off its net by
+/// `resolve_gate_drives`, which runs first, and never becomes a node of its own.
 ///
 /// The **declared reference** counts as a node for the measurement rule even with no device on
 /// it. Node 0 exists because something says so — a ground block, or a `nets[]` entry marked

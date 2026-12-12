@@ -4,8 +4,9 @@
 Vdc VDCP 0 24
 DSW VDCP SW idealswitchmodel
 Rload SW 0 10
-DSW kind=ideal_switch r_on=0.01 body_g_breakdown=0 body_v_breakdown=-500 body_g_off=1e-9 body_v_f=0.5 body_g_on=200 v_gs_th=0.5 gate=block ctrl=GATE
+VG n_DSW_g SW VG_u
+DSW kind=ideal_switch r_on=0.01 body_g_breakdown=0 body_v_breakdown=-500 body_g_off=1e-9 body_v_f=0.5 body_g_on=200 v_gs_th=0.5 gate=block ctrl=VG_u
 CMD kind=const value=1
 KGATE kind=gain k=1 in=CMD
-GATE kind=sig2phys domain=voltage in=KGATE
+VG_u kind=sig2phys domain=voltage in=KGATE
 MON kind=gain k=2 in=KGATE

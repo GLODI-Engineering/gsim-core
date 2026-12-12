@@ -8,32 +8,38 @@ Dlegb_low n_Rloadb_p 0 idealswitchmodel
 Dlegc_high n_Vdc_p n_Rloadc_p idealswitchmodel
 Dlegc_low n_Rloadc_p 0 idealswitchmodel
 Vdc n_Vdc_p 0 400
+VG_a_high n_VG_a_high_p n_Rloada_p VG_a_high_u
+VG_a_low n_VG_a_low_p 0 VG_a_low_u
+VG_b_high n_VG_b_high_p n_Rloadb_p VG_b_high_u
+VG_b_low n_VG_b_low_p 0 VG_b_low_u
+VG_c_high n_VG_c_high_p n_Rloadc_p VG_c_high_u
+VG_c_low n_VG_c_low_p 0 VG_c_low_u
 Rloada n_Rloada_p n_Lloada_p 10
 Lloada n_Lloada_p n_Lloada_n 0.002
 Rloadb n_Rloadb_p n_Lloadb_p 10
 Lloadb n_Lloadb_p n_Lloada_n 0.002
 Rloadc n_Rloadc_p n_Lloadc_p 10
 Lloadc n_Lloadc_p n_Lloada_n 0.002
-Dlega_high kind=ideal_switch r_on=0.1 body_g_breakdown=0 body_v_breakdown=-100 body_g_off=1e-9 body_v_f=0.6 body_g_on=5 gate=block ctrl=GATE_a_high
-Dlega_low kind=ideal_switch r_on=0.1 body_g_breakdown=0 body_v_breakdown=-100 body_g_off=1e-9 body_v_f=0.6 body_g_on=5 gate=block ctrl=GATE_a_low
-Dlegb_high kind=ideal_switch r_on=0.1 body_g_breakdown=0 body_v_breakdown=-100 body_g_off=1e-9 body_v_f=0.6 body_g_on=5 gate=block ctrl=GATE_b_high
-Dlegb_low kind=ideal_switch r_on=0.1 body_g_breakdown=0 body_v_breakdown=-100 body_g_off=1e-9 body_v_f=0.6 body_g_on=5 gate=block ctrl=GATE_b_low
-Dlegc_high kind=ideal_switch r_on=0.1 body_g_breakdown=0 body_v_breakdown=-100 body_g_off=1e-9 body_v_f=0.6 body_g_on=5 gate=block ctrl=GATE_c_high
-Dlegc_low kind=ideal_switch r_on=0.1 body_g_breakdown=0 body_v_breakdown=-100 body_g_off=1e-9 body_v_f=0.6 body_g_on=5 gate=block ctrl=GATE_c_low
+Dlega_high kind=ideal_switch r_on=0.1 body_g_breakdown=0 body_v_breakdown=-100 body_g_off=1e-9 body_v_f=0.6 body_g_on=5 gate=block ctrl=VG_a_high_u
+Dlega_low kind=ideal_switch r_on=0.1 body_g_breakdown=0 body_v_breakdown=-100 body_g_off=1e-9 body_v_f=0.6 body_g_on=5 gate=block ctrl=VG_a_low_u
+Dlegb_high kind=ideal_switch r_on=0.1 body_g_breakdown=0 body_v_breakdown=-100 body_g_off=1e-9 body_v_f=0.6 body_g_on=5 gate=block ctrl=VG_b_high_u
+Dlegb_low kind=ideal_switch r_on=0.1 body_g_breakdown=0 body_v_breakdown=-100 body_g_off=1e-9 body_v_f=0.6 body_g_on=5 gate=block ctrl=VG_b_low_u
+Dlegc_high kind=ideal_switch r_on=0.1 body_g_breakdown=0 body_v_breakdown=-100 body_g_off=1e-9 body_v_f=0.6 body_g_on=5 gate=block ctrl=VG_c_high_u
+Dlegc_low kind=ideal_switch r_on=0.1 body_g_breakdown=0 body_v_breakdown=-100 body_g_off=1e-9 body_v_f=0.6 body_g_on=5 gate=block ctrl=VG_c_low_u
 FSW kind=const value=20000
 DUTY kind=const value=0.48
 PH_a kind=const value=0
 MOD_a kind=pspwm f_min=20000 f_max=20000 red=0 fed=0 inputs=FSW,PH_a,DUTY outputs=MOD_a,MOD_a_comp
-GATE_a_high kind=sig2phys domain=voltage in=MOD_a
-GATE_a_low kind=sig2phys domain=voltage in=MOD_a_comp
+VG_a_high_u kind=sig2phys domain=voltage in=MOD_a
+VG_a_low_u kind=sig2phys domain=voltage in=MOD_a_comp
 PH_b kind=const value=0.3333333333333333
 MOD_b kind=pspwm f_min=20000 f_max=20000 red=0 fed=0 inputs=FSW,PH_b,DUTY outputs=MOD_b,MOD_b_comp
-GATE_b_high kind=sig2phys domain=voltage in=MOD_b
-GATE_b_low kind=sig2phys domain=voltage in=MOD_b_comp
+VG_b_high_u kind=sig2phys domain=voltage in=MOD_b
+VG_b_low_u kind=sig2phys domain=voltage in=MOD_b_comp
 PH_c kind=const value=0.6666666666666666
 MOD_c kind=pspwm f_min=20000 f_max=20000 red=0 fed=0 inputs=FSW,PH_c,DUTY outputs=MOD_c,MOD_c_comp
-GATE_c_high kind=sig2phys domain=voltage in=MOD_c
-GATE_c_low kind=sig2phys domain=voltage in=MOD_c_comp
+VG_c_high_u kind=sig2phys domain=voltage in=MOD_c
+VG_c_low_u kind=sig2phys domain=voltage in=MOD_c_comp
 
 * DC references added by the compiler for nodes nothing else ties down.
 Rgsim_dcref_1 n_Lloada_n 0 1e15

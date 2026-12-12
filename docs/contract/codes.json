@@ -121,6 +121,7 @@
         "duplicate-name",
         "duplicate-net",
         "floating-port",
+        "gate-drive",
         "indexed-ref-arity",
         "invalid-bus-type",
         "measures-a-net-nothing-stamps-into",
@@ -226,6 +227,16 @@
         "floating-port": [
           "Wire the port to a node of the circuit."
         ],
+        "gate-drive": [
+          "Draw a source.voltage.signal with its p on '{switch}.g' and its n on '{switch}.s', and wire the gate signal to its 'u' input.",
+          "Keep one driver on the gate of '{switch}'.",
+          "Remove '{block}' from the gate, and wire the source.voltage.signal's p straight to '{switch}.g' and its n to '{switch}.s'.",
+          "Drive the gate with a source.voltage.signal in place of '{block}': its p on '{switch}.g', its n on '{switch}.s'.",
+          "Turn '{source}' round: its p on '{switch}.g' and its n on '{switch}.s'.",
+          "Wire the n terminal of '{source}' to '{switch}.s', on net '{reference_net}'.",
+          "Remove the wire from '{switch}.g' to the reference, and drive the gate with a source.voltage.signal across '{switch}.g' and '{switch}.s'.",
+          "Draw a source.voltage.signal with its p on '{switch}.g' and its n on '{switch}.s', and wire '{peer}' to its 'u' input."
+        ],
         "indexed-ref-arity": [
           "Wire all {expected} of the block's indexed '{field}' ports, or declare fewer."
         ],
@@ -257,7 +268,7 @@
           "Connect it through a named net instead."
         ],
         "sig2phys-drives-a-node": [
-          "To drive a voltage or a current into the circuit, draw a source.voltage.signal or a source.current.signal between the two nets and wire the signal '{converter}' reads to its 'u' input. A converter.sig2phys only drives a switch's gate."
+          "To drive a voltage or a current into the circuit, draw a source.voltage.signal or a source.current.signal between the two nets and wire the signal '{converter}' reads to its 'u' input. A switch's gate is driven the same way, by a source.voltage.signal across its gate and source terminals."
         ],
         "subsystem-bad-param": [
           "Correct the declaration of '{name}' in the subsystem's parameters."

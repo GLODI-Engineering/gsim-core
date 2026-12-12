@@ -3583,7 +3583,7 @@
       },
       "fidelities": [
         {
-          "doc": "Drives a physical-electrical node from a signal, as a voltage or a current.",
+          "doc": "Deprecated, and refused from the next release: binds a switch gate by name. To drive a gate, a voltage or a current from a signal, draw a source.voltage.signal or a source.current.signal.",
           "params": [
             {
               "choices": [
@@ -5138,7 +5138,7 @@
           {
             "id": "g",
             "kind": {
-              "domain": "signal"
+              "domain": "physical-electrical"
             },
             "label": "gate",
             "offset": 30,
@@ -5206,7 +5206,7 @@
         },
         {
           "default": 0.5,
-          "description": "Gate threshold V_GS(th) in volts: the switch conducts while its gate signal is at or above this. Defaults to 0.5 for a logic-level gate.",
+          "description": "Gate threshold V_GS(th) in volts: the switch conducts while its gate-to-source voltage (g to s) is at or above this. Defaults to 0.5 for a logic-level gate.",
           "label": "Gate threshold voltage",
           "name": "v_gs_th",
           "type": "number"
@@ -5214,7 +5214,7 @@
       ],
       "fidelities": [
         {
-          "doc": "Block-gated ideal switch: a channel resistance plus an intrinsic body diode, gated at v_gs_th.",
+          "doc": "Ideal switch: a channel resistance plus an intrinsic body diode. It conducts while its gate-to-source voltage is at or above v_gs_th. Drive the gate with a source.voltage.signal, p on g and n on s; the switch has no gate capacitance or resistance.",
           "params": [
             {
               "default": 0.1,
@@ -5264,7 +5264,7 @@
             },
             {
               "default": 0.5,
-              "doc": "Gate threshold V_GS(th) in volts: the switch conducts while its gate signal is at or above this.",
+              "doc": "Gate threshold V_GS(th) in volts: the switch conducts while its gate-to-source voltage (g to s) is at or above this.",
               "id": "v_gs_th",
               "min": 0,
               "type": "number",
@@ -5283,7 +5283,7 @@
             {
               "direction": "in",
               "id": "g",
-              "kind": "signal",
+              "kind": "physical-electrical",
               "label": "gate",
               "offset": 30,
               "side": "left"
@@ -5314,7 +5314,7 @@
             {
               "direction": "in",
               "id": "g",
-              "kind": "signal",
+              "kind": "physical-electrical",
               "label": "gate",
               "offset": 30,
               "side": "left"
@@ -5377,7 +5377,7 @@
             },
             {
               "default": 0.5,
-              "doc": "Gate threshold V_GS(th) in volts: the switch conducts while its gate signal is at or above this.",
+              "doc": "Gate threshold V_GS(th) in volts: the switch conducts while its gate-to-source voltage (g to s) is at or above this.",
               "id": "v_gs_th",
               "min": 0,
               "type": "number",

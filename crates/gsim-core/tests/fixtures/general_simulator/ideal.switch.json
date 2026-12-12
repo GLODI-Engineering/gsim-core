@@ -28,7 +28,7 @@
   "ports": [
     { "id": "d", "side": "top", "kind": "physical-electrical", "direction": "inout", "label": "D" },
     { "id": "s", "side": "bottom", "kind": "physical-electrical", "direction": "inout", "label": "S" },
-    { "id": "g", "side": "left", "kind": "signal", "direction": "in", "label": "gate" }
+    { "id": "g", "side": "left", "kind": "physical-electrical", "direction": "inout", "label": "gate" }
   ],
   "geometry": {
     "bbox": [40, 60],

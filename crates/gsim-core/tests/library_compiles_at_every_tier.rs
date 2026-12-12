@@ -144,6 +144,8 @@ fn compile_at_tier(
         );
     }
 
+    let gate = gsim_core::compile::spec::lookup(registry_type)
+        .and_then(gsim_core::compile::spec::gate_drive);
     for (i, port) in ports.iter().enumerate() {
         if port.kind == "signal" {
             if !port.is_input {
@@ -184,6 +186,42 @@ fn compile_at_tier(
                     ConnectOptions::default(),
                 )
                 .map_err(|e| CompileError::UnknownTarget(format!("wiring {}: {e}", port.id)))?;
+            }
+        } else if gate.is_some_and(|(g, _)| g == port.id) {
+            // A gate is an electrical pin driven the one way the ideal switch can read
+            // (#244): a signal-controlled voltage source across the gate and the reference
+            // terminal, which the sweep grounds like every other physical pin.
+            let drv = format!("drv{i}");
+            let mut p = Map::new();
+            p.insert("value".to_string(), Value::from(1.0));
+            add(&mut b, &drv, "source.const", Paradigm::SignalFlow, p);
+            let vg = format!("VG{i}");
+            add(
+                &mut b,
+                &vg,
+                "source.voltage.signal",
+                Paradigm::Converter,
+                Map::new(),
+            );
+            for (from, to, kind) in [
+                (
+                    Endpoint::new(&drv, "out"),
+                    Endpoint::new(&vg, "u"),
+                    "signal",
+                ),
+                (
+                    Endpoint::new(&vg, "p"),
+                    Endpoint::new("dut", &port.id),
+                    "physical-electrical",
+                ),
+                (
+                    Endpoint::new(&vg, "n"),
+                    Endpoint::new("gnd", "gnd"),
+                    "physical-electrical",
+                ),
+            ] {
+                b.connect(from, to, kind, ConnectOptions::default())
+                    .map_err(|e| CompileError::UnknownTarget(format!("driving the gate: {e}")))?;
             }
         } else if needs_ground {
             b.connect(

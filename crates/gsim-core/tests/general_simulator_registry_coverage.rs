@@ -107,6 +107,8 @@ fn compile_one(type_name: &str, contract: &ComponentContract) -> Result<String, 
         );
     }
 
+    let gate =
+        gsim_core::compile::spec::lookup(type_name).and_then(gsim_core::compile::spec::gate_drive);
     for (i, port) in evaluated.ports.iter().enumerate() {
         if port.kind == "signal" {
             if port.direction != PortDirection::In {
@@ -147,6 +149,41 @@ fn compile_one(type_name: &str, contract: &ComponentContract) -> Result<String, 
                     ConnectOptions::default(),
                 )
                 .unwrap_or_else(|e| panic!("{type_name}: wiring {}: {e}", port.id));
+            }
+        } else if gate.is_some_and(|(g, _)| g == port.id) {
+            // A gate is an electrical pin driven by a signal-controlled voltage source across
+            // it and the reference terminal, which is grounded below (#244).
+            let drv = format!("drv{i}");
+            let mut p = Map::new();
+            p.insert("value".to_string(), Value::from(1.0));
+            add(&mut b, &drv, "source.const", Paradigm::SignalFlow, p);
+            let vg = format!("VG{i}");
+            add(
+                &mut b,
+                &vg,
+                "source.voltage.signal",
+                Paradigm::Converter,
+                Map::new(),
+            );
+            for (from, to, kind) in [
+                (
+                    Endpoint::new(&drv, "out"),
+                    Endpoint::new(&vg, "u"),
+                    "signal",
+                ),
+                (
+                    Endpoint::new(&vg, "p"),
+                    Endpoint::new("dut", &port.id),
+                    "physical-electrical",
+                ),
+                (
+                    Endpoint::new(&vg, "n"),
+                    Endpoint::new("gnd", "gnd"),
+                    "physical-electrical",
+                ),
+            ] {
+                b.connect(from, to, kind, ConnectOptions::default())
+                    .unwrap_or_else(|e| panic!("{type_name}: driving the gate: {e}"));
             }
         } else {
             // Every physical pin gets a net so element cards have their positional nodes.

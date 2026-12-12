@@ -545,6 +545,7 @@ fn spec_ports(spec: &TypeSpec, block: &crate::document::Block) -> Option<Vec<Str
             FieldSpec::NetOrParam { port, .. }
             | FieldSpec::Ref { port, .. }
             | FieldSpec::PrevRef { port, .. }
+            | FieldSpec::GateDrive { port, .. }
             | FieldSpec::OptionalRef { port, .. } => ports.push(port.to_string()),
             FieldSpec::Refs { ports: refs, .. } => ports.extend(refs.iter().map(|p| p.to_string())),
             FieldSpec::RefsIndexed { prefix, arity, .. } => {

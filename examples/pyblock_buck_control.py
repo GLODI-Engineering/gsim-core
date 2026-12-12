@@ -10,7 +10,7 @@ covered by unit tests only — see the module note at the bottom).
                                                                   |        `--gain--> HEAD
                                                 pyblock(soft start slew limiter)
                                                                   |
-                                                       pwm --> sig2phys --> gate
+                                                             pwm --> VG --> gate
 
 Two things this proves that a text assertion cannot:
 
@@ -182,8 +182,9 @@ def build(blocks_ref):
     )
     model = add(model, "HEAD", "control.gain", "signal-flow", (240, -120), {"k": 1.0})
     model = add(model, "MOD", "power.pwm1", "signal-flow", (40, -20), {"freq": FSW})
-    model = add(model, "GATE", "converter.sig2phys", "converter", (40, 60),
-                {"domain": "voltage"})
+    # The gate drive (gsim-core#244): a signal-controlled voltage source from the gate to the
+    # switch's source terminal, the switching node.
+    model = add(model, "VG", "source.voltage.signal", "converter", (40, 60))
 
     s = "signal"
     model = wire(model, ("REF", "out"), ("FF", "in0"), s)
@@ -192,8 +193,9 @@ def build(blocks_ref):
     # The *second* pyfunc output, by its generated name -- a wrong name is a MissingSymbol.
     model = wire(model, ("FF", "out1"), ("HEAD", "in"), s)
     model = wire(model, ("SLEW", "out0"), ("MOD", "in"), s)
-    model = wire(model, ("MOD", "main"), ("GATE", "in"), s)
-    model = wire(model, ("GATE", "out"), ("DSW", "g"), e)
+    model = wire(model, ("MOD", "main"), ("VG", "u"), s)
+    model = wire(model, ("VG", "p"), ("DSW", "g"), e)
+    model = wire(model, ("VG", "n"), ("DSW", "s"), e)
     return model
 
 
