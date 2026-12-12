@@ -1052,7 +1052,7 @@ const DQ_ZERO_OUT: &[&str] = &["d", "q", "zero_out"];
 ///
 /// | input field(s) | families |
 /// |---|---|
-/// | `in=` (single) | `gain`, `vco`, `saturation`, `hysteresis`, `pwm`, `tf`, `discretetf`, `sig2phys`, `pid`, `table`, every `MathFn1` (`sin`/`sgn`/…), `not` |
+/// | `in=` (single) | `gain`, `vco`, `saturation`, `hysteresis`, `pwm`, `tf`, `discretetf`, `sig2phys`, `pid`, `discretepid`, `table`, every `MathFn1` (`sin`/`sgn`/…), `not` |
 /// | `inputs=` (comma-joined) | `pspwm`, `pmsm`, the six coordinate transforms, `product`, `sum`, every non-`not` logic gate |
 /// | `inputs=` with `in=` as the one-input special case | `statespace`, `discretestatespace`, the script-hosted families |
 /// | numbered `in1=`/`in2=`/`in3=` | every `MathFn2` (`atan2`/`max`/…) and `MathFn3` (`if`/`limit`) |
@@ -1079,7 +1079,8 @@ const DQ_ZERO_OUT: &[&str] = &["d", "q", "zero_out"];
 ///   field at all -- see [`FieldSpec::OptionalRef`].
 /// * **`counter`'s `modulus=0` is a run-time panic, not "unbounded"** (`count.rem_euclid(0)`);
 ///   omitting the field is what gives an unbounded counter.
-/// * **`pid`'s `clamp_lo=`/`clamp_hi=` are required**, with no engine-side default.
+/// * **`pid`'s and `discretepid`'s `clamp_lo=`/`clamp_hi=` are required**, with no engine-side
+///   default.
 ///
 /// Seeded with exactly the set a switching-converter acceptance circuit needs (that circuit
 /// compiling and running is the acceptance bar), then extended across **every**
@@ -2158,6 +2159,31 @@ pub const REGISTRY: &[TypeSpec] = &[
         KindName::Fixed("pid"),
         [
             FieldSpec::PidGains,
+            req("clamp_lo", "clamp_lo"),
+            req("clamp_hi", "clamp_hi"),
+            FieldSpec::Ref {
+                field: "in",
+                port: "in",
+            },
+        ]
+    ),
+    // `kind=discretepid` (general-mna's `"discretepid"` arm): the continuous PID's fields plus a
+    // **required** periodic sample time, read by `parse_required_periodic_sample_time` exactly
+    // as `discretetf`'s is, and `integration_method=forward|backward|trapezoidal` for the
+    // integral action (the engine defaults to `forward`). The derivative filter is always
+    // forward Euler in the engine, whatever the method. The gains are the parallel form's
+    // `kp`/`ki`/`kd`, and `n` is the derivative filter's pole in rad/s, the same meaning as
+    // `pid`'s. The fixed clamp pair is required, as on `pid`.
+    signal_block!(
+        "control.discrete_pid",
+        KindName::Fixed("discretepid"),
+        [
+            req("kp", "kp"),
+            req("ki", "ki"),
+            req("kd", "kd"),
+            req("n", "n"),
+            req("ts", "ts"),
+            opt("integration_method", "integration_method"),
             req("clamp_lo", "clamp_lo"),
             req("clamp_hi", "clamp_hi"),
             FieldSpec::Ref {
