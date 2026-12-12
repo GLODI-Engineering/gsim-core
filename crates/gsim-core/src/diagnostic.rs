@@ -219,6 +219,10 @@ pub const HINTS: &[(Stage, &str, &[&str])] = &[
         "Correct the block id in the entry at index {index}, or remove the entry.",
         "Give the node entry at index {index} a node name and a number.",
     ]),
+    (Stage::Compile, "bad-measurement", &[
+        "Correct measurement '{name}' in simulation.measurements, or remove it.",
+        "Correct the entry at index {index} of simulation.measurements, or remove it.",
+    ]),
     (Stage::Compile, "bad-params", &[
         "Give one parameter of the loop a number, so the others can be computed from it.",
         "Correct '{text}' at {site}.",
@@ -273,6 +277,10 @@ pub const HINTS: &[(Stage, &str, &[&str])] = &[
     (Stage::Compile, "unknown-bus-type", &[
         "Declare bus type '{bus_type}' in the sheet, or name one it declares.",
         "Set the block's bus_type to a bus type the sheet declares.",
+    ]),
+    (Stage::Compile, "unknown-measured-signal", &[
+        "Measure a signal the netlist produces. The closest: {closest}.",
+        "Measure a signal the netlist produces: V(<net>) for a node voltage, I(<name>) for the current through a voltage source or an inductor, or a signal block's name.",
     ]),
     (Stage::Compile, "unknown-port", &["Wire to one of the declared ports, {declared}, or correct the port name."]),
     (Stage::Compile, "unknown-subckt-def", &["Add subcircuit definition '{def_ref}' to the sheet, or point the instance at one it has."]),
@@ -651,6 +659,40 @@ fn compile_known(e: &CompileError) -> Known {
         CompileError::BadParams(e) => param_error_known(e),
         CompileError::BadPromotion(e) => promotion_error_known(e),
         CompileError::BadInitialCondition(e) => initial_condition_known(e),
+        // A measurement is not a block, so no `where`; the entry is found by its index.
+        CompileError::BadMeasurement {
+            index,
+            name,
+            reason,
+        } => {
+            let mut f = fields([("index", json!(index)), ("reason", json!(reason))]);
+            let hint = match name {
+                Some(name) => {
+                    f.insert("name".to_string(), json!(name));
+                    0
+                }
+                None => 1,
+            };
+            with_hint(known("bad-measurement", nowhere(), f), hint)
+        }
+        CompileError::UnknownMeasuredSignal {
+            measurement,
+            field,
+            signal,
+            closest,
+        } => with_hint(
+            known(
+                "unknown-measured-signal",
+                nowhere(),
+                fields([
+                    ("measurement", json!(measurement)),
+                    ("field", json!(field)),
+                    ("signal", json!(signal)),
+                    ("closest", json!(closest)),
+                ]),
+            ),
+            if closest.is_empty() { 1 } else { 0 },
+        ),
         CompileError::BadCodeBuild { at, reason } => known(
             "bad-code-build",
             nowhere(),
@@ -1497,6 +1539,28 @@ mod tests {
                 index: 3,
                 reason: s("has no name"),
             }),
+            CompileError::BadMeasurement {
+                index: 0,
+                name: Some(s("Vrms")),
+                reason: s("needs 'out'"),
+            },
+            CompileError::BadMeasurement {
+                index: 1,
+                name: None,
+                reason: s("is not an object"),
+            },
+            CompileError::UnknownMeasuredSignal {
+                measurement: s("Vrms"),
+                field: s("out"),
+                signal: s("V(otu)"),
+                closest: v(&["V(out)"]),
+            },
+            CompileError::UnknownMeasuredSignal {
+                measurement: s("Vrms"),
+                field: s("out"),
+                signal: s("nothing_like_it"),
+                closest: vec![],
+            },
             CompileError::BadCodeBuild {
                 at: s("code_build.steps[0]"),
                 reason: s("has no command"),

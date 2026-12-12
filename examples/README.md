@@ -246,6 +246,28 @@ uncommented block nor be silently dropped. (The circuit is a trivial RC low-pass
 are the subject, so `general-simulator` is only run, if present, to confirm the extra lines are
 inert to the parser.)
 
+## `sheet_measurements.py`
+
+**Measurements declared on the sheet.** A measurement is a statement about the run, not a
+block: it is an entry of `simulation.measurements` with a `name`, a `type` (`rms`, `avg`,
+`four`, `max`, `when`, `trig_targ` and the rest of the engine's set), the signal it reads and the
+engine's own fields for that type. The compiler writes each one after the circuit:
+
+```
+Vin_rms kind=measure type=rms out=V(n_R1_p) from=0.02 to=0.04
+Vin kind=measure type=four out=V(n_R1_p) fundamental=50 harmonics=5 from=0.02 to=0.04
+Vout_rms kind=measure type=rms out=V(n_C1_p) from=0.02 to=0.04
+Iin_rms kind=measure type=rms out=I(Vac) from=0.02 to=0.04
+K_avg kind=measure type=avg out=K
+```
+
+A signal is a name the netlist produces: `V(<net>)` for a node voltage, `I(<name>)` for the
+current through a voltage source or an inductor, or a signal block's name. Any other name is
+refused at compile time, with the closest names that do exist. The circuit is an RC low-pass
+driven by a 1 V, 50 Hz sine. With `general-simulator` available, the script runs it and
+compares the engine's `.log` with the analytic values: $1/\sqrt{2}$ for the input RMS, the
+low-pass gain $1/\sqrt{1 + (\omega R C)^2}$ for the output, and a THD of 0.
+
 ## `setpoint_step_and_ramp.py`
 
 **A setpoint step and a ramp**, the references a closed-loop step test needs. `source.pwc` holds

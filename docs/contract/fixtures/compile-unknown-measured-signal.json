@@ -1,0 +1,9 @@
+{
+  "record": "diagnostic",
+  "stage": "compile",
+  "code": "unknown-measured-signal",
+  "severity": "error",
+  "fields": { "closest": ["V(n_C1_p)", "V(n_R1_p)"], "field": "out", "measurement": "Vout_rms", "signal": "V(n_C1_n)" },
+  "message": "measurement 'Vout_rms' reads 'V(n_C1_n)' in its 'out', which this netlist does not produce, so the engine would find nothing to measure",
+  "hint": "Measure a signal the netlist produces. The closest: 'V(n_C1_p)', 'V(n_R1_p)'."
+}

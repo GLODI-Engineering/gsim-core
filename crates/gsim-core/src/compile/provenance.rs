@@ -117,6 +117,25 @@ pub struct Provenance {
     pub elements: Vec<ElementOrigin>,
     /// Every net, sorted by name.
     pub nets: Vec<NetOrigin>,
+    /// Every name the engine writes a column for, which is every name a measurement may
+    /// reference (#254): `V(<net>)` for each net but the reference, `I(<name>)` for each `V`,
+    /// `L`, `E` and `H` card (the elements with a branch-current unknown), and each signal
+    /// block's name with the extra names its `outputs=` declares. A device's `kind=` card, an
+    /// ideal switch's or diode's, is no column.
+    ///
+    /// Not serialised: the published map (L0) is unchanged, and a front end asks the
+    /// compiler, which refuses a measurement of a name not in here.
+    #[serde(skip)]
+    pub produced: std::collections::BTreeSet<String>,
+}
+
+/// The elements whose branch current is an unknown, and so an output column.
+fn has_branch_current(element: &str) -> bool {
+    let own = element.rsplit('.').next().unwrap_or(element);
+    matches!(
+        own.chars().next().map(|c| c.to_ascii_uppercase()),
+        Some('V' | 'L' | 'E' | 'H')
+    )
 }
 
 impl Provenance {
@@ -142,12 +161,20 @@ pub fn build(ctx: &CompileContext<'_>) -> Result<Provenance, CompileError> {
         ctx,
         elements: Vec::new(),
         nets: BTreeMap::new(),
+        produced: std::collections::BTreeSet::new(),
     };
     walker.scope(&ctx.top, None, "", &[], &BTreeMap::new(), &mut Vec::new())?;
-    let Walker { elements, nets, .. } = walker;
+    let Walker {
+        elements,
+        nets,
+        mut produced,
+        ..
+    } = walker;
     let mut elements = elements;
     elements.sort_by(|a, b| a.element.cmp(&b.element));
+    produced.extend(nets.keys().filter(|n| *n != "0").map(|n| format!("V({n})")));
     Ok(Provenance {
+        produced,
         elements,
         nets: nets
             .into_iter()
@@ -160,6 +187,7 @@ struct Walker<'a, 'm> {
     ctx: &'a CompileContext<'m>,
     elements: Vec<ElementOrigin>,
     nets: BTreeMap<String, Vec<PortOrigin>>,
+    produced: std::collections::BTreeSet<String>,
 }
 
 impl Walker<'_, '_> {
@@ -247,6 +275,9 @@ impl Walker<'_, '_> {
                         "part of a composite",
                         def.map(|d| &d.name),
                     )?;
+                    if has_branch_current(&name) {
+                        self.produced.insert(format!("I({prefix}{name})"));
+                    }
                     self.elements.push(ElementOrigin {
                         element: format!("{prefix}{name}"),
                         blocks: here.clone(),
@@ -288,6 +319,18 @@ impl Walker<'_, '_> {
                 } else {
                     Vec::new()
                 };
+                match role {
+                    CardRole::Element if has_branch_current(&name) => {
+                        self.produced.insert(format!("I({prefix}{name})"));
+                    }
+                    CardRole::Block => {
+                        self.produced.insert(format!("{prefix}{name}"));
+                    }
+                    _ => {}
+                }
+                for (_, output) in &outputs {
+                    self.produced.insert(format!("{prefix}{output}"));
+                }
                 let own_port = outputs
                     .iter()
                     .find(|(_, output)| *output == name)
@@ -330,6 +373,8 @@ impl Walker<'_, '_> {
                     "part of a composite",
                     def.map(|d| &d.name),
                 )?;
+                // A signal-controlled source's companion `kind=sig2phys` card is a signal block.
+                self.produced.insert(format!("{prefix}{name}"));
                 self.elements.push(ElementOrigin {
                     element: format!("{prefix}{name}"),
                     blocks: here.clone(),

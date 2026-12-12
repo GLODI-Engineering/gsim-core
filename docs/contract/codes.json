@@ -106,6 +106,7 @@
         "ambiguous-from-tag",
         "bad-code-build",
         "bad-initial-condition",
+        "bad-measurement",
         "bad-params",
         "bad-promotion",
         "bad-rating",
@@ -144,6 +145,7 @@
         "underivable-define",
         "unknown-bus-member",
         "unknown-bus-type",
+        "unknown-measured-signal",
         "unknown-port",
         "unknown-subckt-def",
         "unknown-target",
@@ -166,6 +168,10 @@
           "Change the entry at index {index} to kind 'node' or 'block', or remove it.",
           "Correct the block id in the entry at index {index}, or remove the entry.",
           "Give the node entry at index {index} a node name and a number."
+        ],
+        "bad-measurement": [
+          "Correct measurement '{name}' in simulation.measurements, or remove it.",
+          "Correct the entry at index {index} of simulation.measurements, or remove it."
         ],
         "bad-params": [
           "Give one parameter of the loop a number, so the others can be computed from it.",
@@ -289,6 +295,10 @@
         "unknown-bus-type": [
           "Declare bus type '{bus_type}' in the sheet, or name one it declares.",
           "Set the block's bus_type to a bus type the sheet declares."
+        ],
+        "unknown-measured-signal": [
+          "Measure a signal the netlist produces. The closest: {closest}.",
+          "Measure a signal the netlist produces: V(<net>) for a node voltage, I(<name>) for the current through a voltage source or an inductor, or a signal block's name."
         ],
         "unknown-port": [
           "Wire to one of the declared ports, {declared}, or correct the port name."

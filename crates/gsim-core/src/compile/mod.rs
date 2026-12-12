@@ -160,6 +160,22 @@ pub enum CompileError {
     /// the user and then not applied leaves the run starting from rest with nothing to say so —
     /// which is the one outcome an initial condition must never have.
     BadInitialCondition(Box<crate::initial_conditions::InitialConditionError>),
+    /// An entry of `simulation.measurements` the engine could not evaluate as written (#254):
+    /// not an object, no usable name, an unknown type, a field the type does not take, a
+    /// missing or malformed value. `name` is absent when the entry has no usable one.
+    BadMeasurement {
+        index: usize,
+        name: Option<String>,
+        reason: String,
+    },
+    /// A measurement names a signal the netlist does not produce, so the engine would find no
+    /// column of that name (#254). `closest` is the produced names nearest it, possibly none.
+    UnknownMeasuredSignal {
+        measurement: String,
+        field: String,
+        signal: String,
+        closest: Vec<String>,
+    },
     /// A build plan this crate cannot make sense of — see `compile::code_build` for the list.
     /// `at` names the step, block or define at fault, in the words the document uses for it.
     BadCodeBuild {
@@ -657,6 +673,24 @@ impl std::fmt::Display for CompileError {
             CompileError::BadParams(e) => write!(f, "{e}"),
             CompileError::BadPromotion(e) => write!(f, "{e}"),
             CompileError::BadInitialCondition(e) => write!(f, "{e}"),
+            CompileError::BadMeasurement {
+                index,
+                name,
+                reason,
+            } => match name {
+                Some(name) => write!(f, "measurement '{name}' {reason}"),
+                None => write!(f, "simulation.measurements[{index}] {reason}"),
+            },
+            CompileError::UnknownMeasuredSignal {
+                measurement,
+                field,
+                signal,
+                ..
+            } => write!(
+                f,
+                "measurement '{measurement}' reads '{signal}' in its '{field}', which this netlist \
+                 does not produce, so the engine would find nothing to measure"
+            ),
             CompileError::BadRating {
                 block,
                 field,
@@ -1782,6 +1816,34 @@ pub fn compile_with(
     // person to touch this would be one `if` away from returning it.
     let code_build = code_build::resolve(model)?;
     let mut out = target.emit(&ctx)?;
+    // Last, because a measurement reads the finished deck: its signals are checked against
+    // every name the deck produces, which provenance has just collected (#254).
+    let measurements =
+        crate::measurements::read(model).map_err(|e| CompileError::BadMeasurement {
+            index: e.index,
+            name: e.name,
+            reason: e.reason,
+        })?;
+    for m in &measurements {
+        for (field, signal) in &m.signals {
+            if !provenance.produced.contains(signal) {
+                return Err(CompileError::UnknownMeasuredSignal {
+                    measurement: m.name.clone(),
+                    field: field.to_string(),
+                    signal: signal.clone(),
+                    closest: crate::measurements::closest(signal, provenance.produced.iter(), 3),
+                });
+            }
+        }
+    }
+    if !measurements.is_empty() {
+        let body = out.netlist.trim_end_matches('\n').to_string();
+        let cards: Vec<String> = measurements.iter().map(crate::measurements::card).collect();
+        out.netlist = format!(
+            "{body}\n\n* Measurements the sheet declares, evaluated after the run into <netlist>.log.\n{}\n",
+            cards.join("\n")
+        );
+    }
     out.notes.extend(ctx.notes.iter().cloned());
     out.provenance = provenance;
     out.code_build = code_build;
