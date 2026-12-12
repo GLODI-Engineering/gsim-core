@@ -5,7 +5,7 @@
 //!
 //! ```text
 //! VIs n_Is_p n_Is_n 0                       sensor.current: a 0 V source in the branch,
-//! VIs_i kind=phys2sig branch=VIs             and its branch current, p to n, is the signal
+//! Is_i kind=phys2sig branch=VIs             and its branch current, p to n, is the signal
 //!
 //! VR_p kind=phys2sig node=n_Is_n             sensor.voltage: both nodes read,
 //! VR_n kind=phys2sig node=n_L1_p
@@ -141,12 +141,12 @@ fn the_sensors_compile_to_a_branch_read_and_a_difference_of_node_reads() {
     let lines = body(&out.netlist);
     for card in [
         "VIs n_Is_p n_Is_n 0",
-        "VIs_i kind=phys2sig branch=VIs",
+        "Is_i kind=phys2sig branch=VIs",
         "VR_p kind=phys2sig node=n_Is_n",
         "VR_n kind=phys2sig node=n_L1_p",
         "VR_v kind=sum inputs=VR_p,VR_n signs=1,-1",
         // The gain reads the current sensor's signal like any other driver's.
-        "K kind=gain k=2 in=VIs_i",
+        "K kind=gain k=2 in=Is_i",
     ] {
         assert!(lines.contains(&card), "no '{card}' in:\n{}", out.netlist);
     }
@@ -155,17 +155,17 @@ fn the_sensors_compile_to_a_branch_read_and_a_difference_of_node_reads() {
 #[test]
 fn a_sensors_signal_is_a_name_a_measurement_can_read() {
     let produced = produced_signals(&series_rl(json!([])), "general-simulator").unwrap();
-    for name in ["VIs_i", "VR_v", "VR_p", "VR_n", "I(VIs)"] {
+    for name in ["Is_i", "VR_v", "VR_p", "VR_n", "I(VIs)"] {
         assert!(produced.iter().any(|p| p == name), "{name}: {produced:?}");
     }
     let measured = series_rl(json!([
-        {"name": "Irms", "type": "rms", "out": "VIs_i", "from": 0.005, "to": 0.01},
+        {"name": "Irms", "type": "rms", "out": "Is_i", "from": 0.005, "to": 0.01},
         {"name": "VRrms", "type": "rms", "out": "VR_v", "from": 0.005, "to": 0.01},
     ]));
     let out = compiled(&measured);
     assert!(
         out.netlist
-            .contains("Irms kind=measure type=rms out=VIs_i from=0.005 to=0.01"),
+            .contains("Irms kind=measure type=rms out=Is_i from=0.005 to=0.01"),
         "{}",
         out.netlist
     );
@@ -176,7 +176,7 @@ fn the_provenance_maps_every_sensor_card_to_its_block() {
     let out = compiled(&series_rl(json!([])));
     for (element, block) in [
         ("VIs", "Is"),
-        ("VIs_i", "Is"),
+        ("Is_i", "Is"),
         ("VR_p", "VR"),
         ("VR_n", "VR"),
         ("VR_v", "VR"),
@@ -237,7 +237,7 @@ fn the_engine_reads_the_sensors_as_the_circuit_says() {
     let columns: std::collections::BTreeSet<String> =
         header.iter().skip(1).map(|h| h.to_string()).collect();
     assert_eq!(columns, out.provenance.produced);
-    let (i_branch, i_sensed) = (col("I(VIs)"), col("VIs_i"));
+    let (i_branch, i_sensed) = (col("I(VIs)"), col("Is_i"));
     let (vp, vn, v_sensed) = (col("V(n_Is_n)"), col("V(n_L1_p)"), col("VR_v"));
     let rows: Vec<Vec<f64>> = lines
         .map(|l| l.split(',').map(|x| x.parse().unwrap()).collect())

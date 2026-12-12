@@ -182,17 +182,19 @@ pub enum ElementTail {
 /// card drawn as the device a person means:
 ///
 /// ```text
-/// Vsense a b 0                                 sensor.current: the 0 V source is the ammeter,
-/// Vsense_i kind=phys2sig branch=Vsense         and its branch current, p to n, is the signal
+/// Vsense a b 0                                 sensor.current `sense`: the 0 V source is the
+/// sense_i kind=phys2sig branch=Vsense          ammeter, and its branch current, p to n, is the signal
 ///
-/// Vdiff_p kind=phys2sig node=a                 sensor.voltage: both nodes read,
-/// Vdiff_n kind=phys2sig node=b
-/// Vdiff_v kind=sum inputs=Vdiff_p,Vdiff_n signs=1,-1   and the signal is V(p) - V(n)
+/// diff_p kind=phys2sig node=a                  sensor.voltage `diff`: both nodes read,
+/// diff_n kind=phys2sig node=b
+/// diff_v kind=sum inputs=diff_p,diff_n signs=1,-1   and the signal is V(p) - V(n)
 /// ```
 ///
-/// The signal is named [`sensor_output_name`]: the card name, `_`, the output port, as a
-/// signal-controlled source's companion is. Like every `phys2sig`, it is one step old: at row
-/// $t$ it holds the quantity as of $t - \Delta t$.
+/// The signal is named [`sensor_output_name`]: the **block** name, `_`, the output port, for
+/// both sensors. Only the current sensor's 0 V source takes the `V` its card needs; the name a
+/// person reads in the waveform list, a measurement or a rule is the one they gave the block.
+/// Like every `phys2sig`, it is one step old: at row $t$ it holds the quantity as of
+/// $t - \Delta t$.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sensor {
     /// The branch current through a 0 V source between `p` and `n`, positive from `p` to `n`.
@@ -201,10 +203,11 @@ pub enum Sensor {
     Voltage,
 }
 
-/// The name of a sensor's signal, from its card name and its output port: `Vsense` with
-/// output `i` is `Vsense_i`.
-pub fn sensor_output_name(card: &str, port: &str) -> String {
-    format!("{card}_{port}")
+/// The name of a sensor's signal, from its block name and its output port: block `isen` with
+/// output `i` is `isen_i`, block `vsen` with output `v` is `vsen_v`. The block name, not the
+/// card name, so that a current sensor's signal does not carry the `V` of its 0 V source.
+pub fn sensor_output_name(block: &str, port: &str) -> String {
+    format!("{block}_{port}")
 }
 
 /// The name of the companion `kind=sig2phys` card an [`ElementTail::SignalDriven`] source

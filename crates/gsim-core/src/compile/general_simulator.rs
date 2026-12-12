@@ -974,6 +974,26 @@ fn emit_block_card(
     Ok(tokens.join(" "))
 }
 
+/// The `kind=` a block's card is written with, as [`emit_block_card`] picks it, or `None` when
+/// the type writes no `kind=` card or its variant does not resolve (compile refuses that
+/// elsewhere, with the reason).
+pub(crate) fn emitted_kind(block: &Block, spec: &TypeSpec) -> Option<&'static str> {
+    match spec.kind.as_ref()?.kind {
+        KindName::Fixed(k) => Some(k),
+        KindName::PerVariant { param: p, map } => {
+            let value = required_param(block, p).ok()?;
+            map.iter()
+                .find(|(from, _)| *from == value)
+                .map(|(_, to)| *to)
+        }
+    }
+}
+
+/// The engine kinds that publish a clamp indicator, `clamped(<name>)`: general-simulator's
+/// `block_graph.rs` gives one to a saturation, a `limit` function, and both PIDs, and to no
+/// other block.
+pub(crate) const CLAMPING_KINDS: &[&str] = &["saturation", "limit", "pid", "discretepid"];
+
 /// A sensor's `kind=` cards (#266), the element card of a current sensor aside: see
 /// [`spec::Sensor`] for what each writes and why.
 fn emit_sensor(
@@ -984,7 +1004,7 @@ fn emit_sensor(
 ) -> Result<Vec<String>, CompileError> {
     let card = spec::card_name(&block.id, spec);
     let output = spec.output_ports[0];
-    let signal = spec::sensor_output_name(&card, output);
+    let signal = spec::sensor_output_name(&block.id, output);
     Ok(match sensor {
         spec::Sensor::Current => vec![format!("{signal} kind=phys2sig branch={card}")],
         spec::Sensor::Voltage => {

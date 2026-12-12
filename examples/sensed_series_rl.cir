@@ -5,12 +5,12 @@ Vin n_Is_p 0 SIN(0 10 1000 0 0 0)
 VIs n_Is_p n_Is_n 0
 R1 n_Is_n n_L1_p 10
 L1 n_L1_p 0 0.001
-VIs_i kind=phys2sig branch=VIs
+Is_i kind=phys2sig branch=VIs
 VR_p kind=phys2sig node=n_Is_n
 VR_n kind=phys2sig node=n_L1_p
 VR_v kind=sum inputs=VR_p,VR_n signs=1,-1
 
 * Measurements the sheet declares, evaluated after the run into <netlist>.log.
-Irms kind=measure type=rms out=VIs_i from=0.005 to=0.01
+Irms kind=measure type=rms out=Is_i from=0.005 to=0.01
 VRrms kind=measure type=rms out=VR_v from=0.005 to=0.01
 Ibranch_rms kind=measure type=rms out=I(VIs) from=0.005 to=0.01

@@ -35,7 +35,7 @@
 //! So a name is claimed by exactly one block, and a collision is refused here, where both
 //! blocks are visible, rather than left to be discovered by whoever reads a result.
 
-use super::general_simulator::{emitted_outputs, x_card_name};
+use super::general_simulator::{emitted_kind, emitted_outputs, x_card_name, CLAMPING_KINDS};
 use super::spec::{self, FieldSpec};
 use super::{CompileContext, CompileError, NameCollision, Scope};
 use crate::document::{Endpoint, SubcktDef};
@@ -127,6 +127,11 @@ pub struct Provenance {
     /// compiler, which refuses a measurement of a name not in here.
     #[serde(skip)]
     pub produced: std::collections::BTreeSet<String>,
+    /// Every clamp indicator the engine publishes, `clamped(<name>)`, one per block whose card
+    /// is a kind that can clamp (`general_simulator::CLAMPING_KINDS`). No column of the CSV,
+    /// so no measurement reads it, but a rule may watch it (#283).
+    #[serde(skip)]
+    pub indicators: std::collections::BTreeSet<String>,
 }
 
 /// The elements whose branch current is an unknown, and so an output column.
@@ -162,12 +167,14 @@ pub fn build(ctx: &CompileContext<'_>) -> Result<Provenance, CompileError> {
         elements: Vec::new(),
         nets: BTreeMap::new(),
         produced: std::collections::BTreeSet::new(),
+        indicators: std::collections::BTreeSet::new(),
     };
     walker.scope(&ctx.top, None, "", &[], &BTreeMap::new(), &mut Vec::new())?;
     let Walker {
         elements,
         nets,
         mut produced,
+        indicators,
         ..
     } = walker;
     let mut elements = elements;
@@ -175,6 +182,7 @@ pub fn build(ctx: &CompileContext<'_>) -> Result<Provenance, CompileError> {
     produced.extend(nets.keys().filter(|n| *n != "0").map(|n| format!("V({n})")));
     Ok(Provenance {
         produced,
+        indicators,
         elements,
         nets: nets
             .into_iter()
@@ -188,6 +196,7 @@ struct Walker<'a, 'm> {
     elements: Vec<ElementOrigin>,
     nets: BTreeMap<String, Vec<PortOrigin>>,
     produced: std::collections::BTreeSet<String>,
+    indicators: std::collections::BTreeSet<String>,
 }
 
 impl Walker<'_, '_> {
@@ -325,6 +334,9 @@ impl Walker<'_, '_> {
                     }
                     CardRole::Block => {
                         self.produced.insert(format!("{prefix}{name}"));
+                        if emitted_kind(block, spec).is_some_and(|k| CLAMPING_KINDS.contains(&k)) {
+                            self.indicators.insert(format!("clamped({prefix}{name})"));
+                        }
                     }
                     _ => {}
                 }
@@ -396,7 +408,10 @@ impl Walker<'_, '_> {
                     cards.push(("p".to_string(), format!("{card}_p")));
                     cards.push(("n".to_string(), format!("{card}_n")));
                 }
-                cards.push((output.to_string(), spec::sensor_output_name(&card, output)));
+                cards.push((
+                    output.to_string(),
+                    spec::sensor_output_name(&block.id, output),
+                ));
                 for (suffix, name) in cards {
                     self.claim(
                         &mut claimed,

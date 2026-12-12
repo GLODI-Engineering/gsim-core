@@ -1208,7 +1208,7 @@ impl Outputs {
         // current sensor's card is its 0 V source (#266).
         if spec.sensor.is_some() {
             for port in spec.output_port_ids(block) {
-                let name = spec::sensor_output_name(&card, &port);
+                let name = spec::sensor_output_name(&block.id, &port);
                 self.by_port.insert((block.id.clone(), port), name);
             }
             return;
@@ -1932,20 +1932,44 @@ pub fn compile_with(
     })?;
     for (index, rule) in rules.iter().enumerate() {
         if let Some(target) = &rule.target {
-            if !provenance.produced.contains(target) {
-                let closest = crate::measurements::closest(target, provenance.produced.iter(), 3);
-                let suggestion = if closest.is_empty() {
-                    String::new()
+            // A clamp indicator is published by the engine without being a column (#283).
+            let known =
+                provenance.produced.contains(target) || provenance.indicators.contains(target);
+            if !known {
+                // A reason ends without a full stop: the message adds the hint after it.
+                let reason = if target.starts_with("clamped(") {
+                    let have: Vec<&str> =
+                        provenance.indicators.iter().map(String::as_str).collect();
+                    if have.is_empty() {
+                        format!(
+                            "watches '{target}', but no block in this netlist publishes a clamp \
+                             indicator: only a PID, a discrete PID, a saturation and a limit do"
+                        )
+                    } else {
+                        format!(
+                            "watches '{target}', which no block in this netlist publishes: only \
+                             a PID, a discrete PID, a saturation and a limit do. This netlist \
+                             publishes: {}",
+                            have.join(", ")
+                        )
+                    }
                 } else {
-                    format!(" The closest it produces: {}.", closest.join(", "))
+                    let closest =
+                        crate::measurements::closest(target, provenance.produced.iter(), 3);
+                    let suggestion = if closest.is_empty() {
+                        String::new()
+                    } else {
+                        format!(". The closest it produces: {}", closest.join(", "))
+                    };
+                    format!(
+                        "watches '{target}', which this netlist does not produce, so the rule \
+                         would never fire{suggestion}"
+                    )
                 };
                 return Err(CompileError::BadRule {
                     index,
                     name: Some(rule.name.clone()),
-                    reason: format!(
-                        "watches '{target}', which this netlist does not produce, so the rule \
-                         would never fire.{suggestion}"
-                    ),
+                    reason,
                 });
             }
         }
