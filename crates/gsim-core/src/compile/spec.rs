@@ -2320,7 +2320,10 @@ pub const REGISTRY: &[TypeSpec] = &[
     // integral action (the engine defaults to `forward`). The derivative filter is always
     // forward Euler in the engine, whatever the method. The gains are the parallel form's
     // `kp`/`ki`/`kd`, and `n` is the derivative filter's pole in rad/s, the same meaning as
-    // `pid`'s. The fixed clamp pair is required, as on `pid`.
+    // `pid`'s. The clamp is `pid`'s too (#257): the fixed pair by default, or with
+    // `clamp: signal` the two signal pins as `clamp_lo_in=`/`clamp_hi_in=`, which the engine's
+    // `"discretepid"` arm reads exactly as its `"pid"` arm does. The sample offset `to` is
+    // the discrete blocks' own (#259).
     signal_block!(
         "control.discrete_pid",
         KindName::Fixed("discretepid"),
@@ -2330,12 +2333,39 @@ pub const REGISTRY: &[TypeSpec] = &[
             req("kd", "kd"),
             req("n", "n"),
             req("ts", "ts"),
+            FieldSpec::SampleOffset {
+                field: "to",
+                param: "to",
+                period: "ts",
+            },
             opt("integration_method", "integration_method"),
-            req("clamp_lo", "clamp_lo"),
-            req("clamp_hi", "clamp_hi"),
+            FieldSpec::Guarded {
+                param: "clamp",
+                values: SIGNAL_CLAMP,
+                negate: true,
+                inner: &PID_CLAMP_LO,
+            },
+            FieldSpec::Guarded {
+                param: "clamp",
+                values: SIGNAL_CLAMP,
+                negate: true,
+                inner: &PID_CLAMP_HI,
+            },
             FieldSpec::Ref {
                 field: "in",
                 port: "in",
+            },
+            FieldSpec::Guarded {
+                param: "clamp",
+                values: SIGNAL_CLAMP,
+                negate: false,
+                inner: &PID_CLAMP_LO_IN,
+            },
+            FieldSpec::Guarded {
+                param: "clamp",
+                values: SIGNAL_CLAMP,
+                negate: false,
+                inner: &PID_CLAMP_HI_IN,
             },
         ]
     ),

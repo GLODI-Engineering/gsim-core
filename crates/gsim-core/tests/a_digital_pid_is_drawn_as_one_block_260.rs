@@ -100,7 +100,9 @@ fn the_catalogue_offers_the_three_integration_methods() {
             "kd",
             "n",
             "ts",
+            "to",
             "integration_method",
+            "clamp",
             "clamp_lo",
             "clamp_hi"
         ]
@@ -181,4 +183,87 @@ fn the_engine_steps_each_method_as_its_recursion_says() {
             );
         }
     }
+}
+
+/// The constant error, a lower bound of -1 and an upper bound of 0.5 into a PID whose clamp
+/// follows the two bound signals, sampled with an offset.
+fn signal_clamped(pins: &[&str]) -> Model {
+    let mut wires = vec![json!({
+        "id": "w1", "from": {"block": "E", "port": "out"}, "to": {"block": "PI", "port": "in"},
+        "waypoints": [], "pinned": false, "net": null, "kind": "signal"
+    })];
+    for pin in pins {
+        let from = if *pin == "clamp_lo" { "LO" } else { "HI" };
+        wires.push(json!({
+            "id": format!("w_{pin}"), "from": {"block": from, "port": "out"},
+            "to": {"block": "PI", "port": pin},
+            "waypoints": [], "pinned": false, "net": null, "kind": "signal"
+        }));
+    }
+    let mut params = pi("backward");
+    params["clamp"] = json!("signal");
+    params["to"] = json!(0.05);
+    serde_json::from_value(json!({
+        "id": "m", "name": "Digital PI", "grid": 10, "params": [],
+        "blocks": [
+            block("E", "source.const", json!({"value": 2})),
+            block("LO", "source.const", json!({"value": -1})),
+            block("HI", "source.const", json!({"value": 2})),
+            block("PI", "control.discrete_pid", params),
+        ],
+        "wires": wires, "lines": [], "nets": [], "simulation": {}, "metadata": {}
+    }))
+    .expect("the sheet is a model")
+}
+
+#[test]
+fn a_signal_clamp_and_an_offset_reach_the_card() {
+    let out = compiled(&signal_clamped(&["clamp_lo", "clamp_hi"]));
+    assert_eq!(
+        card(&out.netlist),
+        "PI kind=discretepid kp=0.5 ki=5 kd=0 n=100 ts=0.1 to=0.05 integration_method=backward \
+         in=E clamp_lo_in=LO clamp_hi_in=HI"
+    );
+    let refused = compile(&signal_clamped(&["clamp_hi"]), "general-simulator")
+        .expect_err("half a dynamic clamp is refused");
+    assert!(refused.to_string().contains("PI.clamp_lo"), "{refused}");
+}
+
+#[test]
+fn the_engine_clamps_a_discrete_pid_to_its_signal() {
+    let Some(simulator) = std::env::var_os("GSIM_SIMULATOR") else {
+        eprintln!("GSIM_SIMULATOR not set: the discrete PID's clamp was not run through an engine");
+        return;
+    };
+    let out = compiled(&signal_clamped(&["clamp_lo", "clamp_hi"]));
+    let dir = std::env::temp_dir().join(format!("gsim-core-260-clamp-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let deck = dir.join("pi.cir");
+    std::fs::write(&deck, &out.netlist).unwrap();
+    let run = std::process::Command::new(&simulator)
+        .arg(&deck)
+        .args(["--mode", "transient", "--tfinal", "1", "--dt", "0.01"])
+        .output()
+        .expect("the engine runs");
+    std::fs::remove_dir_all(&dir).ok();
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&run.stdout);
+    let mut lines = stdout.lines();
+    let header: Vec<&str> = lines.next().unwrap().split(',').collect();
+    let col = header.iter().position(|h| *h == "PI").expect("a PI column");
+    let values: Vec<f64> = lines
+        .map(|l| l.split(',').nth(col).unwrap().parse().unwrap())
+        .collect();
+    // Unclamped, Kp*e + Ki*(k+1)*T*e passes 2 at the second sample; the clamp holds it at or
+    // below the upper bound of 2 for the rest of the run.
+    let top = values.iter().copied().fold(f64::MIN, f64::max);
+    assert!(
+        top <= 2.0 + 1e-12,
+        "the output reached {top}, past the bound 2"
+    );
+    assert!(top > 1.0, "the output never rose ({top})");
 }
