@@ -288,14 +288,14 @@ reads two nodes without loading them, and its signal output `v` is $V(p) - V(n)$
 
 ```
 VIs n_Is_p n_Is_n 0
-VIs_i kind=phys2sig branch=VIs
+Is_i kind=phys2sig branch=VIs
 VR_p kind=phys2sig node=n_Is_n
 VR_n kind=phys2sig node=n_L1_p
 VR_v kind=sum inputs=VR_p,VR_n signs=1,-1
 ```
 
-Each signal is named after the sensor's card and its port, so a measurement or the next block
-reads it as `VIs_i` or `VR_v`. The circuit is a series RL ($R = 10\,\Omega$, $L = 1$ mH) driven
+Each signal is named after the sensor block and its port, so a measurement or the next block
+reads it as `Is_i` or `VR_v`. Only the 0 V source card takes the `V` it needs (`VIs`). The circuit is a series RL ($R = 10\,\Omega$, $L = 1$ mH) driven
 by a 10 V, 1 kHz sine. With `general-simulator` available, the script runs the netlist and
 compares the sheet's RMS measurements with $I_{\text{rms}} = V_A / (\sqrt{2}\sqrt{R^2 +
 (\omega L)^2})$ for the current and $R\,I_{\text{rms}}$ for the resistor's voltage. Like every

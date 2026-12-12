@@ -7,7 +7,7 @@ the current flowing from `p` to `n`. `sensor.voltage` reads two nodes without lo
 its signal output `v` is $V(p) - V(n)$. They compile to
 
     VIs n_Is_p n_Is_n 0
-    VIs_i kind=phys2sig branch=VIs
+    Is_i kind=phys2sig branch=VIs
     VR_p kind=phys2sig node=n_Is_n
     VR_n kind=phys2sig node=n_L1_p
     VR_v kind=sum inputs=VR_p,VR_n signs=1,-1
@@ -83,7 +83,7 @@ def build():
     model = connect(model, ("VR", "n"), ("R1", "n"))
     doc = json.loads(model)
     doc["simulation"]["measurements"] = [
-        {"name": "Irms", "type": "rms", "out": "VIs_i", **WINDOW},
+        {"name": "Irms", "type": "rms", "out": "Is_i", **WINDOW},
         {"name": "VRrms", "type": "rms", "out": "VR_v", **WINDOW},
         {"name": "Ibranch_rms", "type": "rms", "out": "I(VIs)", **WINDOW},
     ]
@@ -96,7 +96,7 @@ def main():
     lines = netlist.splitlines()
     for card in [
         "VIs n_Is_p n_Is_n 0",
-        "VIs_i kind=phys2sig branch=VIs",
+        "Is_i kind=phys2sig branch=VIs",
         "VR_p kind=phys2sig node=n_Is_n",
         "VR_n kind=phys2sig node=n_L1_p",
         "VR_v kind=sum inputs=VR_p,VR_n signs=1,-1",
@@ -104,7 +104,7 @@ def main():
         assert card in lines, (card, lines)
     # Each sensor's signal is a name the signal picker offers.
     produced = json.loads(gsim_py.produced_signals(model, "general-simulator"))
-    assert "VIs_i" in produced and "VR_v" in produced, produced
+    assert "Is_i" in produced and "VR_v" in produced, produced
 
     here = os.path.dirname(os.path.abspath(__file__))
     out_path = os.path.join(here, "sensed_series_rl.cir")
