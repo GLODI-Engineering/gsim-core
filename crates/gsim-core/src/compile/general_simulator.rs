@@ -808,15 +808,15 @@ fn emit_element(scope: &Scope<'_>, block: &Block, spec: &TypeSpec) -> Result<Str
 /// Every check below mirrors the engine's own `ratings_of`
 /// (`general-simulator-cli/src/rules.rs`), down to the reason it gives. That duplication is
 /// deliberate: a rating is typed into the editor's inspector, and the moment to say *"a
-/// resistor has no branch current to limit"* is while that inspector is open — not after a run
+/// coupling has no current of its own to limit"* is while that inspector is open — not after a run
 /// the user started, waited for, and got a parse error from. The alternative, accepting
 /// anything and letting the engine refuse it, moves the diagnostic an entire round trip away
 /// from the thing that caused it.
 ///
 /// The rule the duplication must obey is **never be laxer than the engine**: a document this
 /// crate accepts and the engine then rejects is drift the user pays for, so the registry's
-/// [`spec::BRANCH_CURRENT_LETTERS`] is the engine's list and the tests below assert on the same
-/// cases its tests do.
+/// [`super::provenance::CURRENT_LETTERS`] is the engine's list (general-simulator 0.19.0,
+/// general-simulator#292) and the tests below assert on the same cases its tests do.
 fn rating_tokens(block: &Block, spec: &TypeSpec) -> Result<Vec<String>, CompileError> {
     if block.ratings.is_empty() {
         return Ok(Vec::new());
@@ -923,12 +923,15 @@ fn rating_tokens(block: &Block, spec: &TypeSpec) -> Result<Vec<String>, CompileE
 
 /// Why a given rating cannot go on a given type — the engine's reason, in its words.
 fn unsupported_reason(field: &str, spec: &TypeSpec) -> String {
+    if spec.sensor.is_some() {
+        return "a sensor is a meter, not a device that can be overloaded: rate the element \
+                whose current or voltage it measures"
+            .to_string();
+    }
     match field {
         "i_max" | "i_sat" => format!(
-            "a current rating needs a branch current, and device {} does not have one (only \
-             V, L, E and H do -- a resistor's or a switch's current is computed from the \
-             solution, not solved for). Write a kind=rule card naming a current you do have, \
-             or probe this one first",
+            "a current rating needs a current, and device {} carries none of its own (V, L, E, \
+             H, R, C, D, I, G and F do). Rate the element that carries the current",
             spec.device_letter
                 .map(|letter| letter.to_string())
                 .unwrap_or_else(|| format!("type '{}'", spec.type_name)),
@@ -1752,11 +1755,12 @@ mod tests {
         assert!(out.netlist.contains("i_max=60m"), "{}", out.netlist);
     }
 
-    /// A voltage rating is across the component, so it needs two terminals -- and a capacitor
-    /// has them, while having no branch current at all. The two ratings are therefore not a
-    /// package: this is the case that proves the per-type answer is really per-type.
+    /// A capacitor has two terminals and, since general-simulator 0.19.0, a current the engine
+    /// reads (general-simulator#292), so it takes both ratings. A `G` source has a current and
+    /// four terminals, so it takes a current rating and no voltage one: the per-type answer is
+    /// really per-type.
     #[test]
-    fn a_capacitor_takes_a_voltage_rating_and_refuses_a_current_one() {
+    fn a_capacitor_takes_both_ratings_and_a_four_terminal_source_only_a_current_one() {
         let mut b = ModelBuilder::new("m", "C", 10);
         add(
             &mut b,
@@ -1770,7 +1774,7 @@ mod tests {
             "C1",
             "passive.capacitor",
             json!({"C": 1e-6}),
-            json!({"v_max": 400}),
+            json!({"v_max": 400, "i_max": 20}),
         );
         add(
             &mut b,
@@ -1783,23 +1787,32 @@ mod tests {
         elec(&mut b, "C1", "n", "gnd", "gnd");
         elec(&mut b, "Vin", "n", "gnd", "gnd");
         let out = compile(&b.into_model(), "general-simulator").unwrap();
-        assert!(out.netlist.contains("v_max=400"), "{}", out.netlist);
-
-        let spec = spec::lookup("passive.capacitor").expect("the capacitor is in the registry");
-        assert_eq!(
-            spec.ratings(),
-            vec!["v_max", "hold", "on_violation", "severity"]
+        assert!(
+            out.netlist.contains("i_max=20 v_max=400"),
+            "{}",
+            out.netlist
         );
-        assert!(!spec.ratings().contains(&"i_max"));
+
+        let ratings = |t: &str| spec::lookup(t).expect("in the registry").ratings();
+        assert_eq!(
+            ratings("passive.capacitor"),
+            vec![
+                "i_max",
+                "i_sat",
+                "v_max",
+                "hold",
+                "on_violation",
+                "severity"
+            ]
+        );
+        assert!(!ratings("source.dependent.vccs").contains(&"v_max"));
+        assert!(ratings("source.dependent.vccs").contains(&"i_max"));
     }
 
-    /// `i_max` on a resistor is the mistake this check exists for, and it is an easy one to
-    /// make: a resistor obviously carries current, it just is not a current the solver solves
-    /// for. Accepting it would produce a netlist the engine refuses *after* a run was started,
-    /// so the editor has to say so while the inspector is open -- in the engine's own words,
-    /// including what to do instead.
+    /// `i_max` on a resistor reaches its device line (general-simulator#292): the engine reads
+    /// the current it computes each step, so the rating is evaluated rather than refused.
     #[test]
-    fn a_current_rating_on_a_resistor_says_which_devices_have_a_branch_current() {
+    fn a_current_rating_on_a_resistor_reaches_its_device_line() {
         let mut b = ModelBuilder::new("m", "R", 10);
         add(
             &mut b,
@@ -1825,11 +1838,35 @@ mod tests {
         elec(&mut b, "Vin", "p", "R1", "p");
         elec(&mut b, "R1", "n", "gnd", "gnd");
         elec(&mut b, "Vin", "n", "gnd", "gnd");
-        let error = compile(&b.into_model(), "general-simulator").unwrap_err();
-        let message = error.to_string();
-        assert!(message.contains("block 'R1'"), "{message}");
-        assert!(message.contains("only V, L, E and H do"), "{message}");
-        assert!(message.contains("kind=rule"), "{message}");
+        let out = compile(&b.into_model(), "general-simulator").unwrap();
+        assert!(
+            out.netlist.contains("R1 n_R1_p 0 10 i_max=60"),
+            "{}",
+            out.netlist
+        );
+    }
+
+    /// Every type with a device line takes a current rating but a sensor, whose 0 V source is a
+    /// meter. The refusal says that rather than blaming the source's letter.
+    #[test]
+    fn a_rating_on_a_sensor_says_it_is_a_meter() {
+        for (letter_type, takes) in [
+            ("passive.resistor", true),
+            ("passive.capacitor", true),
+            ("passive.inductor", true),
+            ("ideal.diode", true),
+            ("ideal.switch", true),
+            ("source.current.dc", true),
+            ("source.dependent.vccs", true),
+            ("source.dependent.cccs", true),
+            ("sensor.current", false),
+            ("sensor.voltage", false),
+        ] {
+            let spec = spec::lookup(letter_type).expect("in the registry");
+            assert_eq!(spec.ratings().contains(&"i_max"), takes, "{letter_type}");
+        }
+        let spec = spec::lookup("sensor.current").unwrap();
+        assert!(unsupported_reason("i_max", spec).contains("a sensor is a meter"));
     }
 
     /// `on_violation=stop` written alone reads exactly like a guarded document and guards
