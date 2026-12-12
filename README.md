@@ -48,8 +48,20 @@ in it: a rating stays true when the model under it changes, and a tier switch st
 parameters the target tier does not declare. Which ratings a type can take is derived from its
 device letter and terminal count, so there is no second list to drift. What a drawing can and
 cannot express is tabulated in
-[`docs/decisions/0004`](docs/decisions/0004-how-a-drawn-schematic-carries-a-rule.md) — the rules
-that span two devices are a panel, not a palette block, and are not built yet.
+[`docs/decisions/0004`](docs/decisions/0004-how-a-drawn-schematic-carries-a-rule.md): a rule that
+is not one device's rating is a document-level list, edited in a panel beside the schematic, not a
+palette block.
+
+That list is `simulation.rules`: each entry compiles to one `kind=rule` card after the circuit
+([`rules`](crates/gsim-core/src/rules.rs)). Its `type` is checked against the engine's rule types,
+and a bound rule's `target` against the names the netlist produces; every other field is passed
+to the engine, which checks it. Measurements are the same shape: `simulation.measurements`
+compiles to `kind=measure` cards ([`measurements`](crates/gsim-core/src/measurements.rs)). The
+types each list accepts are in the capabilities manifest (`rule_types`, `measurements`), so a
+front end builds its panel from them.
+<!-- anchored: crates/gsim-core/src/rules.rs :: pub fn read(model: &Model) -->
+<!-- anchored: crates/gsim-core/src/measurements.rs :: pub fn read(model: &Model) -->
+<!-- anchored: crates/gsim-core/src/compile/capabilities.rs :: pub rule_types: Vec<String> -->
 
 Full rationale and everything settled before writing code: [`docs/decisions/`](docs/decisions/).
 
