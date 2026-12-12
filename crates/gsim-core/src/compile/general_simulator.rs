@@ -4375,6 +4375,42 @@ mod tests {
         );
     }
 
+    /// #255: a setpoint step and a ramp, as the engine reads them. `repeat` is written only
+    /// when the sheet sets it, and then as the exact `true` the engine compares against.
+    #[test]
+    fn breakpoint_sources_emit_pwc_and_pwl_with_points_and_repeat() {
+        let step = signal_case(
+            "STEP",
+            "source.pwc",
+            json!({"points": [[0, 0], [0.001, 1]]}),
+            &[],
+        );
+        assert!(
+            step.contains("STEP kind=pwc points=[[0,0],[0.001,1]]\n"),
+            "{step}"
+        );
+        let square = signal_case(
+            "SQ",
+            "source.pwc",
+            json!({"points": [[0, 0], [0.0005, 1], [0.001, 0]], "repeat": true}),
+            &[],
+        );
+        assert!(
+            square.contains("SQ kind=pwc points=[[0,0],[0.0005,1],[0.001,0]] repeat=true"),
+            "{square}"
+        );
+        let ramp = signal_case(
+            "RAMP",
+            "source.pwl",
+            json!({"points": [[0, 0], [0.002, 5]], "repeat": false}),
+            &[],
+        );
+        assert!(
+            ramp.contains("RAMP kind=pwl points=[[0,0],[0.002,5]] repeat=false"),
+            "{ramp}"
+        );
+    }
+
     #[test]
     fn math_fn_families_emit_the_function_itself_as_the_kind_with_per_family_input_fields() {
         // There is no `kind=mathfn1 fn=sgn`: build_kind's fallback resolves the kind= token

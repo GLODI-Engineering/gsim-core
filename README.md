@@ -132,7 +132,7 @@ tier**, under `fidelities`, and each tier carries its own `ports` and `params`:
 ```
 
 <!-- generated:tier-counts (scripts/gen-readme-numbers.py) - do not edit by hand -->
-The library holds 84 components, and four tiers are in use across them: `ideal` (76), `n_a` (8), `behavioral` (7) and `spice` (6). Of the components, 77 offer one tier, 1 offers two tiers and 6 offer three tiers.
+The library holds 86 components, and four tiers are in use across them: `ideal` (78), `n_a` (8), `behavioral` (7) and `spice` (6). Of the components, 79 offer one tier, 1 offers two tiers and 6 offer three tiers.
 <!-- /generated:tier-counts -->
 
 `n_a` means the question does not apply — a ground or a Goto has no fidelity.

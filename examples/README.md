@@ -246,6 +246,25 @@ uncommented block nor be silently dropped. (The circuit is a trivial RC low-pass
 are the subject, so `general-simulator` is only run, if present, to confirm the extra lines are
 inert to the parser.)
 
+## `setpoint_step_and_ramp.py`
+
+**A setpoint step and a ramp**, the references a closed-loop step test needs. `source.pwc` holds
+each breakpoint's value until the next, so two points make a step; `source.pwl` interpolates, so
+two points make a ramp. With `repeat=true` the breakpoints repeat with period last $t$ minus
+first $t$, which turns a three-point staircase into a square wave.
+
+```
+STEP kind=pwc points=[[0,0],[0.001,1]]
+RAMP kind=pwl points=[[0,0],[0.002,5]]
+SQ kind=pwc points=[[0,0],[0.0005,1],[0.001,0]] repeat=true
+```
+
+Times are in seconds. A repeating list ends with a point back at its first value: the repeated
+time stays within $[t_\text{first}, t_\text{last})$, so the last point's own value is never
+reached. With `general-simulator` available, the script runs the netlist and checks every
+sample: the step is 0 before 1 ms and 1 after, the ramp reaches 5 at 2 ms and holds, and the
+square wave is 1 on $[0.5, 1)$ ms of each period.
+
 ## `tagged_gate_goto_from.py`
 
 `docs/specs/gsim-sch-format.md` §10's **Goto/From implicit connections**, lowered away
