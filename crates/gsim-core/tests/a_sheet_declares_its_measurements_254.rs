@@ -168,13 +168,29 @@ fn the_deck_produces_node_voltages_element_currents_and_signal_blocks_only() {
             out.netlist
         );
     }
-    // A device's `kind=` card is no column: its current is its element card's.
-    for name in ["SW", "DSW", "V(0)", "I(SW)"] {
+    // A device's `kind=` card is no column: its current is its element card's. Nor is a net no
+    // card stamps (#290): the gate net joins only `GATE.out` and `SW.g`, both of which stamp
+    // nothing, so the engine has no node for it.
+    for name in ["SW", "DSW", "V(0)", "I(SW)", "V(n_GATE_out)"] {
         assert!(
             !produced.contains(name),
             "{name} should not be produced: {produced:?}"
         );
     }
+}
+
+/// #290: the unstamped gate net is still in the map, so a front end finds the wire, and it is
+/// absent from the deck, which is why it is no column.
+#[test]
+fn a_net_no_card_stamps_is_mapped_but_not_produced() {
+    let out = compile(&sheet().into_model(), "general-simulator").unwrap();
+    assert!(
+        out.provenance.nets.iter().any(|n| n.net == "n_GATE_out"),
+        "{:?}",
+        out.provenance.nets
+    );
+    assert!(!out.netlist.contains("n_GATE_out"), "{}", out.netlist);
+    assert!(!out.provenance.produced.contains("V(n_GATE_out)"));
 }
 
 #[test]

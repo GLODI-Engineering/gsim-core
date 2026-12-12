@@ -2117,7 +2117,8 @@ pub fn compile_in(
 }
 
 /// Every name a measurement on `model` may read, sorted: the engine's output columns for the
-/// deck `model` compiles to. `V(<net>)` for every net but the reference, `I(<name>)` for every
+/// deck `model` compiles to. `V(<net>)` for every net but the reference that some card writes as
+/// a node (#290), `I(<name>)` for every
 /// element card whose current the engine writes (`V`, `L`, `E`, `H`, and since
 /// general-simulator 0.19.0 `R`, `C`, `D`, `I`, `G`, `F`: see
 /// [`provenance::CURRENT_LETTERS`]), and every signal block's name with the extra names its

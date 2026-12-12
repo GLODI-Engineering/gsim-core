@@ -118,9 +118,10 @@ pub struct Provenance {
     /// Every net, sorted by name.
     pub nets: Vec<NetOrigin>,
     /// Every name the engine writes a column for, which is every name a measurement may
-    /// reference (#254): `V(<net>)` for each net but the reference, `I(<name>)` for each element
-    /// card whose current the engine reports (see [`reports_current`]), and each signal block's
-    /// name with the extra names its `outputs=` declares. A device's `kind=` card, an ideal
+    /// reference (#254): `V(<net>)` for each net but the reference that some card stamps (#290),
+    /// `I(<name>)` for each element card whose current the engine reports (see
+    /// [`reports_current`]), and each signal block's name with the extra names its `outputs=`
+    /// declares. A device's `kind=` card, an ideal
     /// switch's or diode's, is no column of its own: the current is its element card's.
     ///
     /// Not serialised: the published map (L0) is unchanged, and a front end asks the
@@ -175,6 +176,7 @@ pub fn build(ctx: &CompileContext<'_>) -> Result<Provenance, CompileError> {
         nets: BTreeMap::new(),
         produced: std::collections::BTreeSet::new(),
         indicators: std::collections::BTreeSet::new(),
+        stamped: std::collections::BTreeSet::new(),
     };
     walker.scope(&ctx.top, None, "", &[], &BTreeMap::new(), &mut Vec::new())?;
     let Walker {
@@ -182,11 +184,20 @@ pub fn build(ctx: &CompileContext<'_>) -> Result<Provenance, CompileError> {
         nets,
         mut produced,
         indicators,
+        stamped,
         ..
     } = walker;
     let mut elements = elements;
     elements.sort_by(|a, b| a.element.cmp(&b.element));
-    produced.extend(nets.keys().filter(|n| *n != "0").map(|n| format!("V({n})")));
+    // Only a net some card stamps is a node of the engine's, so only that one is a column
+    // (#290). A net that joins only terminals that stamp nothing -- a `converter.sig2phys`'s
+    // `out` wired to a switch gate -- is still in the map, for the front end to find, but the
+    // engine never sees it.
+    produced.extend(
+        nets.keys()
+            .filter(|n| *n != "0" && stamped.contains(*n))
+            .map(|n| format!("V({n})")),
+    );
     Ok(Provenance {
         produced,
         indicators,
@@ -204,6 +215,9 @@ struct Walker<'a, 'm> {
     nets: BTreeMap<String, Vec<PortOrigin>>,
     produced: std::collections::BTreeSet<String>,
     indicators: std::collections::BTreeSet<String>,
+    /// The nets some emitted card writes as a node position, so the engine has a node for them
+    /// and a `V(<net>)` column (#290).
+    stamped: std::collections::BTreeSet<String>,
 }
 
 impl Walker<'_, '_> {
@@ -251,7 +265,8 @@ impl Walker<'_, '_> {
                     def: def_name.clone(),
                     port: None,
                 });
-                self.record_ports(scope, &block.id, prefix, path, boundary);
+                // An `X` card writes every boundary port as a node position.
+                self.record_ports(scope, &block.id, prefix, path, boundary, Some(&[]));
                 self.instance(
                     block.subckt_ref.as_deref().unwrap_or_default(),
                     &format!("{prefix}{name}."),
@@ -277,7 +292,7 @@ impl Walker<'_, '_> {
             if spec.structural {
                 // A ground symbol names a net and emits no card, but its port is still on a net
                 // and the front end still wants to find it.
-                self.record_ports(scope, &block.id, prefix, path, boundary);
+                self.record_ports(scope, &block.id, prefix, path, boundary, None);
                 continue;
             }
 
@@ -445,7 +460,14 @@ impl Walker<'_, '_> {
                 }
             }
 
-            self.record_ports(scope, &block.id, prefix, path, boundary);
+            self.record_ports(
+                scope,
+                &block.id,
+                prefix,
+                path,
+                boundary,
+                Some(spec.unstamped_ports),
+            );
         }
 
         // `SubcktInstance`s declared directly in a def body: an `X` card whose connections are
@@ -567,12 +589,18 @@ impl Walker<'_, '_> {
         prefix: &str,
         path: &[String],
         boundary: &BTreeMap<String, String>,
+        unstamped: Option<&[&str]>,
     ) {
         for (endpoint, net) in scope.nets.entries() {
             if endpoint.block != block_id {
                 continue;
             }
             let flattened = flatten_net(net, prefix, boundary);
+            // `unstamped` is the block's terminals that stamp nothing (`TypeSpec::
+            // unstamped_ports`); `None` is a block that emits no card at all, a ground symbol.
+            if unstamped.is_some_and(|u| !u.contains(&endpoint.port.as_str())) {
+                self.stamped.insert(flattened.clone());
+            }
             self.nets.entry(flattened).or_default().push(PortOrigin {
                 blocks: path.iter().cloned().chain([block_id.to_string()]).collect(),
                 port: endpoint.port.clone(),
