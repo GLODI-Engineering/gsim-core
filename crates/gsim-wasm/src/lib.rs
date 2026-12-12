@@ -373,8 +373,21 @@ pub fn add_block(model_json: &str, spec_json: &str) -> Result<String, JsValue> {
 }
 
 fn compile_impl(model_json: &str, target: &str) -> Result<String, Refusal> {
+    compile_in_impl(model_json, target, None)
+}
+
+fn compile_in_impl(
+    model_json: &str,
+    target: &str,
+    options_json: Option<&str>,
+) -> Result<String, Refusal> {
     let model: Model = parse_json(model_json, "model")?;
-    let out = compile::compile(&model, target).map_err(|e| Diagnostic::from_compile_error(&e))?;
+    let options: compile::CompileOptions = match options_json {
+        Some(text) => parse_json(text, "options")?,
+        None => compile::CompileOptions::default(),
+    };
+    let out = compile::compile_in(&model, target, &options)
+        .map_err(|e| Diagnostic::from_compile_error(&e))?;
     Ok(respond_json(&serde_json::json!({
         "netlist": out.netlist,
         "notes": out.notes,
@@ -408,6 +421,15 @@ fn compile_impl(model_json: &str, target: &str) -> Result<String, Refusal> {
 #[wasm_bindgen(js_name = compile)]
 pub fn compile(model_json: &str, target: &str) -> Result<String, JsValue> {
     compile_impl(model_json, target).map_err(js_refusal)
+}
+
+/// [`compile()`], with what the host knows that the document does not, as JSON:
+/// `{"build_root": {"root": "<as shown to the user>", "sheet_dir": "<the sheet's directory
+/// relative to it>"}}`. With a build root, a build plan may reach files elsewhere under that
+/// root, and is still refused outside it (#256). Same result shape as `compile`.
+#[wasm_bindgen(js_name = compileIn)]
+pub fn compile_in(model_json: &str, target: &str, options_json: &str) -> Result<String, JsValue> {
+    compile_in_impl(model_json, target, Some(options_json)).map_err(js_refusal)
 }
 
 fn measurement_to_text_impl(entry_json: &str) -> Result<String, Refusal> {

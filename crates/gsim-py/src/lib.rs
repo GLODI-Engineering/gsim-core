@@ -24,7 +24,7 @@
 //! on `contract::ValidationFailure`, and `Serialize`/`Deserialize` on `layout::Rect` — see each
 //! item's doc comment in `gsim-core` for why.
 
-use gsim_core::compile::{compile as compile_model, CompileError};
+use gsim_core::compile::{compile_in as compile_model_in, CompileError, CompileOptions};
 use gsim_core::contract::{self, ComponentContract, ContractRegistry};
 use gsim_core::diagnostic::Diagnostic;
 use gsim_core::document::{
@@ -329,10 +329,19 @@ struct CompileResult {
 /// `routing-kind-unsupported:`, `underivable-define:`, `bad-code-build:`, `bad-params:`,
 /// `bad-promotion:`),
 /// with the real underlying message following unmodified.
+///
+/// `options_json`, when given, is what the host knows that the document does not:
+/// `{"build_root": {"root": "<as shown to the user>", "sheet_dir": "<the sheet's directory
+/// relative to it>"}}` lets a build plan reach files elsewhere under that root (#256).
 #[pyfunction]
-fn compile(model_json: &str, target: &str) -> PyResult<String> {
+#[pyo3(signature = (model_json, target, options_json=None))]
+fn compile(model_json: &str, target: &str, options_json: Option<&str>) -> PyResult<String> {
     let model: Model = parse_json(model_json, "model")?;
-    let out = compile_model(&model, target).map_err(compile_err_to_py)?;
+    let options: CompileOptions = match options_json {
+        Some(text) => parse_json(text, "options")?,
+        None => CompileOptions::default(),
+    };
+    let out = compile_model_in(&model, target, &options).map_err(compile_err_to_py)?;
     to_json(&CompileResult {
         netlist: out.netlist,
         notes: out.notes,
@@ -824,7 +833,7 @@ mod tests {
             "routing.bus_creator",
             json!({"bus_type": "meas"}),
         );
-        let record = attached_record(compile(&model, "general-simulator").unwrap_err());
+        let record = attached_record(compile(&model, "general-simulator", None).unwrap_err());
         assert_eq!(record["stage"], "compile", "{record}");
         assert_eq!(record["code"], "invalid-bus-type", "{record}");
     }
@@ -857,7 +866,7 @@ mod tests {
         model = wire_up(&model, ("sel1", "out0"), ("reader", "in"), "signal");
 
         let out: Value =
-            serde_json::from_str(&compile(&model, "general-simulator").unwrap()).unwrap();
+            serde_json::from_str(&compile(&model, "general-simulator", None).unwrap()).unwrap();
         let netlist = out["netlist"].as_str().unwrap();
         let card = netlist
             .lines()
@@ -1204,7 +1213,7 @@ mod tests {
             model = conn["model"].to_string();
         }
 
-        let out = compile(&model, "general-simulator").unwrap();
+        let out = compile(&model, "general-simulator", None).unwrap();
         let netlist: Value = serde_json::from_str(&out).unwrap();
         let netlist = netlist["netlist"].as_str().unwrap();
         assert!(netlist.contains("i_max=60 on_violation=stop"), "{netlist}");
@@ -1380,7 +1389,7 @@ mod tests {
         let added: Value = serde_json::from_str(&add_block(&model, spec).unwrap()).unwrap();
         let model = added["model"].to_string();
 
-        let err = compile(&model, "general-simulator").unwrap_err();
+        let err = compile(&model, "general-simulator", None).unwrap_err();
         let record = attached_record(err);
         assert_agrees_with_fixture(&record, "compile-pid-integral-time-zero.json");
         // `where` in document terms is the whole point: this is what the editor's canvas had to
@@ -1570,7 +1579,7 @@ mod tests {
                 serde_json::from_str(&instantiate_subckt(&model, spec).unwrap()).unwrap();
             r["model"].to_string()
         };
-        let msg = err_msg(compile(&model, "general-simulator").unwrap_err());
+        let msg = err_msg(compile(&model, "general-simulator", None).unwrap_err());
         assert!(msg.starts_with("undeclared-subckt-param:"), "got: {msg}");
         assert!(msg.contains("Rw"), "got: {msg}");
         assert!(msg.contains("Rv"), "got: {msg}");
@@ -1588,7 +1597,7 @@ mod tests {
         let spec = r#"{"type":"control.pid","paradigm":"signal-flow","domain":"signal","position":[0,0],"rotation":0,"id":"pid1","params":{"kp":1.0,"ti":0.0,"td":0.0,"n":100.0,"form":"ideal"}}"#;
         let added: Value = serde_json::from_str(&add_block(&model, spec).unwrap()).unwrap();
         let model = added["model"].to_string();
-        let msg = err_msg(compile(&model, "general-simulator").unwrap_err());
+        let msg = err_msg(compile(&model, "general-simulator", None).unwrap_err());
         assert!(msg.starts_with("pid-integral-time-zero:"), "got: {msg}");
         assert!(msg.contains("'ti'"), "got: {msg}");
     }
@@ -1614,7 +1623,7 @@ mod tests {
             serde_json::from_str(&connect(&model, from, to, "signal", "{}", None).unwrap())
                 .unwrap();
         let model = conn["model"].to_string();
-        let out = compile(&model, "general-simulator");
+        let out = compile(&model, "general-simulator", None);
         assert!(out.is_ok(), "got: {}", err_msg(out.unwrap_err()));
         let netlist: Value = serde_json::from_str(&out.unwrap()).unwrap();
         let netlist = netlist["netlist"].as_str().unwrap_or_default().to_string();
@@ -1645,7 +1654,7 @@ mod tests {
                 serde_json::from_str(&add_subckt_def(&model, def).unwrap()).unwrap();
             r["model"].to_string()
         };
-        let msg = err_msg(compile(&model, "general-simulator").unwrap_err());
+        let msg = err_msg(compile(&model, "general-simulator", None).unwrap_err());
         assert!(msg.starts_with("bad-promotion:"), "got: {msg}");
         assert!(msg.contains("R9"), "got: {msg}");
     }
@@ -1689,7 +1698,7 @@ mod tests {
             model = serde_json::to_string(&v["model"]).unwrap();
         }
         let out: Value =
-            serde_json::from_str(&compile(&model, "general-simulator").unwrap()).unwrap();
+            serde_json::from_str(&compile(&model, "general-simulator", None).unwrap()).unwrap();
         assert!(
             out["netlist"].as_str().unwrap().contains("R1 0 0 1000"),
             "{out}"
@@ -1700,7 +1709,7 @@ mod tests {
     #[test]
     fn compile_unknown_target_raises_keyword_prefixed() {
         let model = new_model("m1", "M", 10).unwrap();
-        let msg = err_msg(compile(&model, "ngspice").unwrap_err());
+        let msg = err_msg(compile(&model, "ngspice", None).unwrap_err());
         assert!(msg.starts_with("unknown-target:"), "got: {msg}");
     }
 
@@ -1716,7 +1725,7 @@ mod tests {
         )
         .unwrap();
         let model = serde_json::to_string(&v["model"]).unwrap();
-        let msg = err_msg(compile(&model, "general-simulator").unwrap_err());
+        let msg = err_msg(compile(&model, "general-simulator", None).unwrap_err());
         assert!(msg.starts_with("unknown-type:"), "got: {msg}");
         assert!(msg.contains("made.up.type"), "got: {msg}");
     }

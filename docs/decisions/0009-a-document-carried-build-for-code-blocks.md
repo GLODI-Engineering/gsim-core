@@ -756,4 +756,30 @@ a surprise.
   `code_build` schema and its round trip, and the resolution with its refusals — each with its
   own issue in this record's milestone, rather than smuggled in beside it.
 
+## Amendment — a build may reach its workspace, not past it (#256)
+
+§8 refused every `..` in a build path, so a step could compile only files under the sheet's
+own directory. A common layout keeps one control library in a repository and several
+experiment folders compiling against it (`-I../../lib/src ... ../../lib/src/law.c`). That
+layout could not be written, so the library was copied into each folder, where it drifted.
+
+The concern §8 protects stands: a build description must not reach outside the tree it travels
+in. What changes is who says what that tree is. The document cannot: where a file was opened
+is not a fact about the sheet. The host can, so it supplies a **build root** on each compile:
+the root as it names it to the user (a workspace folder, a repository) and the sheet's
+directory relative to it (`compile_in` with `CompileOptions::build_root`; `compileIn` in
+`gsim-wasm`; `options_json` in `gsim-py`).
+
+- With a root, a path may climb out of the sheet's directory as long as no step of it goes
+  above the root. It is carried as written, relative to the schematic.
+- A path that would leave the root is refused, and the refusal names the root and where the
+  sheet sits in it.
+- An absolute path is refused, with or without a root.
+- With no root from the host, the rule is §8's, unchanged. Every host that has not been
+  updated keeps the old behaviour.
+
+This loosens a rule written for safety, so it is recorded here rather than only in the code.
+The host is the one that chooses the root, and it should choose one the user already trusts
+(the open workspace), not one derived from the document.
+
 [`Block::ratings`]: ../../crates/gsim-core/src/document/block.rs
