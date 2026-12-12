@@ -41,6 +41,7 @@ pub mod port;
 pub mod primitive;
 pub mod promotion;
 pub mod resolve;
+pub mod rules;
 pub mod template;
 
 /// Crate version, exposed for FFI smoke tests in `gsim-py`/`gsim-wasm`.

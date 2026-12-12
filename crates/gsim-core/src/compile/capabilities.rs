@@ -68,6 +68,10 @@ pub struct Capabilities {
     /// compiled netlist produces. Added without a schema bump: a consumer that does not read
     /// it reads the rest as before.
     pub measurements: Vec<serde_json::Map<String, serde_json::Value>>,
+    /// The rule types `simulation.rules` accepts (#261), the engine's own fourteen. Each
+    /// type's fields are the engine's to document and check; a front end offers the type and
+    /// passes the fields through. Added without a schema bump, as `measurements` was.
+    pub rule_types: Vec<String>,
 }
 
 /// What a **rating** is, as data: a datasheet limit written on the component itself rather than
@@ -591,6 +595,7 @@ pub fn capabilities() -> Capabilities {
         generator: format!("gsim-core {}", env!("CARGO_PKG_VERSION")),
         universal_types: spec::universal_types().map(str::to_string).collect(),
         measurements: crate::measurements::kinds_json(),
+        rule_types: crate::rules::TYPES.iter().map(|t| t.to_string()).collect(),
         ratings: RatingsCapability {
             fields: spec::RATING_FIELDS
                 .iter()
