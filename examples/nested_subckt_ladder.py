@@ -133,7 +133,7 @@ def build():
         assert r["def_id"] == d["id"]
         model = json.dumps(r["model"])
 
-    model = add_block(model, "gnd", "routing.ground", "physical-network", "electrical",
+    model = add_block(model, "gnd", "routing.ground", "routing", "electrical",
                       (0, 200))
     model = add_block(model, "Vin", "source.voltage.dc", "physical-network", "electrical",
                       (0, 100), {"V": VIN})

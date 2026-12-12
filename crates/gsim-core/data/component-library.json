@@ -3994,7 +3994,7 @@
         "equation_template": "hierarchy.inport",
         "state_count": 0
       },
-      "paradigm": "signal-flow",
+      "paradigm": "hierarchy",
       "domain": "signal",
       "version": 1,
       "compiles_to": "hierarchy.inport"
@@ -4088,7 +4088,7 @@
         "equation_template": "hierarchy.outport",
         "state_count": 0
       },
-      "paradigm": "signal-flow",
+      "paradigm": "hierarchy",
       "domain": "signal",
       "version": 1,
       "compiles_to": "hierarchy.outport"
@@ -7892,7 +7892,7 @@
         "equation_template": "routing.ground",
         "state_count": 0
       },
-      "paradigm": "physical-network",
+      "paradigm": "routing",
       "domain": "physical-electrical",
       "version": 1,
       "compiles_to": "routing.ground"

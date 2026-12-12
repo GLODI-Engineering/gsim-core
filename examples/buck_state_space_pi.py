@@ -103,7 +103,7 @@ def build():
     model = gsim_py.new_model("buck_ss_pi", "Buck with a state-space PI", 10)
 
     # -- power stage ----------------------------------------------------------
-    model = add(model, "gnd", "routing.ground", "physical-network", (0, 300))
+    model = add(model, "gnd", "routing.ground", "routing", (0, 300))
     model = add(model, "Vdc", "source.voltage.dc", "physical-network", (0, 150), {"V": VIN})
     model = add(model, "DSW", "ideal.switch", "physical-network", (120, 100),
                 SWITCH_PARAMS)

@@ -90,7 +90,7 @@ def build():
     # `comment_after` alone -- the two slots really are independent.
     model = add(model, "C1", "passive.capacitor", "physical-network", (120, 0), {"C": C},
                 comment_after=C_AFTER)
-    model = add(model, "gnd", "routing.ground", "physical-network", (60, 80))
+    model = add(model, "gnd", "routing.ground", "routing", (60, 80))
     # A single string carrying its own newline, in the `kind=` sub-grammar.
     model = add(model, "K1", "control.gain", "signal-flow", (0, 160), {"k": GAIN},
                 comment_before=K_BEFORE)

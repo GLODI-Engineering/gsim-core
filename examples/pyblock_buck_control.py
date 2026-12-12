@@ -146,7 +146,7 @@ def wire(model, frm, to, kind, net=None):
 def build(blocks_ref):
     model = gsim_py.new_model("pyblock_buck", "Buck with a Python controller", 10)
 
-    model = add(model, "gnd", "routing.ground", "physical-network", (0, 300))
+    model = add(model, "gnd", "routing.ground", "routing", (0, 300))
     model = add(model, "Vdc", "source.voltage.dc", "physical-network", (0, 150), {"V": VIN})
     model = add(model, "DSW", "ideal.switch", "physical-network", (120, 100),
                 SWITCH_PARAMS)

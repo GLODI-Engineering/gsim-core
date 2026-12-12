@@ -109,7 +109,7 @@ def routing(model, block_id, type_, position, tag, visibility=None):
 def power_stage_and_control(model):
     """Everything both variants share, added in the same order so emission order matches."""
     e = "physical-electrical"
-    model = add(model, "gnd", "routing.ground", "physical-network", (0, 300))
+    model = add(model, "gnd", "routing.ground", "routing", (0, 300))
     model = add(model, "Vdc", "source.voltage.dc", "physical-network", (0, 150), {"V": VDC})
     model = add(model, "DSW", "ideal.switch", "physical-network", (120, 100),
                 SWITCH_PARAMS)

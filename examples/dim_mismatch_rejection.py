@@ -173,7 +173,7 @@ def build():
                 {"domain": "voltage"})
     model = add(model, "R1", "passive.resistor", "physical-network", "electrical", (240, 80),
                 {"R": R})
-    model = add(model, "gnd", "routing.ground", "physical-network", "electrical", (240, 160))
+    model = add(model, "gnd", "routing.ground", "routing", "electrical", (240, 160))
     # Something that actually drives the resistor. The converter does not: see
     # `check_the_wire_is_accepted_and_the_circuit_is_refused` below.
     model = add(model, "Vdc", "source.voltage.dc", "physical-network", "electrical", (160, 160),
