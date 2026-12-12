@@ -221,6 +221,12 @@ fn param_from_field(field: &FieldSpec, out: &mut Vec<ParamCapability>) {
             required: false,
             form: ParamForm::Scalar,
         }),
+        FieldSpec::SampleOffset { field, param, .. } => out.push(ParamCapability {
+            param: (*param).to_string(),
+            field: (*field).to_string(),
+            required: false,
+            form: ParamForm::Scalar,
+        }),
         FieldSpec::ParamOr { field, param, .. } => out.push(ParamCapability {
             param: (*param).to_string(),
             field: (*field).to_string(),

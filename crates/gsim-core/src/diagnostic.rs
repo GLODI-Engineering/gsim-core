@@ -253,6 +253,11 @@ pub const HINTS: &[(Stage, &str, &[&str])] = &[
     (Stage::Compile, "missing-param", &["Give the block a value for '{param}'."]),
     (Stage::Compile, "not-a-bus-source", &["Drive the port from a routing.bus_creator or a routing.bus_assignment."]),
     (Stage::Compile, "pid-gain-not-a-number", &["Give '{param}' a number, or a sheet parameter that resolves to one."]),
+    (Stage::Compile, "bad-sample-offset", &[
+        "Set 'to' to 0, or give 'ts' a fixed period instead of 'variable'.",
+        "Give 'ts' a sample period for the offset to shift, or set 'to' to 0.",
+        "Set 'to' to at least 0 and less than the sample period {period}.",
+    ]),
     (Stage::Compile, "pid-integral-time-zero", &["Give 'ti' a non-zero value, or choose structure 'p' or 'pd' for a controller without an integral term."]),
     (Stage::Compile, "ref-not-an-output", &["Fan out from the driving block's own output port instead of chaining from another consumer's input."]),
     (Stage::Compile, "retired-param", &["Set '{param}' to {accepted|or}."]),
@@ -766,6 +771,27 @@ fn compile_known(e: &CompileError) -> Known {
             at_block(block),
             fields([("param", json!("ti"))]),
         ),
+        CompileError::BadSampleOffset {
+            block,
+            rule,
+            offset,
+            period,
+        } => {
+            let mut f = fields([
+                ("param", json!("to")),
+                ("rule", json!(rule)),
+                ("offset", json!(offset)),
+            ]);
+            if let Some(period) = period {
+                f.insert("period".to_string(), json!(period));
+            }
+            let hint = match *rule {
+                "variable" => 0,
+                "out-of-range" => 2,
+                _ => 1,
+            };
+            with_hint(known("bad-sample-offset", at_block(block), f), hint)
+        }
         CompileError::PidGainNotANumber {
             block,
             param,
@@ -1620,6 +1646,24 @@ mod tests {
                 declared: vec![],
             },
             CompileError::PidIntegralTimeZero { block: s("pid") },
+            CompileError::BadSampleOffset {
+                block: s("ctl"),
+                rule: "variable",
+                offset: s("1e-5"),
+                period: Some(s("variable")),
+            },
+            CompileError::BadSampleOffset {
+                block: s("ctl"),
+                rule: "no-period",
+                offset: s("1e-5"),
+                period: None,
+            },
+            CompileError::BadSampleOffset {
+                block: s("ctl"),
+                rule: "out-of-range",
+                offset: s("2e-4"),
+                period: Some(s("1e-4")),
+            },
             CompileError::PidGainNotANumber {
                 block: s("pid"),
                 param: s("kp"),

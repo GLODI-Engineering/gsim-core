@@ -1033,6 +1033,55 @@ fn emit_signal_driver(
     Ok(tokens.join(" "))
 }
 
+/// The `to=` token of a [`FieldSpec::SampleOffset`], or `None` at the engine's default of 0.
+///
+/// A number is read as the engine reads one (`measurements::text::parse_number`, the engine's
+/// suffix grammar), so `to=10u` against `ts=100u` is checked like `1e-5` against `1e-4`. A value
+/// that is not a plain number (a parameter expression) is passed through for the engine to
+/// evaluate and check.
+fn sample_offset(
+    block: &Block,
+    field: &str,
+    offset_param: &str,
+    period_param: &str,
+) -> Result<Option<String>, CompileError> {
+    let text = |v: &serde_json::Value| match v {
+        serde_json::Value::String(s) => s.trim().to_string(),
+        other => spec::render_value(other),
+    };
+    let Some(offset) = param(block, offset_param).map(text) else {
+        return Ok(None);
+    };
+    if offset.is_empty() {
+        return Ok(None);
+    }
+    let offset_value = crate::measurements::text::parse_number(&offset);
+    if offset_value == Some(0.0) {
+        return Ok(None);
+    }
+    let period = param(block, period_param)
+        .map(text)
+        .filter(|p| !p.is_empty());
+    let refuse = |rule: &'static str| CompileError::BadSampleOffset {
+        block: block.id.clone(),
+        rule,
+        offset: offset.clone(),
+        period: period.clone(),
+    };
+    match period.as_deref() {
+        None => return Err(refuse("no-period")),
+        Some("variable") => return Err(refuse("variable")),
+        Some(p) => {
+            if let (Some(o), Some(t)) = (offset_value, crate::measurements::text::parse_number(p)) {
+                if !(0.0..t).contains(&o) {
+                    return Err(refuse("out-of-range"));
+                }
+            }
+        }
+    }
+    Ok(Some(format!("{field}={offset}")))
+}
+
 /// Renders one [`FieldSpec`] into zero or one `field=value` tokens.
 ///
 /// Recursive, because [`FieldSpec::Guarded`] wraps another spec: a family whose *field set*
@@ -1102,6 +1151,15 @@ fn emit_field(
             Some(serde_json::Value::String(s)) if s.is_empty() => {}
             Some(v) => tokens.push(format!("{field}={}", spec::render_value(v))),
         },
+        FieldSpec::SampleOffset {
+            field,
+            param: p,
+            period,
+        } => {
+            if let Some(token) = sample_offset(block, field, p, period)? {
+                tokens.push(token);
+            }
+        }
         FieldSpec::ParamOr {
             field,
             param: p,

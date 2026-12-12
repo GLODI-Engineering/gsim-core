@@ -244,6 +244,16 @@ pub enum CompileError {
         param: String,
         value: String,
     },
+    /// A sample offset `to` the engine would refuse (#259): on a block whose `ts` is
+    /// `variable`, on a block with no period, or outside $0 \le t_o < T$. `rule` says which,
+    /// as `variable`, `no-period` or `out-of-range`; `period` is the period's text when the
+    /// block has one. The message is the engine's own (`parse_sample_time`).
+    BadSampleOffset {
+        block: String,
+        rule: &'static str,
+        offset: String,
+        period: Option<String>,
+    },
     /// A `kind=` variant parameter whose value has no mapped `kind=` string.
     UnknownVariant {
         block: String,
@@ -722,6 +732,34 @@ impl std::fmt::Display for CompileError {
                 f,
                 "block '{block}' is an ideal-form PID with integral time 'ti' = 0, which is an infinite integral gain (ki = kp/ti), not \"no integral action\""
             ),
+            CompileError::BadSampleOffset {
+                block,
+                rule,
+                offset,
+                period,
+            } => match (*rule, period) {
+                ("variable", _) => write!(
+                    f,
+                    "block '{block}': ts=variable is exclusive with 'freq'/'to' (the block computes its own schedule; there's no fixed period/offset to combine it with)"
+                ),
+                // The numbers as the engine prints them: parsed, then `f64`'s own `Display`.
+                ("out-of-range", Some(period)) => {
+                    let engine = |text: &str| {
+                        crate::measurements::text::parse_number(text)
+                            .map_or_else(|| text.to_string(), |v| v.to_string())
+                    };
+                    write!(
+                        f,
+                        "block '{block}': 'to' ({}) must satisfy 0 <= to < ts ({})",
+                        engine(offset),
+                        engine(period)
+                    )
+                }
+                _ => write!(
+                    f,
+                    "block '{block}': 'to' requires 'ts' or 'freq' (a phase offset has nothing to offset without a period)"
+                ),
+            },
             CompileError::PidGainNotANumber {
                 block,
                 param,
