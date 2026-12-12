@@ -20,14 +20,15 @@
 use gsim_core::compile::library::{catalog, find_component};
 use gsim_core::compile::spec::lookup;
 
-/// The six lumped elements, and nothing else. A switch or a diode appearing here again is the
-/// regression this file is for.
-const LUMPED: [&str; 6] = [
+/// The seven lumped elements, and nothing else. A switch or a diode appearing here again is the
+/// regression this file is for. The three-winding inductor (#258) is three coupled `L` cards.
+const LUMPED: [&str; 7] = [
     "passive.capacitor",
     "passive.inductor",
     "passive.inductor.coupled",
     "passive.mutual_inductor",
     "passive.resistor",
+    "passive.three_winding_inductor",
     "passive.transformer",
 ];
 
@@ -109,7 +110,7 @@ fn a_voltage_controlled_switch_is_unknown_rather_than_an_ideal_switch() {
 }
 
 #[test]
-fn passive_holds_exactly_the_six_lumped_elements() {
+fn passive_holds_exactly_the_seven_lumped_elements() {
     let catalog = catalog();
     let mut passives: Vec<&str> = catalog
         .components

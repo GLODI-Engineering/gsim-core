@@ -88,8 +88,9 @@ fn every_composite_declares_one_terminal_list_per_card_it_emits() {
     let composites = composites();
     assert_eq!(
         composites.len(),
-        3,
-        "the three composites are the transformer and the two coupled-inductor spellings: {:?}",
+        4,
+        "the four composites are the transformer, the two coupled-inductor spellings and the \
+         three-winding inductor (#258): {:?}",
         composites.iter().map(|(t, _, _)| t).collect::<Vec<_>>()
     );
     for (type_name, letters, cards) in composites {
@@ -144,10 +145,19 @@ fn a_composites_declared_terminals_are_the_ones_its_catalogue_entry_draws() {
             "{type_name} wires {wired_not_drawn:?}, which the catalogue never draws -- a node \
              appearing in the netlist from nowhere"
         );
-        assert_eq!(drawn.len(), 4, "{type_name} is a four-terminal component");
+        let terminals = if type_name == "passive.three_winding_inductor" {
+            6
+        } else {
+            4
+        };
+        assert_eq!(
+            drawn.len(),
+            terminals,
+            "{type_name} is a {terminals}-terminal component"
+        );
         checked += 1;
     }
-    assert_eq!(checked, 3, "a rule that checks nothing reports success");
+    assert_eq!(checked, 4, "a rule that checks nothing reports success");
 }
 
 #[test]
@@ -189,6 +199,23 @@ fn a_card_that_writes_no_terminals_still_gets_a_list() {
             "{type_name}: the K card writes no nodes and still occupies its place"
         );
     }
+    let (_, letters, cards) = composites()
+        .into_iter()
+        .find(|(t, _, _)| t == "passive.three_winding_inductor")
+        .expect("the three-winding inductor is a composite");
+    assert_eq!(letters, vec!["L", "L", "L", "K", "K", "K"]);
+    assert_eq!(
+        cards,
+        vec![
+            vec!["p1", "n1"],
+            vec!["p2", "n2"],
+            vec!["p3", "n3"],
+            vec![],
+            vec![],
+            vec![]
+        ],
+        "each of the three K cards writes no nodes and still occupies its place"
+    );
 }
 
 #[test]
