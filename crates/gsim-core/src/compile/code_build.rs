@@ -104,11 +104,38 @@ pub struct ResolvedCodeBuild {
     pub steps: Vec<ResolvedStep>,
 }
 
+/// Where the sheet sits inside the tree its host lets a build reach (#256).
+///
+/// A build path may not leave the schematic's own directory unless the host says what tree
+/// the project travels in: a workspace or repository root. Given one, a path may climb out of
+/// the sheet's directory (`../../lib/src/law.c`) as long as it stays under that root; it is
+/// still refused when it would leave the root, and still refused when it is absolute. The
+/// document does not carry the root -- it is a fact about where the file was opened, not about
+/// the sheet -- so the host supplies it on every compile, and a host that supplies none gets
+/// the original rule.
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Deserialize, Serialize)]
+pub struct BuildRoot {
+    /// The root as the host names it to the user, for a refusal to say what it checked
+    /// against: a workspace folder's path, a repository's name. Never read as a path here.
+    pub root: String,
+    /// The schematic's directory relative to that root, `/`-separated; empty when the sheet is
+    /// at the root itself.
+    pub sheet_dir: String,
+}
+
 /// Resolves `model.code_build`, or refuses.
 ///
 /// `Ok(None)` means the sheet carries no plan — every document written before 0009, and every
 /// sheet whose code blocks the user builds by hand.
 pub fn resolve(model: &Model) -> Result<Option<ResolvedCodeBuild>, CompileError> {
+    resolve_in(model, None)
+}
+
+/// [`resolve`], with the tree the host lets a build reach. See [`BuildRoot`].
+pub fn resolve_in(
+    model: &Model,
+    root: Option<&BuildRoot>,
+) -> Result<Option<ResolvedCodeBuild>, CompileError> {
     let plan = match &model.code_build {
         Some(plan) => plan,
         None => {
@@ -176,9 +203,9 @@ pub fn resolve(model: &Model) -> Result<Option<ResolvedCodeBuild>, CompileError>
                 ),
             });
         }
-        check_path(&lib, &format!("block '{}' lib", block.id))?;
+        check_path(root, &lib, &format!("block '{}' lib", block.id))?;
         if let Some(source) = block.source.as_deref() {
-            check_path(source, &format!("block '{}' source", block.id))?;
+            check_path(root, source, &format!("block '{}' source", block.id))?;
             if !step.sources.iter().any(|s| s == source) {
                 return Err(CompileError::BadCodeBuild {
                     at: format!("block '{}'", block.id),
@@ -251,11 +278,11 @@ pub fn resolve(model: &Model) -> Result<Option<ResolvedCodeBuild>, CompileError>
             });
         }
         for source in &step.sources {
-            check_path(source, &format!("build step '{step_id}' source"))?;
+            check_path(root, source, &format!("build step '{step_id}' source"))?;
         }
         let includes = joined(&plan.includes, &step.includes);
         for include in &includes {
-            check_path(include, &format!("build step '{step_id}' include"))?;
+            check_path(root, include, &format!("build step '{step_id}' include"))?;
         }
         let Resolved {
             defines,
@@ -607,6 +634,32 @@ fn carry(value: &Value, define: &CodeDefine) -> Result<Carried, CompileError> {
     }
 }
 
+/// Whether `path`, taken from `sheet_dir` (both relative to the root), never climbs above the
+/// root. Checked segment by segment rather than on the final result, so `../../x/../y` that
+/// passes above the root on its way is refused even if it would end inside it: a path that
+/// names a directory outside the tree depends on that directory existing.
+fn stays_under_root(sheet_dir: &str, path: &str) -> bool {
+    let mut depth: Vec<&str> = sheet_dir
+        .split(['/', '\\'])
+        .filter(|s| !s.is_empty() && *s != ".")
+        .collect();
+    if depth.contains(&"..") {
+        return false;
+    }
+    for segment in path.split(['/', '\\']) {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                if depth.pop().is_none() {
+                    return false;
+                }
+            }
+            other => depth.push(other),
+        }
+    }
+    true
+}
+
 fn is_identifier(name: &str) -> bool {
     let mut chars = name.chars();
     matches!(chars.next(), Some(c) if c.is_ascii_alphabetic() || c == '_')
@@ -617,7 +670,10 @@ fn is_identifier(name: &str) -> bool {
 /// it may not leave the sheet's own tree. Refused rather than normalised: a sheet that meant
 /// `../shared/law.c` should say so in a plan whose root the user chose, and silently rewriting
 /// it would be this crate guessing where the build will happen (0005).
-fn check_path(path: &str, at: &str) -> Result<(), CompileError> {
+///
+/// With a [`BuildRoot`] from the host, that root is the tree (#256): a `..` that stays under it
+/// is accepted and the path is carried as written, relative to the schematic.
+fn check_path(root: Option<&BuildRoot>, path: &str, at: &str) -> Result<(), CompileError> {
     let trimmed = path.trim();
     if trimmed.is_empty() {
         return Err(CompileError::BadCodeBuild {
@@ -640,6 +696,19 @@ fn check_path(path: &str, at: &str) -> Result<(), CompileError> {
         });
     }
     if trimmed.split(['/', '\\']).any(|segment| segment == "..") {
+        if let Some(root) = root {
+            if stays_under_root(&root.sheet_dir, trimmed) {
+                return Ok(());
+            }
+            return Err(CompileError::BadCodeBuild {
+                at: at.to_string(),
+                reason: format!(
+                    "'{trimmed}' climbs out of the workspace root '{}' it was checked against (the schematic is at '{}' in it), and a build may not reach outside that root",
+                    root.root,
+                    if root.sheet_dir.is_empty() { "." } else { root.sheet_dir.as_str() }
+                ),
+            });
+        }
         return Err(CompileError::BadCodeBuild {
             at: at.to_string(),
             reason: format!(

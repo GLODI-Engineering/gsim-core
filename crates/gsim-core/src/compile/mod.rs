@@ -1796,6 +1796,24 @@ pub fn compile(model: &Model, target: &str) -> Result<CompileOutput, CompileErro
     compile_with(model, target_for(target)?.as_ref())
 }
 
+/// What the host knows about where a sheet is compiled that the document does not carry.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub struct CompileOptions {
+    /// The tree a build plan may reach (#256). `None` keeps the build inside the schematic's
+    /// own directory. See [`code_build::BuildRoot`].
+    #[serde(default)]
+    pub build_root: Option<code_build::BuildRoot>,
+}
+
+/// [`compile`], with what the host knows that the document does not. See [`CompileOptions`].
+pub fn compile_in(
+    model: &Model,
+    target: &str,
+    options: &CompileOptions,
+) -> Result<CompileOutput, CompileError> {
+    compile_with_options(model, target_for(target)?.as_ref(), options)
+}
+
 /// Every name a measurement on `model` may read, sorted: the engine's output columns for the
 /// deck `model` compiles to. `V(<net>)` for every net but the reference, `I(<name>)` for the
 /// branch current of every `V`, `L`, `E` and `H` card, and every signal block's name with the
@@ -1821,6 +1839,15 @@ pub fn produced_signals(model: &Model, target: &str) -> Result<Vec<String>, Comp
 pub fn compile_with(
     model: &Model,
     target: &dyn NetlistTarget,
+) -> Result<CompileOutput, CompileError> {
+    compile_with_options(model, target, &CompileOptions::default())
+}
+
+/// [`compile_with`], with [`CompileOptions`].
+pub fn compile_with_options(
+    model: &Model,
+    target: &dyn NetlistTarget,
+    options: &CompileOptions,
 ) -> Result<CompileOutput, CompileError> {
     // §5 first, before nets or names: everything below reads parameter *values*, and a value
     // that is still `"{Rload * 2}"` is one every reader downstream would have to know how to
@@ -1893,7 +1920,7 @@ pub fn compile_with(
     // to mean there is no deck at all (`docs/decisions/0009` §1). Resolving after emission
     // would still refuse, but it would refuse holding a netlist in its hand, and the next
     // person to touch this would be one `if` away from returning it.
-    let code_build = code_build::resolve(model)?;
+    let code_build = code_build::resolve_in(model, options.build_root.as_ref())?;
     let mut out = target.emit(&ctx)?;
     // Last, because a measurement reads the finished deck: its signals are checked against
     // every name the deck produces, which provenance has just collected (#254).
