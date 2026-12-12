@@ -169,14 +169,14 @@ def build():
     model = add(model, "C1", "source.const", "signal-flow", "signal", (0, 80),
                 {"value": [1.0]})
     # The signal/physical boundary, and a resistor to ground on the far side.
-    model = add(model, "S2P", "converter.sig2phys", "converter", "electrical", (160, 80),
+    model = add(model, "S2P", "converter.sig2phys", "converter", "physical-electrical", (160, 80),
                 {"domain": "voltage"})
-    model = add(model, "R1", "passive.resistor", "physical-network", "electrical", (240, 80),
+    model = add(model, "R1", "passive.resistor", "physical-network", "physical-electrical", (240, 80),
                 {"R": R})
-    model = add(model, "gnd", "routing.ground", "routing", "electrical", (240, 160))
+    model = add(model, "gnd", "routing.ground", "routing", "physical-electrical", (240, 160))
     # Something that actually drives the resistor. The converter does not: see
     # `check_the_wire_is_accepted_and_the_circuit_is_refused` below.
-    model = add(model, "Vdc", "source.voltage.dc", "physical-network", "electrical", (160, 160),
+    model = add(model, "Vdc", "source.voltage.dc", "physical-network", "physical-electrical", (160, 160),
                 {"V": 5.0})
     return model
 

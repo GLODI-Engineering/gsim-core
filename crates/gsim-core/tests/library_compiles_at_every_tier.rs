@@ -106,7 +106,7 @@ fn compile_at_tier(
         let domain = if paradigm == Paradigm::SignalFlow {
             "signal"
         } else {
-            "electrical"
+            "physical-electrical"
         };
         b.add_block(NewBlockSpec {
             r#type: t.to_string(),

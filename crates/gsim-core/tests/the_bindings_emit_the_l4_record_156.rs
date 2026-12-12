@@ -180,7 +180,7 @@ fn a_refused_connection_produces_the_recorded_build_record() {
             .add_block(NewBlockSpec {
                 r#type: r#type.to_string(),
                 paradigm: Paradigm::SignalFlow,
-                domain: "control".to_string(),
+                domain: "signal".to_string(),
                 id: Some(id.to_string()),
                 ..Default::default()
             })
@@ -347,7 +347,7 @@ fn pid_sheet_with_an_ideal_integral_time_of_zero() -> Model {
         .add_block(NewBlockSpec {
             r#type: "signal.step".to_string(),
             paradigm: Paradigm::SignalFlow,
-            domain: "control".to_string(),
+            domain: "signal".to_string(),
             id: Some("src1".to_string()),
             params: [
                 ("t_step".to_string(), json!(1e-3)),
@@ -363,7 +363,7 @@ fn pid_sheet_with_an_ideal_integral_time_of_zero() -> Model {
         .add_block(NewBlockSpec {
             r#type: "control.pid".to_string(),
             paradigm: Paradigm::SignalFlow,
-            domain: "control".to_string(),
+            domain: "signal".to_string(),
             id: Some("pid1".to_string()),
             params,
             ..Default::default()
@@ -492,7 +492,7 @@ fn rc_measured_at_the_ground() -> Model {
         b.add_block(NewBlockSpec {
             r#type: type_name.to_string(),
             paradigm: Paradigm::PhysicalNetwork,
-            domain: "electrical".to_string(),
+            domain: "physical-electrical".to_string(),
             id: Some(id.to_string()),
             params: params.as_object().unwrap().clone(),
             ..Default::default()

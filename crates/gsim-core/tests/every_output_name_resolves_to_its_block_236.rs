@@ -21,7 +21,7 @@ fn sheet(blocks: Vec<Value>) -> Model {
 
 fn file_source(id: &str, names: &[&str]) -> Value {
     json!({
-        "id": id, "type": "source.file", "paradigm": "signal-flow", "domain": "control",
+        "id": id, "type": "source.file", "paradigm": "signal-flow", "domain": "signal",
         "fidelity": "ideal", "position": [0, 0], "rotation": 0, "mirror": "none",
         "params": {"path": "capture.csv", "output_names": names}, "ic": {}
     })

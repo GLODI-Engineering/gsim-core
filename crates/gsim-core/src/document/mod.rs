@@ -32,7 +32,7 @@ mod subckt;
 mod subsystem;
 mod wire;
 
-pub use block::{deserialize_comment, Block, BlockError, Mirror, NewBlock};
+pub use block::{deserialize_comment, Block, BlockError, Mirror, NewBlock, BLOCK_DOMAINS};
 pub use builder::{
     BuilderError, ConnectOptions, ModelBuilder, NewBlockSpec, NewSubcktInstanceSpec,
     SUBCKT_INSTANCE_TYPE,

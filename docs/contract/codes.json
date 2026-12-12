@@ -71,7 +71,8 @@
         "invalid-block": [
           "Give the block an id that starts with a letter and holds only letters, digits, '_' and '-'.",
           "Use a type name as the component library spells it: lower case, dotted, for example 'passive.resistor'.",
-          "Set the rotation to 0, 90, 180 or 270."
+          "Set the rotation to 0, 90, 180 or 270.",
+          "Set the domain to '{closest}', the closest one the format lists."
         ],
         "invalid-subckt": [
           "Give the definition an id that starts with a letter and holds only letters, digits, '_' and '-'.",

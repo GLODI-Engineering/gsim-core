@@ -616,7 +616,7 @@ mod tests {
         b.add_block(NewBlockSpec {
             r#type: t.to_string(),
             paradigm,
-            domain: "electrical".to_string(),
+            domain: "physical-electrical".to_string(),
             id: Some(id.to_string()),
             params: params.as_object().cloned().unwrap_or_default(),
             ..Default::default()

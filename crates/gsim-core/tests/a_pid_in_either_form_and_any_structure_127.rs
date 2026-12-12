@@ -38,7 +38,7 @@ fn pid_sheet(pid: &[(&str, Value)]) -> Model {
     b.add_block(NewBlockSpec {
         r#type: "signal.step".to_string(),
         paradigm: Paradigm::SignalFlow,
-        domain: "control".to_string(),
+        domain: "signal".to_string(),
         id: Some("src1".to_string()),
         params: params(&[
             ("t_step", json!(1e-3)),
@@ -55,7 +55,7 @@ fn pid_sheet(pid: &[(&str, Value)]) -> Model {
     b.add_block(NewBlockSpec {
         r#type: "control.pid".to_string(),
         paradigm: Paradigm::SignalFlow,
-        domain: "control".to_string(),
+        domain: "signal".to_string(),
         id: Some("pid1".to_string()),
         params: p,
         ..Default::default()

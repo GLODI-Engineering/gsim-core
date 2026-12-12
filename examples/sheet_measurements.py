@@ -73,10 +73,10 @@ def connect(model, a, b):
 def build():
     model = gsim_py.new_model("measured_rc", "RC low-pass with sheet measurements", 10)
     pn = "physical-network"
-    model = add(model, "Vac", "source.voltage.sin", pn, "electrical", {"VA": VA, "FREQ": F})
-    model = add(model, "R1", "passive.resistor", pn, "electrical", {"R": R})
-    model = add(model, "C1", "passive.capacitor", pn, "electrical", {"C": C})
-    model = add(model, "gnd", "routing.ground", pn, "electrical", {})
+    model = add(model, "Vac", "source.voltage.sin", pn, "physical-electrical", {"VA": VA, "FREQ": F})
+    model = add(model, "R1", "passive.resistor", pn, "physical-electrical", {"R": R})
+    model = add(model, "C1", "passive.capacitor", pn, "physical-electrical", {"C": C})
+    model = add(model, "gnd", "routing.ground", pn, "physical-electrical", {})
     model = add(model, "K", "source.const", "signal-flow", "signal", {"value": 2.0})
     model = connect(model, ("Vac", "p"), ("R1", "p"))
     model = connect(model, ("R1", "n"), ("C1", "p"))

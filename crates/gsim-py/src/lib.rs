@@ -658,12 +658,12 @@ mod tests {
     fn full_flow_new_model_add_blocks_connect_auto_arrange_save_load_round_trips() {
         let model = new_model("m1", "My Model", 10).unwrap();
 
-        let spec1 = r#"{"type":"signal.step","paradigm":"signal-flow","domain":"control","position":[0,0],"rotation":0,"id":"src1"}"#;
+        let spec1 = r#"{"type":"signal.step","paradigm":"signal-flow","domain":"signal","position":[0,0],"rotation":0,"id":"src1"}"#;
         let add1: Value = serde_json::from_str(&add_block(&model, spec1).unwrap()).unwrap();
         let model = add1["model"].to_string();
         assert_eq!(add1["block_id"], "src1");
 
-        let spec2 = r#"{"type":"control.gain","paradigm":"signal-flow","domain":"control","position":[0,0],"rotation":0,"id":"gain1"}"#;
+        let spec2 = r#"{"type":"control.gain","paradigm":"signal-flow","domain":"signal","position":[0,0],"rotation":0,"id":"gain1"}"#;
         let add2: Value = serde_json::from_str(&add_block(&model, spec2).unwrap()).unwrap();
         let model = add2["model"].to_string();
         assert_eq!(add2["block_id"], "gain1");
@@ -703,10 +703,10 @@ mod tests {
     #[test]
     fn remove_block_cascades_wire_removal() {
         let model = new_model("m1", "M", 10).unwrap();
-        let spec1 = r#"{"type":"passive.resistor","paradigm":"physical-network","domain":"electrical","position":[0,0],"rotation":0,"id":"r1"}"#;
+        let spec1 = r#"{"type":"passive.resistor","paradigm":"physical-network","domain":"physical-electrical","position":[0,0],"rotation":0,"id":"r1"}"#;
         let add1: Value = serde_json::from_str(&add_block(&model, spec1).unwrap()).unwrap();
         let model = add1["model"].to_string();
-        let spec2 = r#"{"type":"passive.capacitor","paradigm":"physical-network","domain":"electrical","position":[0,0],"rotation":0,"id":"c1"}"#;
+        let spec2 = r#"{"type":"passive.capacitor","paradigm":"physical-network","domain":"physical-electrical","position":[0,0],"rotation":0,"id":"c1"}"#;
         let add2: Value = serde_json::from_str(&add_block(&model, spec2).unwrap()).unwrap();
         let model = add2["model"].to_string();
 
@@ -727,7 +727,7 @@ mod tests {
     #[test]
     fn set_param_and_add_model_param_round_trip() {
         let model = new_model("m1", "M", 10).unwrap();
-        let spec = r#"{"type":"passive.resistor","paradigm":"physical-network","domain":"electrical","position":[0,0],"rotation":0,"id":"r1"}"#;
+        let spec = r#"{"type":"passive.resistor","paradigm":"physical-network","domain":"physical-electrical","position":[0,0],"rotation":0,"id":"r1"}"#;
         let add: Value = serde_json::from_str(&add_block(&model, spec).unwrap()).unwrap();
         let model = add["model"].to_string();
 
@@ -905,7 +905,7 @@ mod tests {
     #[test]
     fn connect_dangling_endpoint_raises_with_dangling_in_message() {
         let model = new_model("m1", "M", 10).unwrap();
-        let spec = r#"{"type":"passive.resistor","paradigm":"physical-network","domain":"electrical","position":[0,0],"rotation":0,"id":"r1"}"#;
+        let spec = r#"{"type":"passive.resistor","paradigm":"physical-network","domain":"physical-electrical","position":[0,0],"rotation":0,"id":"r1"}"#;
         let add: Value = serde_json::from_str(&add_block(&model, spec).unwrap()).unwrap();
         let model = add["model"].to_string();
 
@@ -926,10 +926,10 @@ mod tests {
     #[test]
     fn connect_cross_paradigm_raises_with_cross_paradigm_in_message() {
         let model = new_model("m1", "M", 10).unwrap();
-        let spec1 = r#"{"type":"passive.resistor","paradigm":"physical-network","domain":"electrical","position":[0,0],"rotation":0,"id":"r1"}"#;
+        let spec1 = r#"{"type":"passive.resistor","paradigm":"physical-network","domain":"physical-electrical","position":[0,0],"rotation":0,"id":"r1"}"#;
         let add1: Value = serde_json::from_str(&add_block(&model, spec1).unwrap()).unwrap();
         let model = add1["model"].to_string();
-        let spec2 = r#"{"type":"control.gain","paradigm":"signal-flow","domain":"control","position":[0,0],"rotation":0,"id":"gain1"}"#;
+        let spec2 = r#"{"type":"control.gain","paradigm":"signal-flow","domain":"signal","position":[0,0],"rotation":0,"id":"gain1"}"#;
         let add2: Value = serde_json::from_str(&add_block(&model, spec2).unwrap()).unwrap();
         let model = add2["model"].to_string();
 
@@ -954,10 +954,10 @@ mod tests {
     #[test]
     fn connect_two_different_physical_domains_raises_port_kind_mismatch() {
         let model = new_model("m1", "M", 10).unwrap();
-        let spec1 = r#"{"type":"passive.resistor","paradigm":"physical-network","domain":"electrical","position":[0,0],"rotation":0,"id":"r1"}"#;
+        let spec1 = r#"{"type":"passive.resistor","paradigm":"physical-network","domain":"physical-electrical","position":[0,0],"rotation":0,"id":"r1"}"#;
         let add1: Value = serde_json::from_str(&add_block(&model, spec1).unwrap()).unwrap();
         let model = add1["model"].to_string();
-        let spec2 = r#"{"type":"thermal.resistance","paradigm":"physical-network","domain":"thermal","position":[0,0],"rotation":0,"id":"rth"}"#;
+        let spec2 = r#"{"type":"thermal.resistance","paradigm":"physical-network","domain":"physical-thermal","position":[0,0],"rotation":0,"id":"rth"}"#;
         let add2: Value = serde_json::from_str(&add_block(&model, spec2).unwrap()).unwrap();
         let model = add2["model"].to_string();
 
@@ -982,7 +982,7 @@ mod tests {
         let mut model = new_model("m1", "M", 10).unwrap();
         for id in ["s1", "s2", "g1"] {
             let spec = format!(
-                r#"{{"type":"control.gain","paradigm":"signal-flow","domain":"control","position":[0,0],"rotation":0,"id":"{id}"}}"#
+                r#"{{"type":"control.gain","paradigm":"signal-flow","domain":"signal","position":[0,0],"rotation":0,"id":"{id}"}}"#
             );
             let add: Value = serde_json::from_str(&add_block(&model, &spec).unwrap()).unwrap();
             model = add["model"].to_string();
@@ -1167,9 +1167,9 @@ mod tests {
     fn add_block_carries_a_rating_and_compile_emits_it() {
         let mut model = new_model("m1", "M", 10).unwrap();
         for spec in [
-            r#"{"type":"source.voltage.dc","paradigm":"physical-network","domain":"electrical","position":[0,0],"rotation":0,"id":"Vin","params":{"V":10.0}}"#,
-            r#"{"type":"passive.inductor","paradigm":"physical-network","domain":"electrical","position":[0,0],"rotation":0,"id":"L1","params":{"L":3.6e-5},"ratings":{"i_max":60,"on_violation":"stop"}}"#,
-            r#"{"type":"routing.ground","paradigm":"physical-network","domain":"electrical","position":[0,0],"rotation":0,"id":"gnd"}"#,
+            r#"{"type":"source.voltage.dc","paradigm":"physical-network","domain":"physical-electrical","position":[0,0],"rotation":0,"id":"Vin","params":{"V":10.0}}"#,
+            r#"{"type":"passive.inductor","paradigm":"physical-network","domain":"physical-electrical","position":[0,0],"rotation":0,"id":"L1","params":{"L":3.6e-5},"ratings":{"i_max":60,"on_violation":"stop"}}"#,
+            r#"{"type":"routing.ground","paradigm":"physical-network","domain":"physical-electrical","position":[0,0],"rotation":0,"id":"gnd"}"#,
         ] {
             let add: Value = serde_json::from_str(&add_block(&model, spec).unwrap()).unwrap();
             model = add["model"].to_string();
@@ -1213,7 +1213,7 @@ mod tests {
     #[test]
     fn add_block_duplicate_id_raises_with_duplicate_in_message() {
         let model = new_model("m1", "M", 10).unwrap();
-        let spec = r#"{"type":"passive.resistor","paradigm":"physical-network","domain":"electrical","position":[0,0],"rotation":0,"id":"r1"}"#;
+        let spec = r#"{"type":"passive.resistor","paradigm":"physical-network","domain":"physical-electrical","position":[0,0],"rotation":0,"id":"r1"}"#;
         let add: Value = serde_json::from_str(&add_block(&model, spec).unwrap()).unwrap();
         let model = add["model"].to_string();
 
@@ -1227,7 +1227,7 @@ mod tests {
     #[test]
     fn add_block_invalid_rotation_raises() {
         let model = new_model("m1", "M", 10).unwrap();
-        let spec = r#"{"type":"passive.resistor","paradigm":"physical-network","domain":"electrical","position":[0,0],"rotation":45,"id":"r1"}"#;
+        let spec = r#"{"type":"passive.resistor","paradigm":"physical-network","domain":"physical-electrical","position":[0,0],"rotation":45,"id":"r1"}"#;
         let err = add_block(&model, spec).unwrap_err();
         Python::attach(|py| {
             let msg = err.value(py).to_string();
@@ -1376,7 +1376,7 @@ mod tests {
     #[test]
     fn a_compile_refusal_carries_the_recorded_l4_record() {
         let model = new_model("m1", "M", 10).unwrap();
-        let spec = r#"{"type":"control.pid","paradigm":"signal-flow","domain":"control","position":[0,0],"rotation":0,"id":"pid1","params":{"kp":1.0,"ti":0.0,"td":0.0,"n":100.0,"form":"ideal"}}"#;
+        let spec = r#"{"type":"control.pid","paradigm":"signal-flow","domain":"signal","position":[0,0],"rotation":0,"id":"pid1","params":{"kp":1.0,"ti":0.0,"td":0.0,"n":100.0,"form":"ideal"}}"#;
         let added: Value = serde_json::from_str(&add_block(&model, spec).unwrap()).unwrap();
         let model = added["model"].to_string();
 
@@ -1404,7 +1404,7 @@ mod tests {
         let mut model = new_model("m1", "M", 10).unwrap();
         for (id, kind) in [("src1", "signal.step"), ("sum1", "control.sum")] {
             let spec = format!(
-                r#"{{"type":"{kind}","paradigm":"signal-flow","domain":"control","position":[0,0],"rotation":0,"id":"{id}"}}"#
+                r#"{{"type":"{kind}","paradigm":"signal-flow","domain":"signal","position":[0,0],"rotation":0,"id":"{id}"}}"#
             );
             let add: Value = serde_json::from_str(&add_block(&model, &spec).unwrap()).unwrap();
             model = add["model"].to_string();
@@ -1585,7 +1585,7 @@ mod tests {
         // gsim-core#127: the ideal form compiles through ki = kp/ti, so ti = 0 is an infinite
         // integral gain. It is refused by name rather than read as "no integral action".
         let model = new_model("m1", "M", 10).unwrap();
-        let spec = r#"{"type":"control.pid","paradigm":"signal-flow","domain":"control","position":[0,0],"rotation":0,"id":"pid1","params":{"kp":1.0,"ti":0.0,"td":0.0,"n":100.0,"form":"ideal"}}"#;
+        let spec = r#"{"type":"control.pid","paradigm":"signal-flow","domain":"signal","position":[0,0],"rotation":0,"id":"pid1","params":{"kp":1.0,"ti":0.0,"td":0.0,"n":100.0,"form":"ideal"}}"#;
         let added: Value = serde_json::from_str(&add_block(&model, spec).unwrap()).unwrap();
         let model = added["model"].to_string();
         let msg = err_msg(compile(&model, "general-simulator").unwrap_err());
@@ -1602,10 +1602,10 @@ mod tests {
         // the *integrator*'s new clamp fields fall back to a literal instead) and something
         // driving its `in`.
         let model = new_model("m1", "M", 10).unwrap();
-        let step = r#"{"type":"signal.step","paradigm":"signal-flow","domain":"control","position":[0,0],"rotation":0,"id":"src1","params":{"t_step":0.001,"before":0.0,"after":1.0}}"#;
+        let step = r#"{"type":"signal.step","paradigm":"signal-flow","domain":"signal","position":[0,0],"rotation":0,"id":"src1","params":{"t_step":0.001,"before":0.0,"after":1.0}}"#;
         let added: Value = serde_json::from_str(&add_block(&model, step).unwrap()).unwrap();
         let model = added["model"].to_string();
-        let spec = r#"{"type":"control.pid","paradigm":"signal-flow","domain":"control","position":[100,0],"rotation":0,"id":"pid1","params":{"kp":1.0,"ki":1.0,"kd":0.0,"n":100.0,"clamp_lo":-10.0,"clamp_hi":10.0,"form":"parallel"}}"#;
+        let spec = r#"{"type":"control.pid","paradigm":"signal-flow","domain":"signal","position":[100,0],"rotation":0,"id":"pid1","params":{"kp":1.0,"ki":1.0,"kd":0.0,"n":100.0,"clamp_lo":-10.0,"clamp_hi":10.0,"form":"parallel"}}"#;
         let added: Value = serde_json::from_str(&add_block(&model, spec).unwrap()).unwrap();
         let model = added["model"].to_string();
         let from = r#"{"block":"src1","port":"out"}"#;
@@ -1666,11 +1666,11 @@ mod tests {
         };
         let model = r(
             &model,
-            r#"{"type":"passive.resistor","paradigm":"physical-network","domain":"electrical","position":[0,0],"rotation":0,"id":"R1","params":{"R":1000}}"#,
+            r#"{"type":"passive.resistor","paradigm":"physical-network","domain":"physical-electrical","position":[0,0],"rotation":0,"id":"R1","params":{"R":1000}}"#,
         );
         let model = r(
             &model,
-            r#"{"type":"routing.ground","paradigm":"physical-network","domain":"electrical","position":[0,0],"rotation":0,"id":"gnd"}"#,
+            r#"{"type":"routing.ground","paradigm":"physical-network","domain":"physical-electrical","position":[0,0],"rotation":0,"id":"gnd"}"#,
         );
         let mut model = model;
         for port in ["p", "n"] {
@@ -1710,7 +1710,7 @@ mod tests {
         let v: Value = serde_json::from_str(
             &add_block(
                 &model,
-                r#"{"type":"made.up.type","paradigm":"physical-network","domain":"electrical","position":[0,0],"rotation":0,"id":"z1"}"#,
+                r#"{"type":"made.up.type","paradigm":"physical-network","domain":"physical-electrical","position":[0,0],"rotation":0,"id":"z1"}"#,
             )
             .unwrap(),
         )

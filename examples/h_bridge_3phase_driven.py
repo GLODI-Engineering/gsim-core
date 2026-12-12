@@ -71,9 +71,9 @@ def build():
     model, boundary = build_stamp()
 
     # -- DC link and reference ------------------------------------------------
-    model = add(model, "gnd", "routing.ground", "routing", "electrical",
+    model = add(model, "gnd", "routing.ground", "routing", "physical-electrical",
                 (-200, DC_MINUS_Y))
-    model = add(model, "Vdc", "source.voltage.dc", "physical-network", "electrical",
+    model = add(model, "Vdc", "source.voltage.dc", "physical-network", "physical-electrical",
                 (-200, 60), {"V": 400.0})
     model = connect_elec(model, {"block": "Vdc", "port": "p"}, boundary["dc_plus"])
     model = connect_elec(model, {"block": "Vdc", "port": "n"}, {"block": "gnd", "port": "gnd"})
@@ -101,7 +101,7 @@ def build():
         # needs its own emitted name (`MOD_a_comp`); getting it wrong breaks the leg.
         for side, mod_port in (("high", "main"), ("low", "comp")):
             gate_id = f"GATE_{leg}_{side}"
-            model = add(model, gate_id, "converter.sig2phys", "converter", "electrical",
+            model = add(model, gate_id, "converter.sig2phys", "converter", "physical-electrical",
                         (i * 150 - 60, -180 if side == "high" else 220),
                         {"domain": "voltage"})
             model = wire(model, (mod_id, mod_port), (gate_id, "in"), "signal")
@@ -113,9 +113,9 @@ def build():
 
     # -- star-connected R-L load ---------------------------------------------
     for i, leg in enumerate(legs):
-        model = add(model, f"Rload{leg}", "passive.resistor", "physical-network", "electrical",
+        model = add(model, f"Rload{leg}", "passive.resistor", "physical-network", "physical-electrical",
                     (i * 150, DC_PLUS_Y + 420), {"R": 10.0})
-        model = add(model, f"Lload{leg}", "passive.inductor", "physical-network", "electrical",
+        model = add(model, f"Lload{leg}", "passive.inductor", "physical-network", "physical-electrical",
                     (i * 150, DC_PLUS_Y + 480), {"L": 2e-3})
         model = connect_elec(model, boundary[f"phase_{leg}"],
                              {"block": f"Rload{leg}", "port": "p"})

@@ -196,6 +196,7 @@ pub const HINTS: &[(Stage, &str, &[&str])] = &[
         "Give the block an id that starts with a letter and holds only letters, digits, '_' and '-'.",
         "Use a type name as the component library spells it: lower case, dotted, for example 'passive.resistor'.",
         "Set the rotation to 0, 90, 180 or 270.",
+        "Set the domain to '{closest}', the closest one the format lists.",
     ]),
     (Stage::Build, "invalid-subckt", &[
         "Give the definition an id that starts with a letter and holds only letters, digits, '_' and '-'.",
@@ -540,6 +541,10 @@ fn block_error_known(e: &BlockError) -> Known {
         BlockError::InvalidId(id) => (fields([("id", json!(id))]), 0),
         BlockError::InvalidType(type_name) => (fields([("type", json!(type_name))]), 1),
         BlockError::InvalidRotation(rotation) => (fields([("rotation", json!(rotation))]), 2),
+        BlockError::InvalidDomain { domain, closest } => (
+            fields([("domain", json!(domain)), ("closest", json!(closest))]),
+            3,
+        ),
     };
     with_hint(known("invalid-block", nowhere(), f), hint)
 }
@@ -1422,6 +1427,10 @@ mod tests {
             BuilderError::Block(BlockError::InvalidId(s("1x"))),
             BuilderError::Block(BlockError::InvalidType(s("Resistor"))),
             BuilderError::Block(BlockError::InvalidRotation(45)),
+            BuilderError::Block(BlockError::InvalidDomain {
+                domain: s("electrical"),
+                closest: "physical-electrical",
+            }),
             BuilderError::UnknownSubcktDef(s("d")),
             BuilderError::Subckt(SubcktError::InvalidDefId(s("1d"))),
             BuilderError::Subckt(SubcktError::InvalidPortKind {

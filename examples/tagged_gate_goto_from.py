@@ -68,7 +68,7 @@ SWITCH_PARAMS = {
 }
 
 
-def add(model, block_id, type_, paradigm, position, params=None, domain="electrical"):
+def add(model, block_id, type_, paradigm, position, params=None, domain="physical-electrical"):
     spec = {
         "type": type_,
         "paradigm": paradigm,

@@ -1423,7 +1423,7 @@ mod tests {
         b.add_block(NewBlockSpec {
             r#type: t.to_string(),
             paradigm,
-            domain: "electrical".to_string(),
+            domain: "physical-electrical".to_string(),
             id: Some(id.to_string()),
             params: params.as_object().cloned().unwrap_or_default(),
             ..Default::default()
@@ -1553,7 +1553,7 @@ mod tests {
         b.add_block(NewBlockSpec {
             r#type: t.to_string(),
             paradigm: Paradigm::PhysicalNetwork,
-            domain: "electrical".to_string(),
+            domain: "physical-electrical".to_string(),
             id: Some(id.to_string()),
             params: params.as_object().cloned().unwrap_or_default(),
             ratings: ratings.as_object().cloned().unwrap_or_default(),
@@ -2968,7 +2968,7 @@ mod tests {
         b.add_block(NewBlockSpec {
             r#type: t.to_string(),
             paradigm,
-            domain: "electrical".to_string(),
+            domain: "physical-electrical".to_string(),
             id: Some(id.to_string()),
             params: params.as_object().cloned().unwrap_or_default(),
             comment_before: before.iter().map(|s| (*s).to_string()).collect(),
@@ -4617,9 +4617,9 @@ mod tests {
         b.add_block(NewBlockSpec {
             r#type: "converter.sig2phys".to_string(),
             paradigm: Paradigm::Converter,
-            domain: "electrical".to_string(),
+            domain: "physical-electrical".to_string(),
             id: Some("GATE".to_string()),
-            params: json!({"domain": "electrical"})
+            params: json!({"domain": "physical-electrical"})
                 .as_object()
                 .cloned()
                 .unwrap_or_default(),

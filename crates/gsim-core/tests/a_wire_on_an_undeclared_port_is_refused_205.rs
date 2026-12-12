@@ -41,7 +41,7 @@ fn add_at(
     let domain = match paradigm {
         Paradigm::SignalFlow => "signal",
         Paradigm::SpiceSubckt => "mixed",
-        _ => "electrical",
+        _ => "physical-electrical",
     };
     let mut spec = NewBlockSpec {
         r#type: r#type.to_string(),

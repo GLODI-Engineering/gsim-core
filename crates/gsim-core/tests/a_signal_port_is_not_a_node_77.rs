@@ -105,7 +105,7 @@ fn sheet_whose_gate_wire_is_spelled_physical() -> Model {
         "Vdc",
         "source.voltage.dc",
         Paradigm::PhysicalNetwork,
-        "electrical",
+        "physical-electrical",
         params(&[("V", json!(24))]),
     );
     add(
@@ -113,7 +113,7 @@ fn sheet_whose_gate_wire_is_spelled_physical() -> Model {
         "DSW",
         "ideal.switch",
         Paradigm::PhysicalNetwork,
-        "electrical",
+        "physical-electrical",
         switch_params(),
     );
     add(
@@ -121,7 +121,7 @@ fn sheet_whose_gate_wire_is_spelled_physical() -> Model {
         "Rload",
         "passive.resistor",
         Paradigm::PhysicalNetwork,
-        "electrical",
+        "physical-electrical",
         params(&[("R", json!(5))]),
     );
     add(
@@ -129,7 +129,7 @@ fn sheet_whose_gate_wire_is_spelled_physical() -> Model {
         "gnd",
         "routing.ground",
         Paradigm::PhysicalNetwork,
-        "electrical",
+        "physical-electrical",
         Map::new(),
     );
     for (from, to) in [
@@ -160,7 +160,7 @@ fn sheet_whose_gate_wire_is_spelled_physical() -> Model {
         "GATE",
         "converter.sig2phys",
         Paradigm::Converter,
-        "electrical",
+        "physical-electrical",
         params(&[("domain", json!("voltage"))]),
     );
     b.connect(
@@ -306,7 +306,7 @@ fn a_wire_whose_endpoints_the_library_does_not_know_still_goes_by_its_own_kind()
         "R1",
         "passive.resistor",
         Paradigm::PhysicalNetwork,
-        "electrical",
+        "physical-electrical",
         params(&[("R", json!(100))]),
     );
     add(
@@ -314,7 +314,7 @@ fn a_wire_whose_endpoints_the_library_does_not_know_still_goes_by_its_own_kind()
         "gnd",
         "routing.ground",
         Paradigm::PhysicalNetwork,
-        "electrical",
+        "physical-electrical",
         Map::new(),
     );
     add(
@@ -322,7 +322,7 @@ fn a_wire_whose_endpoints_the_library_does_not_know_still_goes_by_its_own_kind()
         "Vdc",
         "source.voltage.dc",
         Paradigm::PhysicalNetwork,
-        "electrical",
+        "physical-electrical",
         params(&[("V", json!(1))]),
     );
     for (from, to) in [

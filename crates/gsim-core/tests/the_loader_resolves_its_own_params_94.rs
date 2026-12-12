@@ -29,11 +29,11 @@ fn sheet(params: serde_json::Value, r_value: serde_json::Value) -> String {
         "params": params,
         "blocks": [
           { "id": "V1", "type": "source.voltage.dc", "paradigm": "physical-network",
-            "domain": "electrical", "position": [0, 0], "params": { "V": 5 } },
+            "domain": "physical-electrical", "position": [0, 0], "params": { "V": 5 } },
           { "id": "Rload", "type": "passive.resistor", "paradigm": "physical-network",
-            "domain": "electrical", "position": [100, 0], "params": { "R": r_value } },
+            "domain": "physical-electrical", "position": [100, 0], "params": { "R": r_value } },
           { "id": "GND", "type": "routing.ground", "paradigm": "physical-network",
-            "domain": "electrical", "position": [50, 100], "params": {} }
+            "domain": "physical-electrical", "position": [50, 100], "params": {} }
         ],
         "wires": [
           { "id": "w1", "kind": "physical-electrical", "net": "n1",
@@ -202,12 +202,12 @@ fn an_initial_condition_resolves_like_a_parameter() {
         "params": [{ "name": "v0", "value": 2.5 }],
         "blocks": [
           { "id": "C1", "type": "passive.capacitor", "paradigm": "physical-network",
-            "domain": "electrical", "position": [0, 0],
+            "domain": "physical-electrical", "position": [0, 0],
             "params": { "C": 1e-6 }, "ic": { "V": "{v0 * 2}" } },
           { "id": "R1", "type": "passive.resistor", "paradigm": "physical-network",
-            "domain": "electrical", "position": [100, 0], "params": { "R": 1000 } },
+            "domain": "physical-electrical", "position": [100, 0], "params": { "R": 1000 } },
           { "id": "GND", "type": "routing.ground", "paradigm": "physical-network",
-            "domain": "electrical", "position": [50, 100], "params": {} }
+            "domain": "physical-electrical", "position": [50, 100], "params": {} }
         ],
         "wires": [
           { "id": "w1", "kind": "physical-electrical", "net": "n1",

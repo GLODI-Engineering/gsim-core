@@ -87,7 +87,7 @@ fn document_with_everything() -> &'static str {
         "id": "R1",
         "type": "passive.resistor",
         "paradigm": "physical-network",
-        "domain": "electrical",
+        "domain": "physical-electrical",
         "fidelity": "ideal",
         "position": [0, 0],
         "rotation": 90,

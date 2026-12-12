@@ -79,17 +79,17 @@ def build():
     """Blocks only -- each test below wires them itself, from this shared starting point."""
     model = gsim_py.new_model("port_kind_rejection", "Port-kind rejection", 10)
     # Electrical domain: a plain RC low-pass.
-    model = add(model, "Vin", "source.voltage.dc", "physical-network", "electrical",
+    model = add(model, "Vin", "source.voltage.dc", "physical-network", "physical-electrical",
                 (0, 0), {"V": VIN})
-    model = add(model, "R1", "passive.resistor", "physical-network", "electrical",
+    model = add(model, "R1", "passive.resistor", "physical-network", "physical-electrical",
                 (60, 0), {"R": R})
-    model = add(model, "C1", "passive.capacitor", "physical-network", "electrical",
+    model = add(model, "C1", "passive.capacitor", "physical-network", "physical-electrical",
                 (120, 0), {"C": C})
-    model = add(model, "gnd", "routing.ground", "routing", "electrical", (60, 80))
+    model = add(model, "gnd", "routing.ground", "routing", "physical-electrical", (60, 80))
     # Thermal domain: a separate branch, same document.
-    model = add(model, "Rth", "thermal.resistance", "physical-network", "thermal",
+    model = add(model, "Rth", "thermal.resistance", "physical-network", "physical-thermal",
                 (0, 200), {"R": R_TH})
-    model = add(model, "Cth", "thermal.mass", "physical-network", "thermal",
+    model = add(model, "Cth", "thermal.mass", "physical-network", "physical-thermal",
                 (80, 200), {"C": C_TH})
     # Signal-flow: two independent sources and one single-input gain.
     model = add(model, "U1", "source.const", "signal-flow", "signal", (0, 320),

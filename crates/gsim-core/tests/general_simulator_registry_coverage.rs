@@ -79,7 +79,7 @@ fn compile_one(type_name: &str, contract: &ComponentContract) -> Result<String, 
         b.add_block(NewBlockSpec {
             r#type: t.to_string(),
             paradigm,
-            domain: "electrical".to_string(),
+            domain: "physical-electrical".to_string(),
             id: Some(id.to_string()),
             params,
             ..Default::default()

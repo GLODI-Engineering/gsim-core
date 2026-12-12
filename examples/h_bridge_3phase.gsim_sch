@@ -10,7 +10,7 @@
         "id": "lega_high",
         "type": "ideal.switch",
         "paradigm": "physical-network",
-        "domain": "electrical",
+        "domain": "physical-electrical",
         "fidelity": "ideal",
         "position": [
           0,
@@ -32,7 +32,7 @@
         "id": "lega_low",
         "type": "ideal.switch",
         "paradigm": "physical-network",
-        "domain": "electrical",
+        "domain": "physical-electrical",
         "fidelity": "ideal",
         "position": [
           0,
@@ -54,7 +54,7 @@
         "id": "legb_high",
         "type": "ideal.switch",
         "paradigm": "physical-network",
-        "domain": "electrical",
+        "domain": "physical-electrical",
         "fidelity": "ideal",
         "position": [
           150,
@@ -76,7 +76,7 @@
         "id": "legb_low",
         "type": "ideal.switch",
         "paradigm": "physical-network",
-        "domain": "electrical",
+        "domain": "physical-electrical",
         "fidelity": "ideal",
         "position": [
           150,
@@ -98,7 +98,7 @@
         "id": "legc_high",
         "type": "ideal.switch",
         "paradigm": "physical-network",
-        "domain": "electrical",
+        "domain": "physical-electrical",
         "fidelity": "ideal",
         "position": [
           300,
@@ -120,7 +120,7 @@
         "id": "legc_low",
         "type": "ideal.switch",
         "paradigm": "physical-network",
-        "domain": "electrical",
+        "domain": "physical-electrical",
         "fidelity": "ideal",
         "position": [
           300,

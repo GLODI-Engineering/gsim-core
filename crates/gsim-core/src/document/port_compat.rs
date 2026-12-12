@@ -395,15 +395,23 @@ mod tests {
         ModelBuilder::new("m", "M", 10)
     }
 
+    /// A block with `domain` exactly as given, even one the format does not list: these tests
+    /// are about documents as they are found on disk, where `electrical` is a common spelling
+    /// that `add_block` now refuses to write (#267). So the block is placed with a listed domain
+    /// and then given the one under test, as loading such a document would.
     fn add(b: &mut ModelBuilder, id: &str, paradigm: Paradigm, r#type: &str, domain: &str) {
         b.add_block(NewBlockSpec {
             r#type: r#type.to_string(),
             paradigm,
-            domain: domain.to_string(),
+            domain: "mixed".to_string(),
             id: Some(id.to_string()),
             ..Default::default()
         })
         .unwrap();
+        let contracts = b.contracts().clone();
+        let mut model = std::mem::replace(b, ModelBuilder::new("m", "M", 10)).into_model();
+        model.blocks.last_mut().expect("just added").domain = domain.to_string();
+        *b = ModelBuilder::from_model(model).with_contracts(contracts);
     }
 
     fn connect(
