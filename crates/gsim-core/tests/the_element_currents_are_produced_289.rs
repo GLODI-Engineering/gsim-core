@@ -188,7 +188,7 @@ fn the_capabilities_say_which_currents_and_from_which_engine() {
     assert_eq!(currents["since_engine"], "0.19.0");
 }
 
-/// The produced currents are exactly the engine's current columns, checked against the engine when one is
+/// The produced names are exactly the engine's columns, checked against the engine when one is
 /// at hand: `GSIM_SIMULATOR=/path/to/general-simulator` (a build carrying general-simulator#291).
 /// Skipped otherwise, and says so rather than passing quietly.
 #[test]
@@ -214,22 +214,13 @@ fn the_produced_names_are_the_engines_columns() {
         String::from_utf8_lossy(&run.stderr)
     );
     let stdout = String::from_utf8_lossy(&run.stdout);
-    // Only the currents are compared: the node voltages carry #290 (a gate net no card stamps
-    // is listed but has no column), which is not this issue's.
-    let currents = |names: &mut dyn Iterator<Item = &str>| -> std::collections::BTreeSet<String> {
-        names
-            .filter(|n| n.starts_with("I("))
-            .map(str::to_string)
-            .collect()
-    };
-    let columns = currents(
-        &mut stdout
-            .lines()
-            .next()
-            .expect("a header line")
-            .split(',')
-            .skip(1),
-    );
-    let produced = currents(&mut out.provenance.produced.iter().map(String::as_str));
-    assert_eq!(columns, produced, "\n{}", out.netlist);
+    let columns: std::collections::BTreeSet<String> = stdout
+        .lines()
+        .next()
+        .expect("a header line")
+        .split(',')
+        .skip(1)
+        .map(str::to_string)
+        .collect();
+    assert_eq!(columns, out.provenance.produced, "\n{}", out.netlist);
 }
