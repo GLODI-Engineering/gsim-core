@@ -201,7 +201,8 @@ fn default_subckt_domain(def: &SubcktDef) -> String {
     kinds.sort_unstable();
     kinds.dedup();
     match kinds.as_slice() {
-        [one] => one.strip_prefix("physical-").unwrap_or(one).to_string(),
+        // The kind itself: a domain is a `PortKind`, and `electrical` is not one (#267).
+        [one] => one.to_string(),
         _ => "mixed".to_string(),
     }
 }
@@ -712,7 +713,7 @@ mod tests {
             .add_block(NewBlockSpec {
                 r#type: r#type.to_string(),
                 paradigm,
-                domain: "electrical".to_string(),
+                domain: "physical-electrical".to_string(),
                 id: Some(id.to_string()),
                 ..Default::default()
             })
@@ -726,7 +727,7 @@ mod tests {
         let err = b.add_block(NewBlockSpec {
             r#type: "passive.resistor".to_string(),
             paradigm: Paradigm::PhysicalNetwork,
-            domain: "electrical".to_string(),
+            domain: "physical-electrical".to_string(),
             id: Some("r1".to_string()),
             ..Default::default()
         });
@@ -746,7 +747,7 @@ mod tests {
             .add_block(NewBlockSpec {
                 r#type: "passive.capacitor".to_string(),
                 paradigm: Paradigm::PhysicalNetwork,
-                domain: "electrical".to_string(),
+                domain: "physical-electrical".to_string(),
                 ..Default::default()
             })
             .unwrap();
@@ -972,8 +973,9 @@ mod tests {
         assert_eq!(block.r#type, SUBCKT_INSTANCE_TYPE);
         assert_eq!(block.paradigm, Paradigm::SpiceSubckt);
         assert_eq!(block.subckt_ref.as_deref(), Some("leaf"));
-        // All ports physical-electrical -> domain collapses to "electrical".
-        assert_eq!(block.domain, "electrical");
+        // All ports physical-electrical -> that kind is the domain (#267: no longer shortened
+        // to "electrical", which the format does not list).
+        assert_eq!(block.domain, "physical-electrical");
         assert_eq!(block.position, (10, 20));
     }
 

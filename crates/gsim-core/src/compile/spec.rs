@@ -2684,7 +2684,7 @@ mod tests {
                 id: "b".to_string(),
                 r#type: "control.product".to_string(),
                 paradigm: crate::document::Paradigm::SignalFlow,
-                domain: "electrical".to_string(),
+                domain: "physical-electrical".to_string(),
                 fidelity: None,
                 position: (0, 0),
                 rotation: 0,

@@ -19,7 +19,7 @@ fn add(b: &mut ModelBuilder, id: &str, r#type: &str, params: Map<String, Value>)
     b.add_block(NewBlockSpec {
         r#type: r#type.to_string(),
         paradigm: Paradigm::PhysicalNetwork,
-        domain: "electrical".to_string(),
+        domain: "physical-electrical".to_string(),
         id: Some(id.to_string()),
         params,
         ..Default::default()

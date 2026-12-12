@@ -1034,7 +1034,7 @@ mod tests {
         let model_json = new_model("m1", "My Model", 10);
 
         let spec1 = json!({
-            "type": "signal.step", "paradigm": "signal-flow", "domain": "control",
+            "type": "signal.step", "paradigm": "signal-flow", "domain": "signal",
             "position": [0, 0], "rotation": 0, "id": "src1"
         })
         .to_string();
@@ -1044,7 +1044,7 @@ mod tests {
         let model_json = r1v["model"].to_string();
 
         let spec2 = json!({
-            "type": "control.gain", "paradigm": "signal-flow", "domain": "control",
+            "type": "control.gain", "paradigm": "signal-flow", "domain": "signal",
             "position": [100, 0], "rotation": 0, "id": "gain1"
         })
         .to_string();
@@ -1075,7 +1075,7 @@ mod tests {
     fn add_block_rejects_duplicate_id() {
         let model_json = new_model("m1", "M", 10);
         let spec = json!({
-            "type": "passive.resistor", "paradigm": "physical-network", "domain": "electrical",
+            "type": "passive.resistor", "paradigm": "physical-network", "domain": "physical-electrical",
             "position": [0, 0], "rotation": 0, "id": "r1"
         })
         .to_string();
@@ -1089,7 +1089,7 @@ mod tests {
     fn add_block_rejects_invalid_rotation() {
         let model_json = new_model("m1", "M", 10);
         let spec = json!({
-            "type": "passive.resistor", "paradigm": "physical-network", "domain": "electrical",
+            "type": "passive.resistor", "paradigm": "physical-network", "domain": "physical-electrical",
             "position": [0, 0], "rotation": 45
         })
         .to_string();
@@ -1101,7 +1101,7 @@ mod tests {
     fn remove_block_cascades_wire_deletion() {
         let model_json = new_model("m1", "M", 10);
         let spec1 = json!({
-            "type": "passive.resistor", "paradigm": "physical-network", "domain": "electrical",
+            "type": "passive.resistor", "paradigm": "physical-network", "domain": "physical-electrical",
             "position": [0, 0], "rotation": 0, "id": "r1"
         })
         .to_string();
@@ -1110,7 +1110,7 @@ mod tests {
                 ["model"]
                 .to_string();
         let spec2 = json!({
-            "type": "passive.capacitor", "paradigm": "physical-network", "domain": "electrical",
+            "type": "passive.capacitor", "paradigm": "physical-network", "domain": "physical-electrical",
             "position": [100, 0], "rotation": 0, "id": "c1"
         })
         .to_string();
@@ -1307,7 +1307,7 @@ mod tests {
     fn connect_rejects_dangling_endpoint() {
         let model_json = new_model("m1", "M", 10);
         let spec = json!({
-            "type": "passive.resistor", "paradigm": "physical-network", "domain": "electrical",
+            "type": "passive.resistor", "paradigm": "physical-network", "domain": "physical-electrical",
             "position": [0, 0], "rotation": 0, "id": "r1"
         })
         .to_string();
@@ -1327,7 +1327,7 @@ mod tests {
     fn connect_rejects_cross_paradigm_with_clear_message() {
         let model_json = new_model("m1", "M", 10);
         let spec1 = json!({
-            "type": "passive.resistor", "paradigm": "physical-network", "domain": "electrical",
+            "type": "passive.resistor", "paradigm": "physical-network", "domain": "physical-electrical",
             "position": [0, 0], "rotation": 0, "id": "r1"
         })
         .to_string();
@@ -1336,7 +1336,7 @@ mod tests {
                 ["model"]
                 .to_string();
         let spec2 = json!({
-            "type": "control.gain", "paradigm": "signal-flow", "domain": "control",
+            "type": "control.gain", "paradigm": "signal-flow", "domain": "signal",
             "position": [100, 0], "rotation": 0, "id": "gain1"
         })
         .to_string();
@@ -1419,7 +1419,7 @@ mod tests {
     fn connect_rejects_duplicate_wire_id() {
         let model_json = new_model("m1", "M", 10);
         let spec1 = json!({
-            "type": "passive.resistor", "paradigm": "physical-network", "domain": "electrical",
+            "type": "passive.resistor", "paradigm": "physical-network", "domain": "physical-electrical",
             "position": [0, 0], "rotation": 0, "id": "r1"
         })
         .to_string();
@@ -1428,7 +1428,7 @@ mod tests {
                 ["model"]
                 .to_string();
         let spec2 = json!({
-            "type": "passive.capacitor", "paradigm": "physical-network", "domain": "electrical",
+            "type": "passive.capacitor", "paradigm": "physical-network", "domain": "physical-electrical",
             "position": [100, 0], "rotation": 0, "id": "c1"
         })
         .to_string();
@@ -1523,7 +1523,7 @@ mod tests {
     fn auto_arrange_defaults_missing_bbox_to_zero() {
         let model_json = new_model("m1", "M", 10);
         let spec = json!({
-            "type": "signal.step", "paradigm": "signal-flow", "domain": "control",
+            "type": "signal.step", "paradigm": "signal-flow", "domain": "signal",
             "position": [5, 5], "rotation": 0, "id": "src1"
         })
         .to_string();
@@ -1659,11 +1659,11 @@ mod tests {
         };
         let model = step(
             &model,
-            r#"{"type":"passive.resistor","paradigm":"physical-network","domain":"electrical","position":[0,0],"rotation":0,"id":"R1","params":{"R":1000}}"#,
+            r#"{"type":"passive.resistor","paradigm":"physical-network","domain":"physical-electrical","position":[0,0],"rotation":0,"id":"R1","params":{"R":1000}}"#,
         );
         let model = step(
             &model,
-            r#"{"type":"routing.ground","paradigm":"physical-network","domain":"electrical","position":[0,0],"rotation":0,"id":"gnd"}"#,
+            r#"{"type":"routing.ground","paradigm":"physical-network","domain":"physical-electrical","position":[0,0],"rotation":0,"id":"gnd"}"#,
         );
         let mut model = model;
         for port in ["p", "n"] {
@@ -1709,7 +1709,7 @@ mod tests {
     fn a_refused_compile_hands_back_the_recorded_l4_record() {
         let model = new_model("m1", "M", 10);
         let spec = json!({
-            "type": "control.pid", "paradigm": "signal-flow", "domain": "control",
+            "type": "control.pid", "paradigm": "signal-flow", "domain": "signal",
             "position": [0, 0], "rotation": 0, "id": "pid1",
             "params": {"kp": 1.0, "ti": 0.0, "td": 0.0, "n": 100.0, "form": "ideal"}
         })
@@ -1747,7 +1747,7 @@ mod tests {
         let mut model = new_model("m1", "M", 10);
         for (id, kind) in [("src1", "signal.step"), ("sum1", "control.sum")] {
             let spec = json!({
-                "type": kind, "paradigm": "signal-flow", "domain": "control",
+                "type": kind, "paradigm": "signal-flow", "domain": "signal",
                 "position": [0, 0], "rotation": 0, "id": id
             })
             .to_string();

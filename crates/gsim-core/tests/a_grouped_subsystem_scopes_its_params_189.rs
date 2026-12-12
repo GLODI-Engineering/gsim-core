@@ -279,9 +279,9 @@ fn def(id: &str, r: f64) -> Value {
                   { "id": "b", "kind": "physical-electrical" }],
         "blocks": [
             { "id": format!("{id}_bd"), "type": "spice-subckt.boundary",
-              "paradigm": "spice-subckt", "domain": "electrical", "position": [0, 0] },
+              "paradigm": "spice-subckt", "domain": "physical-electrical", "position": [0, 0] },
             { "id": format!("{id}_R"), "type": "passive.resistor", "paradigm": "physical-network",
-              "domain": "electrical", "position": [0, 0], "params": { "R": r } }
+              "domain": "physical-electrical", "position": [0, 0], "params": { "R": r } }
         ],
         "wires": [
             { "id": format!("{id}_w1"), "kind": "physical-electrical", "net": null,
@@ -305,11 +305,11 @@ fn a_body_subckt_def_is_hoisted_and_can_be_instantiated() {
     let blocks = body(&mut model, "sub1")["blocks"].as_array_mut().unwrap();
     for b in [
         json!({ "id": "vin", "type": "source.voltage.dc", "paradigm": "physical-network",
-                "domain": "electrical", "position": [0, 0], "params": { "V": 5 } }),
+                "domain": "physical-electrical", "position": [0, 0], "params": { "V": 5 } }),
         json!({ "id": "gnd", "type": "routing.ground", "paradigm": "physical-network",
-                "domain": "electrical", "position": [0, 0] }),
+                "domain": "physical-electrical", "position": [0, 0] }),
         json!({ "id": "X1", "type": "spice-subckt.instance", "paradigm": "spice-subckt",
-                "domain": "electrical", "position": [0, 0], "subckt_ref": "rpart" }),
+                "domain": "physical-electrical", "position": [0, 0], "subckt_ref": "rpart" }),
     ] {
         blocks.push(b);
     }

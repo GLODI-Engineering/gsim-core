@@ -74,9 +74,9 @@ def section_def():
     """One ladder section: `a --[R]-- b`, `b --[C]-- g`."""
     body = gsim_py.new_model("__section_body", "section", GRID)
     body = add_block(body, "section", BOUNDARY_TYPE, "spice-subckt", "mixed", (0, 0))
-    body = add_block(body, "Rs", "passive.resistor", "physical-network", "electrical",
+    body = add_block(body, "Rs", "passive.resistor", "physical-network", "physical-electrical",
                      (40, 0), {"R": RSEC})
-    body = add_block(body, "Cs", "passive.capacitor", "physical-network", "electrical",
+    body = add_block(body, "Cs", "passive.capacitor", "physical-network", "physical-electrical",
                      (80, 40), {"C": CSEC})
     body = elec(body, ("section", "a"), ("Rs", "p"))
     body = elec(body, ("Rs", "n"), ("section", "b"))
@@ -133,11 +133,11 @@ def build():
         assert r["def_id"] == d["id"]
         model = json.dumps(r["model"])
 
-    model = add_block(model, "gnd", "routing.ground", "routing", "electrical",
+    model = add_block(model, "gnd", "routing.ground", "routing", "physical-electrical",
                       (0, 200))
-    model = add_block(model, "Vin", "source.voltage.dc", "physical-network", "electrical",
+    model = add_block(model, "Vin", "source.voltage.dc", "physical-network", "physical-electrical",
                       (0, 100), {"V": VIN})
-    model = add_block(model, "Rload", "passive.resistor", "physical-network", "electrical",
+    model = add_block(model, "Rload", "passive.resistor", "physical-network", "physical-electrical",
                       (400, 100), {"R": RLOAD})
     model = instantiate(model, "stage", "X1", (120, 60))
     model = instantiate(model, "stage", "X2", (260, 60))

@@ -63,6 +63,61 @@ pub enum BlockError {
     InvalidId(String),
     InvalidType(String),
     InvalidRotation(i64),
+    /// A domain the `.gsim_sch` schema's `PortKind` does not list (#267), with the listed one
+    /// closest to it.
+    InvalidDomain {
+        domain: String,
+        closest: &'static str,
+    },
+}
+
+/// Every value a block's `domain` may take: the `.gsim_sch` schema's `PortKind` enum, in its
+/// order. `tests/every_catalogue_type_is_a_valid_block_262.rs` holds this list to the copied
+/// schema.
+pub const BLOCK_DOMAINS: [&str; 12] = [
+    "signal",
+    "signal-bus",
+    "function-call",
+    "physical-electrical",
+    "physical-translational",
+    "physical-rotational",
+    "physical-thermal",
+    "physical-signal",
+    "mixed",
+    "reserved.physical-magnetic",
+    "reserved.physical-hydraulic",
+    "reserved.physical-fluid",
+];
+
+/// The listed domain closest to `domain`: one that contains it, `electrical` in
+/// `physical-electrical`, else the nearest by edit distance.
+fn closest_domain(domain: &str) -> &'static str {
+    let lower = domain.to_ascii_lowercase();
+    if let Some(d) = BLOCK_DOMAINS
+        .iter()
+        .find(|d| !lower.is_empty() && d.contains(lower.as_str()))
+    {
+        return d;
+    }
+    BLOCK_DOMAINS
+        .iter()
+        .min_by_key(|d| edit_distance(&lower, d))
+        .expect("the list is not empty")
+}
+
+fn edit_distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut prev = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let cur = row[j + 1];
+            row[j + 1] = (prev + usize::from(ca != *cb)).min(row[j] + 1).min(cur + 1);
+            prev = cur;
+        }
+    }
+    row[b.len()]
 }
 
 impl std::fmt::Display for BlockError {
@@ -73,6 +128,11 @@ impl std::fmt::Display for BlockError {
             BlockError::InvalidRotation(r) => {
                 write!(f, "invalid rotation {r} (must be one of 0, 90, 180, 270)")
             }
+            BlockError::InvalidDomain { domain, .. } => write!(
+                f,
+                "invalid block domain '{domain}': the .gsim_sch format lists {}",
+                BLOCK_DOMAINS.join(", ")
+            ),
         }
     }
 }
@@ -224,6 +284,14 @@ impl Block {
         if !VALID_ROTATIONS.contains(&spec.rotation) {
             return Err(BlockError::InvalidRotation(spec.rotation));
         }
+        // A document opened from disk is not checked here, only a block being made: a sheet
+        // saved before #267 still opens, and the compiler reads either spelling.
+        if !BLOCK_DOMAINS.contains(&spec.domain.as_str()) {
+            return Err(BlockError::InvalidDomain {
+                closest: closest_domain(&spec.domain),
+                domain: spec.domain,
+            });
+        }
         Ok(Block {
             id: spec.id,
             r#type: spec.r#type,
@@ -257,7 +325,7 @@ mod tests {
             id: id.to_string(),
             r#type: r#type.to_string(),
             paradigm: Paradigm::PhysicalNetwork,
-            domain: "electrical".to_string(),
+            domain: "physical-electrical".to_string(),
             fidelity: None,
             position: (0, 0),
             rotation: 0,
@@ -299,7 +367,7 @@ mod tests {
     #[test]
     fn a_comment_slot_accepts_either_a_string_or_a_list_and_defaults_to_empty() {
         let base = r#"{"id":"R1","type":"passive.resistor","paradigm":"physical-network",
-                       "domain":"electrical","position":[0,0]"#;
+                       "domain":"physical-electrical","position":[0,0]"#;
         let plain: Block = serde_json::from_str(&format!("{base}}}")).unwrap();
         assert!(plain.comment_before.is_empty() && plain.comment_after.is_empty());
 

@@ -42,7 +42,7 @@ def add_switch(model_json: str, block_id: str, position: tuple[int, int]) -> str
     spec = {
         "type": "ideal.switch",
         "paradigm": "physical-network",
-        "domain": "electrical",
+        "domain": "physical-electrical",
         "position": list(position),
         "rotation": 0,
         "id": block_id,

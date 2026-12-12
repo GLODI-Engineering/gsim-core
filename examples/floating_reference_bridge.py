@@ -48,7 +48,7 @@ def add(model, block_id, type_, position, params=None):
     spec = {
         "type": type_,
         "paradigm": "physical-network",
-        "domain": "electrical",
+        "domain": "physical-electrical",
         "position": list(position),
         "rotation": 0,
         "id": block_id,

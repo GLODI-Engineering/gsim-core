@@ -236,7 +236,7 @@ fn vcvs_netlist() -> String {
         b.add_block(NewBlockSpec {
             r#type: ty.to_string(),
             paradigm: Paradigm::PhysicalNetwork,
-            domain: "electrical".to_string(),
+            domain: "physical-electrical".to_string(),
             id: Some(id.to_string()),
             params,
             ..Default::default()

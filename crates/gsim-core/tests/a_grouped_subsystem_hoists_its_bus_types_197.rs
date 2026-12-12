@@ -393,9 +393,9 @@ fn def_holding_a_group(members: &[&str]) -> Value {
                   { "id": "b", "kind": "physical-electrical" }],
         "blocks": [
             { "id": "rpart_bd", "type": "spice-subckt.boundary",
-              "paradigm": "spice-subckt", "domain": "electrical", "position": [0, 0] },
+              "paradigm": "spice-subckt", "domain": "physical-electrical", "position": [0, 0] },
             { "id": "rpart_R", "type": "passive.resistor", "paradigm": "physical-network",
-              "domain": "electrical", "position": [0, 0], "params": { "R": 100.0 } },
+              "domain": "physical-electrical", "position": [0, 0], "params": { "R": 100.0 } },
             group
         ],
         "wires": [

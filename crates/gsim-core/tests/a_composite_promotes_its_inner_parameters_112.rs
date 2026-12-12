@@ -72,7 +72,7 @@ fn add(b: &mut ModelBuilder, id: &str, r#type: &str, p: Map<String, Value>) {
         domain: if r#type == SUBCKT_BOUNDARY_TYPE {
             "mixed".to_string()
         } else {
-            "electrical".to_string()
+            "physical-electrical".to_string()
         },
         id: Some(id.to_string()),
         params: p,

@@ -86,7 +86,7 @@ def rpart_def():
     """
     body = gsim_py.new_model("__rpart_body", "rpart", GRID)
     body = add_block(body, "rpart", BOUNDARY_TYPE, "spice-subckt", "mixed", (0, 0))
-    body = add_block(body, "R", "passive.resistor", "physical-network", "electrical",
+    body = add_block(body, "R", "passive.resistor", "physical-network", "physical-electrical",
                      (40, 0), {"R": "{Rv}"})
     body = elec(body, ("rpart", "p"), ("R", "p"))
     body = elec(body, ("R", "n"), ("rpart", "n"))
@@ -126,9 +126,9 @@ def build():
     assert r["def_id"] == "rpart"
     model = json.dumps(r["model"])
 
-    model = add_block(model, "gnd", "routing.ground", "routing", "electrical",
+    model = add_block(model, "gnd", "routing.ground", "routing", "physical-electrical",
                       (0, 200))
-    model = add_block(model, "Vin", "source.voltage.dc", "physical-network", "electrical",
+    model = add_block(model, "Vin", "source.voltage.dc", "physical-network", "physical-electrical",
                       (0, 100), {"V": VIN})
     model = instantiate(model, "rpart", "X1", (120, 60), {"Rv": R_X1})
     model = instantiate(model, "rpart", "X2", (260, 60), {"Rv": R_X2})

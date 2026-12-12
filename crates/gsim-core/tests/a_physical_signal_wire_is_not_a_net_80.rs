@@ -71,7 +71,7 @@ fn sheet_with_a_physical_signal_wire() -> Model {
         "vin",
         "source.voltage.dc",
         Paradigm::PhysicalNetwork,
-        "electrical",
+        "physical-electrical",
         params(&[("V", json!(5))]),
     );
     add(
@@ -79,7 +79,7 @@ fn sheet_with_a_physical_signal_wire() -> Model {
         "rload",
         "passive.resistor",
         Paradigm::PhysicalNetwork,
-        "electrical",
+        "physical-electrical",
         params(&[("R", json!(1000))]),
     );
     add(
@@ -87,7 +87,7 @@ fn sheet_with_a_physical_signal_wire() -> Model {
         "gnd",
         "routing.ground",
         Paradigm::PhysicalNetwork,
-        "electrical",
+        "physical-electrical",
         Map::new(),
     );
     b.connect(
@@ -120,7 +120,7 @@ fn sheet_with_a_physical_signal_wire() -> Model {
         "s2p",
         "converter.sig2phys",
         Paradigm::Converter,
-        "electrical",
+        "physical-electrical",
         params(&[("domain", json!("voltage"))]),
     );
     add(
@@ -243,9 +243,9 @@ const DOC_WITH_A_CAUSAL_SUBCKT_PORT: &str = r#"{
     ],
     "blocks": [
       { "id": "leaf", "type": "spice-subckt.boundary", "paradigm": "spice-subckt",
-        "domain": "electrical", "position": [0, 0] },
+        "domain": "physical-electrical", "position": [0, 0] },
       { "id": "Rin", "type": "passive.resistor", "paradigm": "physical-network",
-        "domain": "electrical", "position": [0, 0], "params": { "R": 100 } }
+        "domain": "physical-electrical", "position": [0, 0], "params": { "R": 100 } }
     ],
     "wires": [
       { "id": "wi", "from": { "block": "leaf", "port": "a" }, "to": { "block": "Rin", "port": "p" },
@@ -256,13 +256,13 @@ const DOC_WITH_A_CAUSAL_SUBCKT_PORT: &str = r#"{
   }],
   "blocks": [
     { "id": "vin", "type": "source.voltage.dc", "paradigm": "physical-network",
-      "domain": "electrical", "position": [0, 0], "params": { "V": 5 } },
+      "domain": "physical-electrical", "position": [0, 0], "params": { "V": 5 } },
     { "id": "gnd", "type": "routing.ground", "paradigm": "physical-network",
-      "domain": "electrical", "position": [0, 0] },
+      "domain": "physical-electrical", "position": [0, 0] },
     { "id": "step", "type": "signal.step", "paradigm": "signal-flow", "domain": "signal",
       "position": [0, 0], "params": { "before": 0, "after": 1, "t_step": 0.001 } },
     { "id": "X1", "type": "spice-subckt.instance", "paradigm": "spice-subckt",
-      "domain": "electrical", "position": [0, 0], "subckt_ref": "leaf" }
+      "domain": "physical-electrical", "position": [0, 0], "subckt_ref": "leaf" }
   ],
   "wires": [
     { "id": "w1", "from": { "block": "vin", "port": "p" }, "to": { "block": "X1", "port": "a" },

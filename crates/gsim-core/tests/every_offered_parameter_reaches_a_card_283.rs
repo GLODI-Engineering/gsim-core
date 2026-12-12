@@ -61,8 +61,8 @@ fn params(pairs: &[(&str, Value)]) -> Map<String, Value> {
 
 fn add(b: &mut ModelBuilder, id: &str, r#type: &str, paradigm: Paradigm, p: Map<String, Value>) {
     let domain = match paradigm {
-        Paradigm::PhysicalNetwork => "electrical",
-        _ => "control",
+        Paradigm::PhysicalNetwork => "physical-electrical",
+        _ => "signal",
     };
     b.add_block(NewBlockSpec {
         r#type: r#type.to_string(),
@@ -168,7 +168,7 @@ fn the_initial_condition_follows_the_value_and_precedes_the_ratings() {
     b.add_block(NewBlockSpec {
         r#type: "passive.capacitor".to_string(),
         paradigm: Paradigm::PhysicalNetwork,
-        domain: "electrical".to_string(),
+        domain: "physical-electrical".to_string(),
         id: Some("C1".to_string()),
         params: params(&[("C", json!(1e-6)), ("IC", json!(400))]),
         ratings: params(&[("v_max", json!(450))]),

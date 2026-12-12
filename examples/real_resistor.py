@@ -102,11 +102,11 @@ def real_resistor_def():
     """
     body = gsim_py.new_model("__rreal_body", "rreal", GRID)
     body = add_block(body, "rreal", BOUNDARY_TYPE, "spice-subckt", "mixed", (0, 0))
-    body = add_block(body, "R1", "passive.resistor", "physical-network", "electrical",
+    body = add_block(body, "R1", "passive.resistor", "physical-network", "physical-electrical",
                      (40, 0), {"R": R_DEFAULT})
-    body = add_block(body, "L1", "passive.inductor", "physical-network", "electrical",
+    body = add_block(body, "L1", "passive.inductor", "physical-network", "physical-electrical",
                      (80, 0), {"L": L_DEFAULT})
-    body = add_block(body, "C1", "passive.capacitor", "physical-network", "electrical",
+    body = add_block(body, "C1", "passive.capacitor", "physical-network", "physical-electrical",
                      (60, 60), {"C": C_DEFAULT})
     body = elec(body, ("rreal", "p"), ("R1", "p"))
     body = elec(body, ("R1", "n"), ("L1", "p"), net="mid")
@@ -147,8 +147,8 @@ def build():
     assert r["def_id"] == "rreal"
     model = json.dumps(r["model"])
 
-    model = add_block(model, "gnd", "routing.ground", "routing", "electrical", (0, 200))
-    model = add_block(model, "Vin", "source.voltage.dc", "physical-network", "electrical",
+    model = add_block(model, "gnd", "routing.ground", "routing", "physical-electrical", (0, 200))
+    model = add_block(model, "Vin", "source.voltage.dc", "physical-network", "physical-electrical",
                       (0, 100), {"V": VIN})
     model = instantiate(model, "rreal", "X1", (120, 60), {"R": R_X1, "L": L_BOTH})
     model = instantiate(model, "rreal", "X2", (260, 60), {"R": R_X2, "L": L_BOTH})

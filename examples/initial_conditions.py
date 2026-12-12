@@ -94,30 +94,30 @@ def wire(model, a, b, kind, net=None):
 
 def build():
     model = gsim_py.new_model("initial_conditions", "Initial conditions that are carried", GRID)
-    model = add_block(model, "gnd", "routing.ground", "routing", "electrical", (0, 300))
+    model = add_block(model, "gnd", "routing.ground", "routing", "physical-electrical", (0, 300))
 
     # A charged capacitor discharging through a resistor.
-    model = add_block(model, "C1", "passive.capacitor", "physical-network", "electrical",
+    model = add_block(model, "C1", "passive.capacitor", "physical-network", "physical-electrical",
                       (0, 0), {"C": C_VALUE, "IC": C_IC})
-    model = add_block(model, "R1", "passive.resistor", "physical-network", "electrical",
+    model = add_block(model, "R1", "passive.resistor", "physical-network", "physical-electrical",
                       (100, 0), {"R": R_DISCHARGE})
     model = wire(model, ("C1", "p"), ("R1", "p"), "physical-electrical", net="A")
     model = wire(model, ("C1", "n"), ("gnd", "gnd"), "physical-electrical")
     model = wire(model, ("R1", "n"), ("gnd", "gnd"), "physical-electrical")
 
     # An inductor carrying current, decaying through a resistor.
-    model = add_block(model, "L1", "passive.inductor", "physical-network", "electrical",
+    model = add_block(model, "L1", "passive.inductor", "physical-network", "physical-electrical",
                       (0, 120), {"L": L_VALUE, "IC": L_IC})
-    model = add_block(model, "R2", "passive.resistor", "physical-network", "electrical",
+    model = add_block(model, "R2", "passive.resistor", "physical-network", "physical-electrical",
                       (100, 120), {"R": R_DECAY})
     model = wire(model, ("L1", "p"), ("R2", "p"), "physical-electrical", net="B")
     model = wire(model, ("L1", "n"), ("gnd", "gnd"), "physical-electrical")
     model = wire(model, ("R2", "n"), ("gnd", "gnd"), "physical-electrical")
 
     # An integrator that starts part-way and is clamped.
-    model = add_block(model, "src1", "signal.step", "signal-flow", "control", (0, 240),
+    model = add_block(model, "src1", "signal.step", "signal-flow", "signal", (0, 240),
                       {"t_step": 0.0, "before": 0.0, "after": STEP_AFTER})
-    model = add_block(model, "int1", "control.integrator", "signal-flow", "control", (120, 240),
+    model = add_block(model, "int1", "control.integrator", "signal-flow", "signal", (120, 240),
                       {"x0": INT_X0, "lo": INT_LO, "hi": INT_HI})
     model = wire(model, ("src1", "out"), ("int1", "in"), "signal")
     return model
