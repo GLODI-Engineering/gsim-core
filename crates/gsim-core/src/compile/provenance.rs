@@ -386,6 +386,41 @@ impl Walker<'_, '_> {
                 });
             }
 
+            // A sensor's `kind=` cards (#266): every one is a signal block, so a column, and
+            // the last is the sensor's output. See `spec::Sensor`.
+            if let Some(sensor) = spec.sensor {
+                let card = spec::card_name(&block.id, spec);
+                let output = spec.output_ports[0];
+                let mut cards = Vec::new();
+                if sensor == spec::Sensor::Voltage {
+                    cards.push(("p".to_string(), format!("{card}_p")));
+                    cards.push(("n".to_string(), format!("{card}_n")));
+                }
+                cards.push((output.to_string(), spec::sensor_output_name(&card, output)));
+                for (suffix, name) in cards {
+                    self.claim(
+                        &mut claimed,
+                        &name,
+                        &here,
+                        "part of a composite",
+                        def.map(|d| &d.name),
+                    )?;
+                    self.produced.insert(format!("{prefix}{name}"));
+                    let port = (suffix == output).then(|| output.to_string());
+                    self.elements.push(ElementOrigin {
+                        element: format!("{prefix}{name}"),
+                        blocks: here.clone(),
+                        role: if port.is_some() {
+                            CardRole::Output
+                        } else {
+                            CardRole::Part { suffix }
+                        },
+                        def: def_name.clone(),
+                        port,
+                    });
+                }
+            }
+
             self.record_ports(scope, &block.id, prefix, path, boundary);
         }
 

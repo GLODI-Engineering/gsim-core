@@ -224,6 +224,12 @@ fn emit_scope(scope: &Scope<'_>, lines: &mut Vec<String>) -> Result<(), CompileE
                 emit_signal_driver(scope, block, spec, domain, input)?,
             ));
         }
+        if let Some(sensor) = spec.sensor {
+            blocks.push(with_comments(
+                block,
+                emit_sensor(scope, block, spec, sensor)?.join("\n"),
+            ));
+        }
     }
     lines.extend(elements);
     lines.extend(blocks);
@@ -782,6 +788,7 @@ fn emit_element(scope: &Scope<'_>, block: &Block, spec: &TypeSpec) -> Result<Str
             let element = spec::card_name(&block.id, spec);
             tokens.push(spec::signal_driver_name(&element, input));
         }
+        ElementTail::Literal(token) => tokens.push(token.to_string()),
         ElementTail::None => {}
     }
     // Trailing `key=value` fields, between the value and the ratings -- SPICE's own
@@ -965,6 +972,33 @@ fn emit_block_card(
         emit_field(scope, block, spec, field, &mut tokens)?;
     }
     Ok(tokens.join(" "))
+}
+
+/// A sensor's `kind=` cards (#266), the element card of a current sensor aside: see
+/// [`spec::Sensor`] for what each writes and why.
+fn emit_sensor(
+    scope: &Scope<'_>,
+    block: &Block,
+    spec: &TypeSpec,
+    sensor: spec::Sensor,
+) -> Result<Vec<String>, CompileError> {
+    let card = spec::card_name(&block.id, spec);
+    let output = spec.output_ports[0];
+    let signal = spec::sensor_output_name(&card, output);
+    Ok(match sensor {
+        spec::Sensor::Current => vec![format!("{signal} kind=phys2sig branch={card}")],
+        spec::Sensor::Voltage => {
+            let p = node_of(scope, block, "p")?;
+            let n = node_of(scope, block, "n")?;
+            let read_p = format!("{card}_p");
+            let read_n = format!("{card}_n");
+            vec![
+                format!("{read_p} kind=phys2sig node={p}"),
+                format!("{read_n} kind=phys2sig node={n}"),
+                format!("{signal} kind=sum inputs={read_p},{read_n} signs=1,-1"),
+            ]
+        }
+    })
 }
 
 /// The companion card of a signal-controlled source: `<element>_<input> kind=sig2phys

@@ -1,0 +1,18 @@
+{
+  "name": "sensor.voltage",
+  "label": "Voltage Sensor",
+  "category": "sensors",
+  "parameters": [],
+  "ports": [
+    { "id": "p", "side": "left", "kind": "physical-electrical", "direction": "in" },
+    { "id": "n", "side": "right", "kind": "physical-electrical", "direction": "out" },
+    { "id": "v", "side": "top", "kind": "signal", "direction": "out" }
+  ],
+  "geometry": {
+    "bbox": [40, 40],
+    "primitives": [
+      { "type": "circle", "cx": 20, "cy": 20, "r": 18 },
+      { "type": "text", "x": 20, "y": 20, "text": "V" }
+    ]
+  }
+}

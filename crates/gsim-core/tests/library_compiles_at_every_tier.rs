@@ -310,6 +310,15 @@ fn cards_naming(netlist: &str, block_id: &str) -> usize {
             if name.eq_ignore_ascii_case(block_id) {
                 return true;
             }
+            // A card named after the block with a suffix and no device letter: a voltage
+            // sensor's `dut_p`, `dut_n` and `dut_v` (#266).
+            if name
+                .get(..block_id.len())
+                .is_some_and(|head| head.eq_ignore_ascii_case(block_id))
+                && name[block_id.len()..].starts_with('_')
+            {
+                return true;
+            }
             // Strip the one device letter the emitter prefixes, then accept the id exactly or
             // the id followed by a composite's `_part` suffix.
             let Some(rest) = name

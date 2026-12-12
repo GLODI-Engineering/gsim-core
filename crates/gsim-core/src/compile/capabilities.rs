@@ -448,7 +448,10 @@ fn params_of(spec: &TypeSpec) -> Vec<ParamCapability> {
         // A model token names a `.MODEL` card; the parameters live on the `kind=` card below.
         // A signal-driven source's value is the companion card's name and that card's `in=`
         // is resolved from the wiring: neither is something a user types.
-        ElementTail::Model(_) | ElementTail::SignalDriven { .. } | ElementTail::None => {}
+        ElementTail::Model(_)
+        | ElementTail::SignalDriven { .. }
+        | ElementTail::Literal(_)
+        | ElementTail::None => {}
     }
 
     // Trailing element fields (`C1 p n 1u ic=400`) are parameters a card reads just as much
@@ -512,6 +515,23 @@ fn emits_of(spec: &TypeSpec, kind: Option<&String>) -> Emits {
             letter,
             kind: "sig2phys".to_string(),
         };
+    }
+    // A sensor (#266) writes its cards from `spec.sensor`, not from a `kind=` spec. The kind
+    // declared is the card its signal is named on: the current sensor's `phys2sig` beside its
+    // 0 V `V` element, the voltage sensor's `sum` of its two node reads.
+    match (spec.sensor, spec.device_letter) {
+        (Some(spec::Sensor::Current), Some(letter)) => {
+            return Emits::ElementAndBlock {
+                letter,
+                kind: "phys2sig".to_string(),
+            }
+        }
+        (Some(spec::Sensor::Voltage), _) => {
+            return Emits::Block {
+                kind: "sum".to_string(),
+            }
+        }
+        _ => {}
     }
     match (spec.device_letter, kind) {
         (Some(letter), Some(kind)) => Emits::ElementAndBlock {

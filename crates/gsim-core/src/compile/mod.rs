@@ -1149,6 +1149,15 @@ impl Outputs {
                 }
             }
         }
+        // A sensor's one output is a card of its own, named apart from the block's card: a
+        // current sensor's card is its 0 V source (#266).
+        if spec.sensor.is_some() {
+            for port in spec.output_port_ids(block) {
+                let name = spec::sensor_output_name(&card, &port);
+                self.by_port.insert((block.id.clone(), port), name);
+            }
+            return;
+        }
         for (i, port) in spec.output_port_ids(block).into_iter().enumerate() {
             let name = match &declared {
                 // The first output always aliases the block's own (card) name, whatever the

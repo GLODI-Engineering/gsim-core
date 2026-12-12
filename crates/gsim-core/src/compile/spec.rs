@@ -167,8 +167,44 @@ pub enum ElementTail {
         /// The signal port whose driver feeds the companion's `in=`.
         input: &'static str,
     },
+    /// A fixed value token: `0` for the series current sensor's 0 V source (#266), which is
+    /// an ammeter and nothing else.
+    Literal(&'static str),
     /// Nothing after the nodes.
     None,
+}
+
+/// What a 3-port sensor reads out of the circuit into a signal (#266): the mirror of a
+/// signal-controlled source, which takes a signal into the circuit.
+///
+/// The only way a circuit quantity becomes a signal in `general-simulator` is a
+/// `kind=phys2sig` card, which reads one node voltage or one branch current. A sensor is that
+/// card drawn as the device a person means:
+///
+/// ```text
+/// Vsense a b 0                                 sensor.current: the 0 V source is the ammeter,
+/// Vsense_i kind=phys2sig branch=Vsense         and its branch current, p to n, is the signal
+///
+/// Vdiff_p kind=phys2sig node=a                 sensor.voltage: both nodes read,
+/// Vdiff_n kind=phys2sig node=b
+/// Vdiff_v kind=sum inputs=Vdiff_p,Vdiff_n signs=1,-1   and the signal is V(p) - V(n)
+/// ```
+///
+/// The signal is named [`sensor_output_name`]: the card name, `_`, the output port, as a
+/// signal-controlled source's companion is. Like every `phys2sig`, it is one step old: at row
+/// $t$ it holds the quantity as of $t - \Delta t$.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sensor {
+    /// The branch current through a 0 V source between `p` and `n`, positive from `p` to `n`.
+    Current,
+    /// `V(p) - V(n)`. Stamps nothing: both terminals are read, not loaded.
+    Voltage,
+}
+
+/// The name of a sensor's signal, from its card name and its output port: `Vsense` with
+/// output `i` is `Vsense_i`.
+pub fn sensor_output_name(card: &str, port: &str) -> String {
+    format!("{card}_{port}")
 }
 
 /// The name of the companion `kind=sig2phys` card an [`ElementTail::SignalDriven`] source
@@ -534,6 +570,9 @@ pub struct TypeSpec {
     /// a card that had only positional nodes and a value -- which is why they were offered by
     /// an inspector and read by nothing (GLODI-Engineering/omni-schematics#283).
     pub element_fields: &'static [FieldSpec],
+    /// `Some` => a 3-port sensor: see [`Sensor`]. Its cards are written by the target from
+    /// this, and its one output is named [`sensor_output_name`] rather than after the card.
+    pub sensor: Option<Sensor>,
 }
 
 impl TypeSpec {
@@ -548,6 +587,10 @@ impl TypeSpec {
         let Some(letter) = self.device_letter else {
             return Vec::new();
         };
+        // A sensor's 0 V source is an ammeter, not a device that can be overloaded.
+        if self.sensor.is_some() {
+            return Vec::new();
+        }
         let current = BRANCH_CURRENT_LETTERS.contains(&letter);
         let voltage = self.node_ports.len() == 2;
         RATING_FIELDS
@@ -634,6 +677,7 @@ impl TypeSpec {
             structural: false,
             expansion: None,
             element_fields: &[],
+            sensor: None,
         }
     }
 
@@ -1346,6 +1390,21 @@ pub const REGISTRY: &[TypeSpec] = &[
             input: "u",
         },
         ..TypeSpec::empty("source.current.signal")
+    },
+    // -- 3-port sensors (#266): a circuit quantity out as a signal -----------
+    TypeSpec {
+        device_letter: Some('V'),
+        node_ports: SOURCE_PINS,
+        tail: ElementTail::Literal("0"),
+        output_ports: &["i"],
+        sensor: Some(Sensor::Current),
+        ..TypeSpec::empty("sensor.current")
+    },
+    TypeSpec {
+        unstamped_ports: SOURCE_PINS,
+        output_ports: &["v"],
+        sensor: Some(Sensor::Voltage),
+        ..TypeSpec::empty("sensor.voltage")
     },
     // -- composites: emitted inline as several ordinary cards ----------------
     //

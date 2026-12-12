@@ -2911,6 +2911,188 @@
       "compiles_to": "converter.phys2sig"
     },
     {
+      "id": "sensor.current",
+      "name": "sensor.current",
+      "aliases": [
+        "ammeter",
+        "current sensor",
+        "series current sensor",
+        "current_sensor"
+      ],
+      "ports": {
+        "inputs": [
+          {
+            "id": "p",
+            "kind": {
+              "domain": "physical-electrical"
+            },
+            "label": "+",
+            "offset": 20,
+            "side": "left"
+          }
+        ],
+        "outputs": [
+          {
+            "id": "n",
+            "kind": {
+              "domain": "physical-electrical"
+            },
+            "label": "-",
+            "offset": 20,
+            "side": "right"
+          },
+          {
+            "id": "i",
+            "kind": {
+              "dims": "scalar",
+              "domain": "signal"
+            },
+            "label": "i",
+            "offset": 20,
+            "side": "top"
+          }
+        ]
+      },
+      "params": [],
+      "port_sigs": {
+        "i": "[1]"
+      },
+      "fidelities": [
+        {
+          "doc": "Current sensor in series: the current flowing into p, through the sensor and out of n, as a signal at i, in amperes. Ports: p (+) and n (-) are the electrical terminals the branch current flows through; i is the signal output. This is how a current leaves a circuit as a signal without naming a device: wire the sensor in series with the branch. SPICE element V of 0 volts between p and n, read by a kind=phys2sig branch= block. Like every circuit read, the signal is one time step old.",
+          "params": [],
+          "ports": [
+            {
+              "direction": "in",
+              "id": "p",
+              "kind": "physical-electrical",
+              "label": "+",
+              "offset": 20,
+              "side": "left"
+            },
+            {
+              "direction": "out",
+              "id": "n",
+              "kind": "physical-electrical",
+              "label": "-",
+              "offset": 20,
+              "side": "right"
+            },
+            {
+              "direction": "out",
+              "id": "i",
+              "kind": "signal",
+              "label": "i",
+              "offset": 20,
+              "side": "top"
+            }
+          ],
+          "tier": "ideal"
+        }
+      ],
+      "behavior": {
+        "causality": "causal",
+        "domain": "mixed",
+        "equation_template": "sensor.current",
+        "state_count": 0
+      },
+      "paradigm": "converter",
+      "domain": "mixed",
+      "version": 1,
+      "compiles_to": "sensor.current"
+    },
+    {
+      "id": "sensor.voltage",
+      "name": "sensor.voltage",
+      "aliases": [
+        "voltmeter",
+        "voltage sensor",
+        "differential voltage sensor",
+        "voltage_sensor"
+      ],
+      "ports": {
+        "inputs": [
+          {
+            "id": "p",
+            "kind": {
+              "domain": "physical-electrical"
+            },
+            "label": "+",
+            "offset": 20,
+            "side": "left"
+          }
+        ],
+        "outputs": [
+          {
+            "id": "n",
+            "kind": {
+              "domain": "physical-electrical"
+            },
+            "label": "-",
+            "offset": 20,
+            "side": "right"
+          },
+          {
+            "id": "v",
+            "kind": {
+              "dims": "scalar",
+              "domain": "signal"
+            },
+            "label": "v",
+            "offset": 20,
+            "side": "top"
+          }
+        ]
+      },
+      "params": [],
+      "port_sigs": {
+        "v": "[1]"
+      },
+      "fidelities": [
+        {
+          "doc": "Differential voltage sensor: V(p) - V(n) as a signal at v, in volts. Ports: p (+) and n (-) are the electrical terminals it reads, and it draws no current from either; v is the signal output. Wire n to ground to read a node against ground. Two kind=phys2sig node= reads and a kind=sum of their difference. Like every circuit read, the signal is one time step old.",
+          "params": [],
+          "ports": [
+            {
+              "direction": "in",
+              "id": "p",
+              "kind": "physical-electrical",
+              "label": "+",
+              "offset": 20,
+              "side": "left"
+            },
+            {
+              "direction": "out",
+              "id": "n",
+              "kind": "physical-electrical",
+              "label": "-",
+              "offset": 20,
+              "side": "right"
+            },
+            {
+              "direction": "out",
+              "id": "v",
+              "kind": "signal",
+              "label": "v",
+              "offset": 20,
+              "side": "top"
+            }
+          ],
+          "tier": "ideal"
+        }
+      ],
+      "behavior": {
+        "causality": "causal",
+        "domain": "mixed",
+        "equation_template": "sensor.voltage",
+        "state_count": 0
+      },
+      "paradigm": "converter",
+      "domain": "mixed",
+      "version": 1,
+      "compiles_to": "sensor.voltage"
+    },
+    {
       "id": "converter.sig2phys",
       "name": "converter.sig2phys",
       "aliases": [

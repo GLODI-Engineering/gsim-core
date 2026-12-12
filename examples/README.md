@@ -279,6 +279,28 @@ driven by a 1 V, 50 Hz sine. With `general-simulator` available, the script runs
 compares the engine's `.log` with the analytic values: $1/\sqrt{2}$ for the input RMS, the
 low-pass gain $1/\sqrt{1 + (\omega R C)^2}$ for the output, and a THD of 0.
 
+## `sensed_series_rl.py`
+
+**A current sensor in series and a voltage sensor across a resistor.** A circuit quantity becomes a
+signal through a 3-port sensor, the mirror of a signal-controlled source. `sensor.current` sits in
+the branch, and its signal output `i` is the current flowing from `p` to `n`. `sensor.voltage`
+reads two nodes without loading them, and its signal output `v` is $V(p) - V(n)$:
+
+```
+VIs n_Is_p n_Is_n 0
+VIs_i kind=phys2sig branch=VIs
+VR_p kind=phys2sig node=n_Is_n
+VR_n kind=phys2sig node=n_L1_p
+VR_v kind=sum inputs=VR_p,VR_n signs=1,-1
+```
+
+Each signal is named after the sensor's card and its port, so a measurement or the next block
+reads it as `VIs_i` or `VR_v`. The circuit is a series RL ($R = 10\,\Omega$, $L = 1$ mH) driven
+by a 10 V, 1 kHz sine. With `general-simulator` available, the script runs the netlist and
+compares the sheet's RMS measurements with $I_{\text{rms}} = V_A / (\sqrt{2}\sqrt{R^2 +
+(\omega L)^2})$ for the current and $R\,I_{\text{rms}}$ for the resistor's voltage. Like every
+circuit read, a sensor's signal is one time step old.
+
 ## `setpoint_step_and_ramp.py`
 
 **A setpoint step and a ramp**, the references a closed-loop step test needs. `source.pwc` holds
