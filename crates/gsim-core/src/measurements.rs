@@ -37,6 +37,9 @@ use serde_json::{Map, Value};
 
 use crate::document::Model;
 
+pub mod text;
+pub use text::{from_text, to_text, TextError};
+
 /// The form a field's value takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(tag = "form", content = "choices", rename_all = "snake_case")]
@@ -479,6 +482,10 @@ pub struct MeasurementError {
     pub index: usize,
     /// The entry's name, when it has a usable one.
     pub name: Option<String>,
+    /// The field the reason is about, when it is about one: a field the type does not take,
+    /// a value of the wrong form, a required field that is missing, the second of two fields
+    /// the type takes only one of. The text form reads it to say which column is wrong.
+    pub field: Option<String>,
     pub reason: String,
 }
 
@@ -492,6 +499,7 @@ pub fn read(model: &Model) -> Result<Vec<Measurement>, MeasurementError> {
         return Err(MeasurementError {
             index: 0,
             name: None,
+            field: None,
             reason: "simulation.measurements is not a list".to_string(),
         });
     };
@@ -503,6 +511,7 @@ pub fn read(model: &Model) -> Result<Vec<Measurement>, MeasurementError> {
             return Err(MeasurementError {
                 index,
                 name: Some(m.name.clone()),
+                field: Some("name".to_string()),
                 reason: format!("the name '{}' is used by an earlier measurement", m.name),
             });
         }
@@ -511,14 +520,15 @@ pub fn read(model: &Model) -> Result<Vec<Measurement>, MeasurementError> {
     Ok(out)
 }
 
-fn read_one(index: usize, entry: &Value) -> Result<Measurement, MeasurementError> {
-    let fail = |name: Option<&str>, reason: String| MeasurementError {
+pub(crate) fn read_one(index: usize, entry: &Value) -> Result<Measurement, MeasurementError> {
+    let fail = |name: Option<&str>, field: Option<&str>, reason: String| MeasurementError {
         index,
         name: name.map(str::to_string),
+        field: field.map(str::to_string),
         reason,
     };
     let Some(object) = entry.as_object() else {
-        return Err(fail(None, "is not an object".to_string()));
+        return Err(fail(None, None, "is not an object".to_string()));
     };
     let name = object
         .get("name")
@@ -527,64 +537,84 @@ fn read_one(index: usize, entry: &Value) -> Result<Measurement, MeasurementError
         .ok_or_else(|| {
             fail(
                 None,
+                Some("name"),
                 "needs a 'name' that starts with a letter and holds only letters, digits and '_'"
                     .to_string(),
             )
         })?;
-    let named = |reason: String| fail(Some(name), reason);
+    let named = |field: &str, reason: String| fail(Some(name), Some(field), reason);
     let type_name = object
         .get("type")
         .and_then(Value::as_str)
-        .ok_or_else(|| named("has no 'type'".to_string()))?;
+        .ok_or_else(|| named("type", "has no 'type'".to_string()))?;
     let kind = kind(type_name).ok_or_else(|| {
-        named(format!(
-            "has type '{type_name}', which the engine does not measure. The types are: {}",
-            KINDS
-                .iter()
-                .map(|k| k.r#type)
-                .collect::<Vec<_>>()
-                .join(", ")
-        ))
+        named(
+            "type",
+            format!(
+                "has type '{type_name}', which the engine does not measure. The types are: {}",
+                KINDS
+                    .iter()
+                    .map(|k| k.r#type)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        )
     })?;
 
     for key in object.keys() {
         if key != "name" && key != "type" && !kind.fields.iter().any(|f| f.name == key) {
-            return Err(named(format!(
-                "sets '{key}', which a '{type_name}' measurement does not take. It takes: {}",
-                kind.fields
-                    .iter()
-                    .map(|f| f.name)
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )));
+            return Err(named(
+                key,
+                format!(
+                    "sets '{key}', which a '{type_name}' measurement does not take. It takes: {}",
+                    kind.fields
+                        .iter()
+                        .map(|f| f.name)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            ));
         }
     }
     let given = |field: &str| object.contains_key(field);
     for field in kind.fields.iter().filter(|f| f.required) {
         if !given(field.name) {
-            return Err(named(format!("needs '{}'", field.name)));
+            return Err(named(field.name, format!("needs '{}'", field.name)));
         }
     }
     for group in kind.at_most_one_of {
         let set: Vec<&str> = group.iter().copied().filter(|f| given(f)).collect();
         if set.len() > 1 {
-            return Err(named(format!(
-                "sets {}, of which a '{type_name}' measurement takes one",
-                quoted(&set)
-            )));
+            return Err(named(
+                set[1],
+                format!(
+                    "sets {}, of which a '{type_name}' measurement takes one",
+                    quoted(&set)
+                ),
+            ));
         }
     }
     for group in kind.one_of {
-        if group.iter().filter(|f| given(f)).count() != 1 {
-            return Err(named(format!("needs exactly one of {}", quoted(group))));
+        let set: Vec<&str> = group.iter().copied().filter(|f| given(f)).collect();
+        if set.len() != 1 {
+            // Two given: the second is the one to take out. None given: the first is the one
+            // to add, and it is not on the line, so the text form points past the end.
+            let field = set.get(1).unwrap_or(&group[0]);
+            return Err(named(
+                field,
+                format!("needs exactly one of {}", quoted(group)),
+            ));
         }
     }
     for (field, group) in kind.needs {
         if given(field) && group.iter().filter(|f| given(f)).count() != 1 {
-            return Err(named(format!(
-                "sets '{field}', which needs exactly one of {}",
-                quoted(group)
-            )));
+            return Err(named(
+                field,
+                format!(
+                    "sets '{field}', which needs exactly one of {}",
+                    quoted(group)
+                ),
+            ));
         }
     }
 
@@ -595,11 +625,14 @@ fn read_one(index: usize, entry: &Value) -> Result<Measurement, MeasurementError
             continue;
         };
         let text = spell(field, value).ok_or_else(|| {
-            named(format!(
-                "sets '{}' to {value}, which is not {}",
+            named(
                 field.name,
-                describe(field.form)
-            ))
+                format!(
+                    "sets '{}' to {value}, which is not {}",
+                    field.name,
+                    describe(field.form)
+                ),
+            )
         })?;
         if field.form == Signal {
             signals.push((field.name, text.clone()));

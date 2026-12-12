@@ -450,6 +450,38 @@ fn bus_sheet_selecting_a_member_that_does_not_exist() -> Model {
 /// can offer them. A measurement is no block, so the record has no `where`.
 #[test]
 fn a_measurement_of_a_missing_signal_produces_the_recorded_compile_record() {
+    let model = rc_measured_at_the_ground();
+    let refusal = compile(&model, "general-simulator").expect_err("V(n_C1_n) is the ground");
+    assert!(
+        matches!(refusal, CompileError::UnknownMeasuredSignal { .. }),
+        "refused for the wrong reason: {refusal}"
+    );
+    produces_the_fixture(
+        &Diagnostic::from_compile_error(&refusal),
+        "compile-unknown-measured-signal.json",
+    );
+}
+
+/// #265: the same measurement typed as a line in the editor's text view. The same code and
+/// fields, plus the column of the signal and the field it is in.
+#[test]
+fn a_measurement_line_of_a_missing_signal_produces_the_recorded_record() {
+    let produced =
+        gsim_core::compile::produced_signals(&rc_measured_at_the_ground(), "general-simulator")
+            .expect("the circuit compiles")
+            .into_iter()
+            .collect();
+    let refusal =
+        gsim_core::measurements::from_text("Vout_rms type=rms out=V(n_C1_n)", Some(&produced))
+            .expect_err("V(n_C1_n) is the ground");
+    produces_the_fixture(
+        &Diagnostic::from_measurement_text(&refusal),
+        "compile-measurement-line-unknown-signal.json",
+    );
+}
+
+/// An RC whose one measurement reads the ground net, which no column holds.
+fn rc_measured_at_the_ground() -> Model {
     let mut b = ModelBuilder::new("m", "An RC measured at the wrong node", 10);
     for (id, type_name, params) in [
         ("Vin", "source.voltage.dc", json!({"V": 5.0})),
@@ -486,13 +518,5 @@ fn a_measurement_of_a_missing_signal_produces_the_recorded_compile_record() {
         "measurements".to_string(),
         json!([{"name": "Vout_rms", "type": "rms", "out": "V(n_C1_n)"}]),
     );
-    let refusal = compile(&model, "general-simulator").expect_err("V(n_C1_n) is the ground");
-    assert!(
-        matches!(refusal, CompileError::UnknownMeasuredSignal { .. }),
-        "refused for the wrong reason: {refusal}"
-    );
-    produces_the_fixture(
-        &Diagnostic::from_compile_error(&refusal),
-        "compile-unknown-measured-signal.json",
-    );
+    model
 }

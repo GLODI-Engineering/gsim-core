@@ -18,8 +18,10 @@ I_{\\text{rms}} = \\frac{1}{R\\sqrt{2}} \\frac{\\omega R C}{\\sqrt{1 + (\\omega 
 
 the input's THD is 0, and the average of a constant signal block is its value.
 
-The script asserts the cards, writes `sheet_measurements.cir`, and, when `general-simulator`
-is available, runs it in a temporary directory and compares the `.log` with those values.
+The script asserts the cards and prints each measurement's text form, the line the editor's
+text view shows (`Vin_rms type=rms out=V(n_R1_p) from=20m to=40m`), reading each line back
+into its entry. It then writes `sheet_measurements.cir` and, when `general-simulator` is
+available, runs it in a temporary directory and compares the `.log` with those values.
 
 Run it:
 
@@ -99,6 +101,30 @@ def main():
         raise SystemExit("a measurement of the ground net compiled")
     except ValueError as refusal:
         assert str(refusal).startswith("unknown-measured-signal:"), refusal
+
+    # The text form (#265): each entry as one line in the engine's syntax, numbers with the
+    # engine's suffixes, and read back into the same entry. The editor's text view is this.
+    model = build()
+    produced = gsim_py.produced_signals(model, "general-simulator")
+    assert "V(n_C1_p)" in json.loads(produced) and "I(Vac)" in json.loads(produced), produced
+    for entry in MEASUREMENTS:
+        line = gsim_py.measurement_to_text(json.dumps(entry))
+        print(line)
+        back = json.loads(gsim_py.measurement_from_text(line, produced))
+        assert back.keys() == entry.keys() and all(
+            float(back[k]) == float(entry[k]) if isinstance(entry[k], (int, float))
+            else back[k] == entry[k] for k in entry), (entry, line, back)
+    assert gsim_py.measurement_to_text(json.dumps(MEASUREMENTS[0])) == \
+        "Vin_rms type=rms out=V(n_R1_p) from=20m to=40m"
+    # A line naming a signal the sheet does not produce is refused at that signal's column.
+    try:
+        gsim_py.measurement_from_text("Vout_rms type=rms out=V(n_C1_q)", produced)
+        raise SystemExit("a line reading no column was read")
+    except ValueError as refusal:
+        record = refusal.diagnostic
+        assert record["code"] == "unknown-measured-signal", record
+        assert record["fields"]["column"] == 23, record
+        assert record["fields"]["closest"][0] == "V(n_C1_p)", record
 
     here = os.path.dirname(os.path.abspath(__file__))
     out_path = os.path.join(here, "sheet_measurements.cir")

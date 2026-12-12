@@ -171,7 +171,8 @@
         ],
         "bad-measurement": [
           "Correct measurement '{name}' in simulation.measurements, or remove it.",
-          "Correct the entry at index {index} of simulation.measurements, or remove it."
+          "Correct the entry at index {index} of simulation.measurements, or remove it.",
+          "Correct the measurement text at column {column}."
         ],
         "bad-params": [
           "Give one parameter of the loop a number, so the others can be computed from it.",
