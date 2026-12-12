@@ -147,7 +147,7 @@ def build():
     assert r["def_id"] == "rreal"
     model = json.dumps(r["model"])
 
-    model = add_block(model, "gnd", "routing.ground", "physical-network", "electrical", (0, 200))
+    model = add_block(model, "gnd", "routing.ground", "routing", "electrical", (0, 200))
     model = add_block(model, "Vin", "source.voltage.dc", "physical-network", "electrical",
                       (0, 100), {"V": VIN})
     model = instantiate(model, "rreal", "X1", (120, 60), {"R": R_X1, "L": L_BOTH})

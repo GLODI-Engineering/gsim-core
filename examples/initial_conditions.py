@@ -94,7 +94,7 @@ def wire(model, a, b, kind, net=None):
 
 def build():
     model = gsim_py.new_model("initial_conditions", "Initial conditions that are carried", GRID)
-    model = add_block(model, "gnd", "routing.ground", "physical-network", "electrical", (0, 300))
+    model = add_block(model, "gnd", "routing.ground", "routing", "electrical", (0, 300))
 
     # A charged capacitor discharging through a resistor.
     model = add_block(model, "C1", "passive.capacitor", "physical-network", "electrical",

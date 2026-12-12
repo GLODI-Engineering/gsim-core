@@ -85,7 +85,7 @@ def build():
                 (60, 0), {"R": R})
     model = add(model, "C1", "passive.capacitor", "physical-network", "electrical",
                 (120, 0), {"C": C})
-    model = add(model, "gnd", "routing.ground", "physical-network", "electrical", (60, 80))
+    model = add(model, "gnd", "routing.ground", "routing", "electrical", (60, 80))
     # Thermal domain: a separate branch, same document.
     model = add(model, "Rth", "thermal.resistance", "physical-network", "thermal",
                 (0, 200), {"R": R_TH})

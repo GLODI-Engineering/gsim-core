@@ -71,7 +71,7 @@ def build():
     model, boundary = build_stamp()
 
     # -- DC link and reference ------------------------------------------------
-    model = add(model, "gnd", "routing.ground", "physical-network", "electrical",
+    model = add(model, "gnd", "routing.ground", "routing", "electrical",
                 (-200, DC_MINUS_Y))
     model = add(model, "Vdc", "source.voltage.dc", "physical-network", "electrical",
                 (-200, 60), {"V": 400.0})
