@@ -58,10 +58,13 @@ and a bound rule's `target` against the names the netlist produces; every other 
 to the engine, which checks it. Measurements are the same shape: `simulation.measurements`
 compiles to `kind=measure` cards ([`measurements`](crates/gsim-core/src/measurements.rs)). The
 types each list accepts are in the capabilities manifest (`rule_types`, `measurements`), so a
-front end builds its panel from them.
+front end builds its panel from them. `element_currents` in the same manifest says which device
+letters' currents a run writes as `I(<name>)` columns, and from which engine version: a
+measurement may read the current of any resistor, capacitor, diode, switch or source (#289).
 <!-- anchored: crates/gsim-core/src/rules.rs :: pub fn read(model: &Model) -->
 <!-- anchored: crates/gsim-core/src/measurements.rs :: pub fn read(model: &Model) -->
 <!-- anchored: crates/gsim-core/src/compile/capabilities.rs :: pub rule_types: Vec<String> -->
+<!-- anchored: crates/gsim-core/src/compile/capabilities.rs :: pub element_currents: ElementCurrentsCapability -->
 
 Full rationale and everything settled before writing code: [`docs/decisions/`](docs/decisions/).
 

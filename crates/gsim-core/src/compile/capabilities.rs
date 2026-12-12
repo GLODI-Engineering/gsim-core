@@ -72,6 +72,23 @@ pub struct Capabilities {
     /// type's fields are the engine's to document and check; a front end offers the type and
     /// passes the fields through. Added without a schema bump, as `measurements` was.
     pub rule_types: Vec<String>,
+    /// Which elements' currents a run writes as `I(<name>)` columns, so which a measurement may
+    /// read (#289). Added without a schema bump, as `measurements` was.
+    pub element_currents: ElementCurrentsCapability,
+}
+
+/// See [`Capabilities::element_currents`].
+#[derive(Debug, Clone, Serialize)]
+pub struct ElementCurrentsCapability {
+    /// Every device letter whose element card's current is a column:
+    /// [`super::provenance::CURRENT_LETTERS`].
+    pub letters: Vec<String>,
+    /// The letters among them whose current is a column only from [`Self::since_engine`] on.
+    /// The others (`V`, `L`, `E`, `H`) carry it as a branch-current unknown and always have.
+    pub computed: Vec<String>,
+    /// The first general-simulator version that writes the [`Self::computed`] currents
+    /// (general-simulator#291). A front end driving an older engine finds no such column.
+    pub since_engine: String,
 }
 
 /// What a **rating** is, as data: a datasheet limit written on the component itself rather than
@@ -597,6 +614,18 @@ pub fn capabilities() -> Capabilities {
         universal_types: spec::universal_types().map(str::to_string).collect(),
         measurements: crate::measurements::kinds_json(),
         rule_types: crate::rules::TYPES.iter().map(|t| t.to_string()).collect(),
+        element_currents: ElementCurrentsCapability {
+            letters: super::provenance::CURRENT_LETTERS
+                .iter()
+                .map(|c| c.to_string())
+                .collect(),
+            computed: super::provenance::CURRENT_LETTERS
+                .iter()
+                .filter(|c| !matches!(c, 'V' | 'L' | 'E' | 'H'))
+                .map(|c| c.to_string())
+                .collect(),
+            since_engine: "0.19.0".to_string(),
+        },
         ratings: RatingsCapability {
             fields: spec::RATING_FIELDS
                 .iter()

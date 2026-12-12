@@ -10,7 +10,7 @@ use gsim_core::document::{ConnectOptions, Endpoint, Model, ModelBuilder, NewBloc
 use serde_json::{json, Value};
 
 /// Every way a deck produces a name the engine writes a column for, and one way it does not:
-/// a sine source, R, L and C (node voltages, a source's and an inductor's current); a constant
+/// a sine source, R, L and C (node voltages, and every element's current, #289); a constant
 /// and a PWM with two outputs (signal blocks, an `outputs=` extra); a signal-controlled source
 /// (its `kind=sig2phys` companion); and an ideal switch, whose `kind=ideal_switch` card is a
 /// device and no column.
@@ -143,7 +143,7 @@ fn with_measurements(measurements: Value) -> Model {
 }
 
 #[test]
-fn the_deck_produces_node_voltages_branch_currents_and_signal_blocks_only() {
+fn the_deck_produces_node_voltages_element_currents_and_signal_blocks_only() {
     let out = compile(&sheet().into_model(), "general-simulator").expect("the sheet compiles");
     let produced = &out.provenance.produced;
     for name in [
@@ -151,6 +151,11 @@ fn the_deck_produces_node_voltages_branch_currents_and_signal_blocks_only() {
         "I(Vac)",
         "I(L1)",
         "I(Vs)",
+        // Every element's current since general-simulator#291 (#289).
+        "I(R1)",
+        "I(C1)",
+        "I(R2)",
+        "I(DSW)",
         "K",
         "PWM",
         "PWM_comp",
@@ -163,8 +168,8 @@ fn the_deck_produces_node_voltages_branch_currents_and_signal_blocks_only() {
             out.netlist
         );
     }
-    // A device's `kind=` card, and elements with no branch-current unknown, are no column.
-    for name in ["SW", "DSW", "I(R1)", "I(C1)", "V(0)", "I(SW)", "I(DSW)"] {
+    // A device's `kind=` card is no column: its current is its element card's.
+    for name in ["SW", "DSW", "V(0)", "I(SW)"] {
         assert!(
             !produced.contains(name),
             "{name} should not be produced: {produced:?}"

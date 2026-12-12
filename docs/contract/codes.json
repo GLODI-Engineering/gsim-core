@@ -322,7 +322,7 @@
         ],
         "unknown-measured-signal": [
           "Measure a signal the netlist produces. The closest: {closest}.",
-          "Measure a signal the netlist produces: V(<net>) for a node voltage, I(<name>) for the current through a voltage source or an inductor, or a signal block's name."
+          "Measure a signal the netlist produces: V(<net>) for a node voltage, I(<name>) for the current through an element (a source, an inductor, a resistor, a capacitor, a diode, a switch or a controlled source), or a signal block's name."
         ],
         "unknown-port": [
           "Wire to one of the declared ports, {declared}, or correct the port name."

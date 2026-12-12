@@ -118,10 +118,10 @@ pub struct Provenance {
     /// Every net, sorted by name.
     pub nets: Vec<NetOrigin>,
     /// Every name the engine writes a column for, which is every name a measurement may
-    /// reference (#254): `V(<net>)` for each net but the reference, `I(<name>)` for each `V`,
-    /// `L`, `E` and `H` card (the elements with a branch-current unknown), and each signal
-    /// block's name with the extra names its `outputs=` declares. A device's `kind=` card, an
-    /// ideal switch's or diode's, is no column.
+    /// reference (#254): `V(<net>)` for each net but the reference, `I(<name>)` for each element
+    /// card whose current the engine reports (see [`reports_current`]), and each signal block's
+    /// name with the extra names its `outputs=` declares. A device's `kind=` card, an ideal
+    /// switch's or diode's, is no column of its own: the current is its element card's.
     ///
     /// Not serialised: the published map (L0) is unchanged, and a front end asks the
     /// compiler, which refuses a measurement of a name not in here.
@@ -134,13 +134,20 @@ pub struct Provenance {
     pub indicators: std::collections::BTreeSet<String>,
 }
 
-/// The elements whose branch current is an unknown, and so an output column.
-fn has_branch_current(element: &str) -> bool {
+/// The device letters whose current a transient run writes as an `I(<name>)` column.
+///
+/// `V`, `L`, `E` and `H` carry it as a branch-current unknown. `R`, `C`, `D` (a diode or an
+/// ideal switch), `I`, `G` and `F` have it computed from each step's solution, which
+/// general-simulator does since general-simulator#291 (released in 0.19.0), by default
+/// (`--currents all`). Its list is `dae_runtime::element_currents::REPORTED_LETTERS`.
+pub const CURRENT_LETTERS: [char; 10] = ['V', 'L', 'E', 'H', 'R', 'C', 'D', 'I', 'G', 'F'];
+
+/// Whether the engine writes `element`'s current as a column: see [`CURRENT_LETTERS`].
+pub fn reports_current(element: &str) -> bool {
     let own = element.rsplit('.').next().unwrap_or(element);
-    matches!(
-        own.chars().next().map(|c| c.to_ascii_uppercase()),
-        Some('V' | 'L' | 'E' | 'H')
-    )
+    own.chars()
+        .next()
+        .is_some_and(|c| CURRENT_LETTERS.contains(&c.to_ascii_uppercase()))
 }
 
 impl Provenance {
@@ -284,7 +291,7 @@ impl Walker<'_, '_> {
                         "part of a composite",
                         def.map(|d| &d.name),
                     )?;
-                    if has_branch_current(&name) {
+                    if reports_current(&name) {
                         self.produced.insert(format!("I({prefix}{name})"));
                     }
                     self.elements.push(ElementOrigin {
@@ -329,7 +336,9 @@ impl Walker<'_, '_> {
                     Vec::new()
                 };
                 match role {
-                    CardRole::Element if has_branch_current(&name) => {
+                    // An element card's current is a column, a diode's or an ideal switch's included:
+                    // their `kind=` card shares the element's name and is no column of its own.
+                    CardRole::Element | CardRole::ElementAndBlock if reports_current(&name) => {
                         self.produced.insert(format!("I({prefix}{name})"));
                     }
                     CardRole::Block => {

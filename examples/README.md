@@ -269,7 +269,10 @@ K_avg kind=measure type=avg out=K
 ```
 
 A signal is a name the netlist produces: `V(<net>)` for a node voltage, `I(<name>)` for the
-current through a voltage source or an inductor, or a signal block's name. Any other name is
+current through an element, or a signal block's name. The elements are the sources, inductors and
+`E`/`H` sources (a branch-current unknown) and, from general-simulator 0.19.0, the resistors,
+capacitors, diodes, ideal switches (under their `D` card, `I(DSW)`), current sources and `G`/`F`
+sources. The engine computes those from each step's solution. Any other name is
 refused at compile time, with the closest names that do exist. `gsim_py.produced_signals` lists those names
 before any run.
 

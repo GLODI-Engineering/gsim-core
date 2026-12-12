@@ -2,8 +2,8 @@
 the engine.
 
 A measurement is a statement about the run, not a block: it lives in
-`simulation.measurements`, names a signal the netlist produces (`V(<net>)`, `I(<source or
-inductor>)`, or a signal block's name), and the compiler writes it after the circuit as a
+`simulation.measurements`, names a signal the netlist produces (`V(<net>)`, `I(<element>)`, or a
+signal block's name), and the compiler writes it after the circuit as a
 `kind=measure` card. The engine evaluates it over the finished trace and writes
 `<netlist stem>.log`.
 
