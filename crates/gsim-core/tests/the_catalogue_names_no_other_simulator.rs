@@ -11,6 +11,7 @@
 //! because the second adds derived text the first does not hold, and every hint template in
 //! `gsim_core::diagnostic::HINTS`, which every front end shows as "what to do" (#249).
 
+use gsim_core::compile::capabilities::capabilities_json;
 use gsim_core::compile::library::catalog_json;
 use gsim_core::diagnostic::HINTS;
 use regex::Regex;
@@ -88,6 +89,8 @@ fn no_catalogue_string_names_another_simulator() {
     for (what, json) in [
         ("data/component-library.json", library.to_string()),
         ("catalog_json()", catalog_json()),
+        // The measurement types and their field docs are user text too (#254).
+        ("capabilities_json()", capabilities_json()),
     ] {
         let (checked, bad) = offenders(&json);
         // Not vacuous: an empty or unparsed catalogue is a failure, not a pass.

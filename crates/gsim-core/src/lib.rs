@@ -35,6 +35,7 @@ pub mod expr;
 mod fmt;
 pub mod initial_conditions;
 pub mod layout;
+pub mod measurements;
 pub mod params;
 pub mod port;
 pub mod primitive;

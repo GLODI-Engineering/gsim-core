@@ -444,3 +444,55 @@ fn bus_sheet_selecting_a_member_that_does_not_exist() -> Model {
     }
     b.into_model()
 }
+
+/// A measurement of a signal the deck does not produce (#254): the record names the
+/// measurement, the field and the signal, and lists the nearest produced names so a front end
+/// can offer them. A measurement is no block, so the record has no `where`.
+#[test]
+fn a_measurement_of_a_missing_signal_produces_the_recorded_compile_record() {
+    let mut b = ModelBuilder::new("m", "An RC measured at the wrong node", 10);
+    for (id, type_name, params) in [
+        ("Vin", "source.voltage.dc", json!({"V": 5.0})),
+        ("R1", "passive.resistor", json!({"R": 1000.0})),
+        ("C1", "passive.capacitor", json!({"C": 1e-6})),
+        ("gnd", "routing.ground", json!({})),
+    ] {
+        b.add_block(NewBlockSpec {
+            r#type: type_name.to_string(),
+            paradigm: Paradigm::PhysicalNetwork,
+            domain: "electrical".to_string(),
+            id: Some(id.to_string()),
+            params: params.as_object().unwrap().clone(),
+            ..Default::default()
+        })
+        .expect("the block is added");
+    }
+    for (a, z) in [
+        (("Vin", "p"), ("R1", "p")),
+        (("R1", "n"), ("C1", "p")),
+        (("C1", "n"), ("gnd", "gnd")),
+        (("Vin", "n"), ("gnd", "gnd")),
+    ] {
+        b.connect(
+            Endpoint::new(a.0, a.1),
+            Endpoint::new(z.0, z.1),
+            "physical-electrical",
+            ConnectOptions::default(),
+        )
+        .expect("the sheet wires up");
+    }
+    let mut model = b.into_model();
+    model.simulation.insert(
+        "measurements".to_string(),
+        json!([{"name": "Vout_rms", "type": "rms", "out": "V(n_C1_n)"}]),
+    );
+    let refusal = compile(&model, "general-simulator").expect_err("V(n_C1_n) is the ground");
+    assert!(
+        matches!(refusal, CompileError::UnknownMeasuredSignal { .. }),
+        "refused for the wrong reason: {refusal}"
+    );
+    produces_the_fixture(
+        &Diagnostic::from_compile_error(&refusal),
+        "compile-unknown-measured-signal.json",
+    );
+}

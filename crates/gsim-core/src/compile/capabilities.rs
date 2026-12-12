@@ -60,6 +60,14 @@ pub struct Capabilities {
     /// sheet is bound for, which is what makes them the editor's: no engine's catalogue gets to
     /// withhold one. A palette that filters on engine support must not filter these out.
     pub universal_types: Vec<String>,
+    /// What a sheet may measure (#254): every type `simulation.measurements` accepts, with the
+    /// fields it takes, each field's form (`number`, `integer`, `signal`, `occurrence`, or
+    /// `choice` with its `choices`), whether it is required, the groups of fields of which at
+    /// most or exactly one is given, and what the `.log` holds for it. A front end builds its
+    /// measurement form from this; a field of form `signal` is picked from the names the
+    /// compiled netlist produces. Added without a schema bump: a consumer that does not read
+    /// it reads the rest as before.
+    pub measurements: Vec<serde_json::Map<String, serde_json::Value>>,
 }
 
 /// What a **rating** is, as data: a datasheet limit written on the component itself rather than
@@ -522,6 +530,7 @@ pub fn capabilities() -> Capabilities {
         schema_version: CAPABILITIES_SCHEMA_VERSION,
         generator: format!("gsim-core {}", env!("CARGO_PKG_VERSION")),
         universal_types: spec::universal_types().map(str::to_string).collect(),
+        measurements: crate::measurements::kinds_json(),
         ratings: RatingsCapability {
             fields: spec::RATING_FIELDS
                 .iter()
