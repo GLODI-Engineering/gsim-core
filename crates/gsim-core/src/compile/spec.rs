@@ -1504,6 +1504,64 @@ pub const REGISTRY: &[TypeSpec] = &[
         ]),
         ..TypeSpec::empty("passive.mutual_inductor")
     },
+    // Three coupled windings (#258): three inductors and the three pairwise `K` cards, which
+    // `general-mna` stamps one mutual inductance each, so a centre-tapped secondary keeps its
+    // leakage model instead of becoming two ideal transformers. Each coupling has its own
+    // coefficient, because a centre-tapped secondary's two halves are usually coupled more
+    // tightly to each other than to the primary.
+    TypeSpec {
+        expansion: Some(&[
+            SubElement {
+                suffix: "a",
+                device_letter: 'L',
+                nodes: &[SubNode::Port("p1"), SubNode::Port("n1")],
+                tail: SubTail::Value("L1"),
+            },
+            SubElement {
+                suffix: "b",
+                device_letter: 'L',
+                nodes: &[SubNode::Port("p2"), SubNode::Port("n2")],
+                tail: SubTail::Value("L2"),
+            },
+            SubElement {
+                suffix: "c",
+                device_letter: 'L',
+                nodes: &[SubNode::Port("p3"), SubNode::Port("n3")],
+                tail: SubTail::Value("L3"),
+            },
+            SubElement {
+                suffix: "ab",
+                device_letter: 'K',
+                nodes: &[],
+                tail: SubTail::TwoSiblingsThenValue {
+                    a: "a",
+                    b: "b",
+                    value: "k12",
+                },
+            },
+            SubElement {
+                suffix: "ac",
+                device_letter: 'K',
+                nodes: &[],
+                tail: SubTail::TwoSiblingsThenValue {
+                    a: "a",
+                    b: "c",
+                    value: "k13",
+                },
+            },
+            SubElement {
+                suffix: "bc",
+                device_letter: 'K',
+                nodes: &[],
+                tail: SubTail::TwoSiblingsThenValue {
+                    a: "b",
+                    b: "c",
+                    value: "k23",
+                },
+            },
+        ]),
+        ..TypeSpec::empty("passive.three_winding_inductor")
+    },
     // Same shape, the catalogue's other spelling of it; its coupling param is capital `K` and
     // its two inductances name sibling blocks rather than carrying values, so only the
     // coupling differs in the rendering.

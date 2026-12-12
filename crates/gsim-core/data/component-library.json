@@ -7529,6 +7529,231 @@
       "compiles_to": "passive.mutual_inductor"
     },
     {
+      "id": "passive.three_winding_inductor",
+      "name": "passive.three_winding_inductor",
+      "aliases": [
+        "three winding transformer",
+        "centre-tapped transformer",
+        "center-tapped transformer",
+        "coupled inductor 3",
+        "three coupled inductors"
+      ],
+      "ports": {
+        "inputs": [
+          {
+            "id": "p1",
+            "kind": {
+              "domain": "physical-electrical"
+            },
+            "label": "+1",
+            "offset": 20,
+            "side": "left"
+          },
+          {
+            "id": "n1",
+            "kind": {
+              "domain": "physical-electrical"
+            },
+            "label": "-1",
+            "offset": 60,
+            "side": "left"
+          }
+        ],
+        "outputs": [
+          {
+            "id": "p2",
+            "kind": {
+              "domain": "physical-electrical"
+            },
+            "label": "+2",
+            "offset": 20,
+            "side": "right"
+          },
+          {
+            "id": "n2",
+            "kind": {
+              "domain": "physical-electrical"
+            },
+            "label": "-2",
+            "offset": 40,
+            "side": "right"
+          },
+          {
+            "id": "p3",
+            "kind": {
+              "domain": "physical-electrical"
+            },
+            "label": "+3",
+            "offset": 60,
+            "side": "right"
+          },
+          {
+            "id": "n3",
+            "kind": {
+              "domain": "physical-electrical"
+            },
+            "label": "-3",
+            "offset": 80,
+            "side": "right"
+          }
+        ]
+      },
+      "params": [
+        {
+          "default": 0.0001,
+          "description": "Self-inductance of winding 1 in henries.",
+          "label": "Inductance 1",
+          "name": "L1",
+          "type": "number"
+        },
+        {
+          "default": 2.5e-05,
+          "description": "Self-inductance of winding 2 in henries.",
+          "label": "Inductance 2",
+          "name": "L2",
+          "type": "number"
+        },
+        {
+          "default": 2.5e-05,
+          "description": "Self-inductance of winding 3 in henries.",
+          "label": "Inductance 3",
+          "name": "L3",
+          "type": "number"
+        },
+        {
+          "default": 0.99,
+          "description": "Coupling coefficient between windings 1 and 2 (0 < k <= 1).",
+          "label": "Coupling 1-2",
+          "name": "k12",
+          "type": "number"
+        },
+        {
+          "default": 0.99,
+          "description": "Coupling coefficient between windings 1 and 3 (0 < k <= 1).",
+          "label": "Coupling 1-3",
+          "name": "k13",
+          "type": "number"
+        },
+        {
+          "default": 0.99,
+          "description": "Coupling coefficient between windings 2 and 3 (0 < k <= 1).",
+          "label": "Coupling 2-3",
+          "name": "k23",
+          "type": "number"
+        }
+      ],
+      "fidelities": [
+        {
+          "doc": "Three coupled inductors: a self-inductance per winding and a coupling coefficient per pair. The + terminal of each winding is its dot. A centre-tapped secondary is windings 2 and 3 with n2 and p3 joined.",
+          "tier": "ideal",
+          "ports": [
+            {
+              "direction": "in",
+              "id": "p1",
+              "kind": "physical-electrical",
+              "label": "+1",
+              "offset": 20,
+              "side": "left"
+            },
+            {
+              "direction": "in",
+              "id": "n1",
+              "kind": "physical-electrical",
+              "label": "-1",
+              "offset": 60,
+              "side": "left"
+            },
+            {
+              "direction": "out",
+              "id": "p2",
+              "kind": "physical-electrical",
+              "label": "+2",
+              "offset": 20,
+              "side": "right"
+            },
+            {
+              "direction": "out",
+              "id": "n2",
+              "kind": "physical-electrical",
+              "label": "-2",
+              "offset": 40,
+              "side": "right"
+            },
+            {
+              "direction": "out",
+              "id": "p3",
+              "kind": "physical-electrical",
+              "label": "+3",
+              "offset": 60,
+              "side": "right"
+            },
+            {
+              "direction": "out",
+              "id": "n3",
+              "kind": "physical-electrical",
+              "label": "-3",
+              "offset": 80,
+              "side": "right"
+            }
+          ],
+          "params": [
+            {
+              "default": 0.0001,
+              "doc": "Self-inductance of winding 1 in henries.",
+              "id": "L1",
+              "type": "number",
+              "unit": "H"
+            },
+            {
+              "default": 2.5e-05,
+              "doc": "Self-inductance of winding 2 in henries.",
+              "id": "L2",
+              "type": "number",
+              "unit": "H"
+            },
+            {
+              "default": 2.5e-05,
+              "doc": "Self-inductance of winding 3 in henries.",
+              "id": "L3",
+              "type": "number",
+              "unit": "H"
+            },
+            {
+              "default": 0.99,
+              "doc": "Coupling coefficient between windings 1 and 2 (0 < k <= 1).",
+              "id": "k12",
+              "type": "number",
+              "unit": "1"
+            },
+            {
+              "default": 0.99,
+              "doc": "Coupling coefficient between windings 1 and 3 (0 < k <= 1).",
+              "id": "k13",
+              "type": "number",
+              "unit": "1"
+            },
+            {
+              "default": 0.99,
+              "doc": "Coupling coefficient between windings 2 and 3 (0 < k <= 1).",
+              "id": "k23",
+              "type": "number",
+              "unit": "1"
+            }
+          ]
+        }
+      ],
+      "behavior": {
+        "causality": "acausal",
+        "domain": "electrical",
+        "equation_template": "physical_electrical.passive.three_winding_inductor",
+        "state_count": 0
+      },
+      "paradigm": "physical-network",
+      "domain": "physical-electrical",
+      "version": 1,
+      "compiles_to": "passive.three_winding_inductor"
+    },
+    {
       "id": "passive.transformer",
       "name": "passive.transformer",
       "type": "physical-electrical.passive.transformer",
