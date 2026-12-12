@@ -2049,8 +2049,6 @@ pub const REGISTRY: &[TypeSpec] = &[
                 opt("tshift", "tshift"),
                 opt("scale", "scale"),
                 opt("offset", "offset"),
-                opt("skip", "skip"),
-                opt("delim", "delim"),
                 FieldSpec::Outputs { field: "outputs" },
             ],
         }),

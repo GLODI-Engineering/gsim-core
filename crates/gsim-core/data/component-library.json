@@ -11498,7 +11498,7 @@
       "params": [
         {
           "default": "",
-          "description": "Path to the capture: a CSV, TSV or whitespace-separated text table. Resolved from the directory the simulation is run in.",
+          "description": "Path to the capture, in classic CSV: comma-separated, a decimal point, column names on line 1, one sample per line. Resolved from the directory the simulation is run in.",
           "label": "File",
           "name": "path",
           "type": "string"
@@ -11514,7 +11514,7 @@
         },
         {
           "default": "",
-          "description": "Which column holds time: a 1-based position, or a name from the file's header. Empty means the first column.",
+          "description": "Which column holds time, in seconds: a 1-based position, or a name from the file's header. Empty means the first column.",
           "label": "Time column",
           "name": "time",
           "type": "string"
@@ -11570,21 +11570,6 @@
           "label": "Offset",
           "name": "offset",
           "type": "number"
-        },
-        {
-          "default": 0,
-          "description": "Header lines to skip. 0 detects them: any leading line whose first field is not a number.",
-          "label": "Skip lines",
-          "min": 0,
-          "name": "skip",
-          "type": "integer"
-        },
-        {
-          "default": "",
-          "description": "Field separator. Empty detects it. A word is accepted: comma, semicolon, tab, space.",
-          "label": "Separator",
-          "name": "delim",
-          "type": "string"
         }
       ],
       "behavior": {
@@ -11602,11 +11587,11 @@
       },
       "fidelities": [
         {
-          "doc": "A measured waveform read from a text table.",
+          "doc": "A measured waveform read from a classic CSV file.",
           "params": [
             {
               "default": "",
-              "doc": "Path to the capture: a CSV, TSV or whitespace-separated text table. Resolved from the directory the simulation is run in.",
+              "doc": "Path to the capture, in classic CSV: comma-separated, a decimal point, column names on line 1, one sample per line. Resolved from the directory the simulation is run in.",
               "id": "path",
               "type": "string"
             },
@@ -11620,7 +11605,7 @@
             },
             {
               "default": "",
-              "doc": "Which column holds time: a 1-based position, or a name from the file's header. Empty means the first column.",
+              "doc": "Which column holds time, in seconds: a 1-based position, or a name from the file's header. Empty means the first column.",
               "id": "time",
               "type": "string"
             },
@@ -11669,19 +11654,6 @@
               "doc": "Added to every value after scaling, to remove a DC offset.",
               "id": "offset",
               "type": "number"
-            },
-            {
-              "default": 0,
-              "doc": "Header lines to skip. 0 detects them: any leading line whose first field is not a number.",
-              "id": "skip",
-              "type": "integer",
-              "min": 0
-            },
-            {
-              "default": "",
-              "doc": "Field separator. Empty detects it. A word is accepted: comma, semicolon, tab, space.",
-              "id": "delim",
-              "type": "string"
             }
           ],
           "ports": [
