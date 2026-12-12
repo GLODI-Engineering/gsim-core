@@ -1648,6 +1648,19 @@ pub const REGISTRY: &[TypeSpec] = &[
         output_ports: &["out"],
         ..TypeSpec::empty("source.time")
     },
+    // Breakpoint sources (#255): `points=` is the same `parse_xy_points` list as `table`'s, and
+    // `repeat=` is matched exactly against `true`, which is what `render_value` writes for a
+    // JSON `true`. Left off, the engine holds the last value, the same as `repeat=false`.
+    signal_block!(
+        "source.pwc",
+        KindName::Fixed("pwc"),
+        [req("points", "points"), opt("repeat", "repeat")]
+    ),
+    signal_block!(
+        "source.pwl",
+        KindName::Fixed("pwl"),
+        [req("points", "points"), opt("repeat", "repeat")]
+    ),
     // -- PWM modulators -----------------------------------------------------
     TypeSpec {
         kind: Some(KindSpec {

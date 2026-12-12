@@ -9889,6 +9889,209 @@
       "compiles_to": "source.pulsewave"
     },
     {
+      "id": "source.pwc",
+      "name": "source.pwc",
+      "aliases": [
+        "pwc",
+        "piecewise_constant",
+        "staircase",
+        "setpoint"
+      ],
+      "ports": {
+        "inputs": [],
+        "outputs": [
+          {
+            "id": "out",
+            "kind": {
+              "dims": "scalar",
+              "domain": "signal"
+            },
+            "label": "pwc",
+            "offset": 20,
+            "side": "right"
+          }
+        ]
+      },
+      "params": [
+        {
+          "default": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.001,
+              1.0
+            ]
+          ],
+          "description": "Non-empty list of [t, value] breakpoints, t in seconds; sorted by t at load.",
+          "label": "Breakpoints",
+          "name": "points",
+          "type": "matrix"
+        },
+        {
+          "default": false,
+          "description": "Repeat the breakpoints with period last t minus first t. A repeating list ends with a point back at its first value.",
+          "label": "Repeat",
+          "name": "repeat",
+          "type": "bool"
+        }
+      ],
+      "port_sigs": {
+        "out": "[1]"
+      },
+      "fidelities": [
+        {
+          "doc": "Piecewise-constant signal source: holds each breakpoint's value until the next one. Two points make a step.",
+          "params": [
+            {
+              "default": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  0.001,
+                  1.0
+                ]
+              ],
+              "doc": "Non-empty list of [t, value] breakpoints, t in seconds; sorted by t at load.",
+              "id": "points",
+              "type": "matrix"
+            },
+            {
+              "default": false,
+              "doc": "Repeat the breakpoints with period last t minus first t. A repeating list ends with a point back at its first value.",
+              "id": "repeat",
+              "type": "bool"
+            }
+          ],
+          "ports": [
+            {
+              "direction": "out",
+              "id": "out",
+              "kind": "signal",
+              "label": "pwc",
+              "offset": 20,
+              "side": "right"
+            }
+          ],
+          "tier": "ideal"
+        }
+      ],
+      "behavior": {
+        "causality": "source",
+        "domain": "signal",
+        "equation_template": "source.pwc",
+        "state_count": 0
+      },
+      "paradigm": "signal-flow",
+      "domain": "signal",
+      "version": 1,
+      "compiles_to": "source.pwc"
+    },
+    {
+      "id": "source.pwl",
+      "name": "source.pwl",
+      "aliases": [
+        "pwl",
+        "piecewise_linear",
+        "profile"
+      ],
+      "ports": {
+        "inputs": [],
+        "outputs": [
+          {
+            "id": "out",
+            "kind": {
+              "dims": "scalar",
+              "domain": "signal"
+            },
+            "label": "pwl",
+            "offset": 20,
+            "side": "right"
+          }
+        ]
+      },
+      "params": [
+        {
+          "default": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              0.001,
+              1.0
+            ]
+          ],
+          "description": "Non-empty list of [t, value] breakpoints, t in seconds; sorted by t at load.",
+          "label": "Breakpoints",
+          "name": "points",
+          "type": "matrix"
+        },
+        {
+          "default": false,
+          "description": "Repeat the breakpoints with period last t minus first t.",
+          "label": "Repeat",
+          "name": "repeat",
+          "type": "bool"
+        }
+      ],
+      "port_sigs": {
+        "out": "[1]"
+      },
+      "fidelities": [
+        {
+          "doc": "Piecewise-linear signal source: interpolates linearly between breakpoints, and holds the first and last values outside them. Two points make a ramp.",
+          "params": [
+            {
+              "default": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  0.001,
+                  1.0
+                ]
+              ],
+              "doc": "Non-empty list of [t, value] breakpoints, t in seconds; sorted by t at load.",
+              "id": "points",
+              "type": "matrix"
+            },
+            {
+              "default": false,
+              "doc": "Repeat the breakpoints with period last t minus first t.",
+              "id": "repeat",
+              "type": "bool"
+            }
+          ],
+          "ports": [
+            {
+              "direction": "out",
+              "id": "out",
+              "kind": "signal",
+              "label": "pwl",
+              "offset": 20,
+              "side": "right"
+            }
+          ],
+          "tier": "ideal"
+        }
+      ],
+      "behavior": {
+        "causality": "source",
+        "domain": "signal",
+        "equation_template": "source.pwl",
+        "state_count": 0
+      },
+      "paradigm": "signal-flow",
+      "domain": "signal",
+      "version": 1,
+      "compiles_to": "source.pwl"
+    },
+    {
       "id": "source.sffmwave",
       "name": "source.sffmwave",
       "aliases": [

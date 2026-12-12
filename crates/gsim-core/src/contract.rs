@@ -436,20 +436,25 @@ mod registry_tests {
             "/tests/fixtures/general_simulator"
         );
         let mut reg = ContractRegistry::new();
+        let mut read = 0;
         for entry in std::fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
             if path.extension().and_then(|e| e.to_str()) != Some("json") {
                 continue;
             }
+            read += 1;
             let text = std::fs::read_to_string(&path).unwrap();
             let contract: ComponentContract =
                 serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
             reg.register_by_name(contract);
         }
+        // Counted from the directory rather than typed, so adding a fixture does not need this
+        // line edited (#255); not vacuous, because an empty directory reads as a failure.
+        assert!(read > 0, "no fixture was read from {dir}");
         assert_eq!(
             reg.len(),
-            40,
-            "one fixture's `name` must collide with another's"
+            read,
+            "one fixture's `name` collides with another's"
         );
         for type_name in reg.types().map(str::to_string).collect::<Vec<_>>() {
             assert!(
