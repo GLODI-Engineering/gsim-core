@@ -899,6 +899,19 @@ macro_rules! script_block {
     };
 }
 
+/// `control.pid`'s `clamp` value that reads the clamp from two signal pins (#257).
+const SIGNAL_CLAMP: &[&str] = &["signal"];
+const PID_CLAMP_LO: FieldSpec = req("clamp_lo", "clamp_lo");
+const PID_CLAMP_HI: FieldSpec = req("clamp_hi", "clamp_hi");
+const PID_CLAMP_LO_IN: FieldSpec = FieldSpec::Ref {
+    field: "clamp_lo_in",
+    port: "clamp_lo",
+};
+const PID_CLAMP_HI_IN: FieldSpec = FieldSpec::Ref {
+    field: "clamp_hi_in",
+    port: "clamp_hi",
+};
+
 const fn req(field: &'static str, param: &'static str) -> FieldSpec {
     FieldSpec::Param {
         field,
@@ -2146,9 +2159,13 @@ pub const REGISTRY: &[TypeSpec] = &[
     // +/-1e30, the same "effectively unbounded" sentinel `source.pulsewave`'s `pw`/`per` already
     // use) rather than emitted as optional, since an omitted clamp is not a thing the engine has.
     //
-    // The alternative `PidClamp::Dynamic` form (`clamp_lo_in=`/`clamp_hi_in=`, both or neither)
-    // is deliberately **not** emitted: it would need two more input pins than the fixture draws,
-    // and the engine rejects supplying only one of the pair.
+    // The `PidClamp::Dynamic` form (`clamp_lo_in=`/`clamp_hi_in=`, both or neither) is chosen
+    // by `clamp: signal` (#257). The block then reads its clamp from two signal pins,
+    // `clamp_lo` and `clamp_hi`, so a dq current controller can be limited to the moving bus,
+    // keeping the anti-windup a `limit` block after a fixed clamp would lose. Both pins are
+    // required in that mode -- one unwired is the ordinary `UnconnectedRef` -- because the
+    // engine refuses half the pair. `clamp` absent, as on every sheet saved before it existed,
+    // is `fixed`, the card it always was.
     //
     // `kp`/`ki`/`kd`/`n` come from `structure` and `form` through one field spec, because which
     // parameters are read, and what arithmetic turns them into the card's gains, depends on both
@@ -2158,11 +2175,33 @@ pub const REGISTRY: &[TypeSpec] = &[
         KindName::Fixed("pid"),
         [
             FieldSpec::PidGains,
-            req("clamp_lo", "clamp_lo"),
-            req("clamp_hi", "clamp_hi"),
+            FieldSpec::Guarded {
+                param: "clamp",
+                values: SIGNAL_CLAMP,
+                negate: true,
+                inner: &PID_CLAMP_LO,
+            },
+            FieldSpec::Guarded {
+                param: "clamp",
+                values: SIGNAL_CLAMP,
+                negate: true,
+                inner: &PID_CLAMP_HI,
+            },
             FieldSpec::Ref {
                 field: "in",
                 port: "in",
+            },
+            FieldSpec::Guarded {
+                param: "clamp",
+                values: SIGNAL_CLAMP,
+                negate: false,
+                inner: &PID_CLAMP_LO_IN,
+            },
+            FieldSpec::Guarded {
+                param: "clamp",
+                values: SIGNAL_CLAMP,
+                negate: false,
+                inner: &PID_CLAMP_HI_IN,
             },
         ]
     ),

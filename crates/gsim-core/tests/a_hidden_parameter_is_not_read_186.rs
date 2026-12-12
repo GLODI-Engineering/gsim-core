@@ -10,6 +10,9 @@
 //!
 //! The conditions are read from the catalogue rather than restated here, so a condition
 //! changed in the data without the compiler following it fails this file.
+//!
+//! `clamp` (#257) hides `clamp_lo`/`clamp_hi` when the clamp comes from the two signal pins,
+//! so the sweep covers it too; in that mode the sheet wires both pins.
 
 use gsim_core::compile::compile;
 use gsim_core::compile::library::catalog;
@@ -41,8 +44,10 @@ fn visible(param: &Value, values: &Map<String, Value>) -> bool {
     })
 }
 
-/// A step driving one PID named `pid1` carrying exactly `pid`.
+/// A step driving one PID named `pid1` carrying exactly `pid`, and its clamp pins too when its
+/// clamp follows a signal.
 fn sheet(pid: Map<String, Value>) -> Model {
+    let signal_clamp = pid.get("clamp") == Some(&json!("signal"));
     let mut b = ModelBuilder::new("m", "PID", 10);
     b.add_block(NewBlockSpec {
         r#type: "signal.step".to_string(),
@@ -75,6 +80,17 @@ fn sheet(pid: Map<String, Value>) -> Model {
         ConnectOptions::default(),
     )
     .unwrap();
+    if signal_clamp {
+        for pin in ["clamp_lo", "clamp_hi"] {
+            b.connect(
+                Endpoint::new("src1", "out"),
+                Endpoint::new("pid1", pin),
+                "signal",
+                ConnectOptions::default(),
+            )
+            .unwrap();
+        }
+    }
     b.into_model()
 }
 
@@ -124,39 +140,48 @@ fn whatever_a_hidden_pid_parameter_holds_the_card_is_the_card_without_it() {
             .clone()
     };
     let mut hidden_somewhere = 0;
-    for structure in choices("structure") {
-        for form in choices("form") {
-            let enums: Map<String, Value> = [
-                ("structure".to_string(), structure.clone()),
-                ("form".to_string(), form.clone()),
-            ]
-            .into_iter()
-            .collect();
-            let (mut shown, mut with_hidden) = (enums.clone(), enums.clone());
-            for param in &params {
-                let name = param["name"].as_str().unwrap();
-                if enums.contains_key(name) {
-                    continue;
+    for clamp in choices("clamp") {
+        for structure in choices("structure") {
+            for form in choices("form") {
+                let enums: Map<String, Value> = [
+                    ("structure".to_string(), structure.clone()),
+                    ("form".to_string(), form.clone()),
+                    ("clamp".to_string(), clamp.clone()),
+                ]
+                .into_iter()
+                .collect();
+                let (mut shown, mut with_hidden) = (enums.clone(), enums.clone());
+                for param in &params {
+                    let name = param["name"].as_str().unwrap();
+                    if enums.contains_key(name) {
+                        continue;
+                    }
+                    if visible(param, &enums) {
+                        shown.insert(name.to_string(), shown_value(name));
+                        with_hidden.insert(name.to_string(), shown_value(name));
+                    } else {
+                        hidden_somewhere += 1;
+                        with_hidden.insert(name.to_string(), poison(name));
+                    }
                 }
-                if visible(param, &enums) {
-                    shown.insert(name.to_string(), shown_value(name));
-                    with_hidden.insert(name.to_string(), shown_value(name));
-                } else {
-                    hidden_somewhere += 1;
-                    with_hidden.insert(name.to_string(), poison(name));
-                }
+                // The shown fields alone compile: no combination hides a parameter it needs.
+                let bare = card(shown);
+                assert_eq!(
+                    card(with_hidden),
+                    bare,
+                    "{structure} / {form} / {clamp}: a hidden parameter reached the card"
+                );
             }
-            // The shown fields alone compile: no combination hides a parameter it needs.
-            let bare = card(shown);
-            assert_eq!(
-                card(with_hidden),
-                bare,
-                "{structure} / {form}: a hidden parameter reached the card"
-            );
         }
     }
-    // Per form: a P hides all five, a PI four, a PD three, a PID two -- 14, twice.
-    assert_eq!(hidden_somewhere, 28, "the catalogue's conditions changed");
+    // Per form: a P hides all five gain fields, a PI four, a PD three, a PID two -- 14, twice,
+    // so 28 with a fixed clamp. A signal clamp also hides the two clamp values in each of the
+    // eight combinations: 28 + 16.
+    assert_eq!(
+        hidden_somewhere,
+        28 + 28 + 16,
+        "the catalogue's conditions changed"
+    );
 }
 
 #[test]
@@ -166,6 +191,7 @@ fn a_pd_shows_no_integral_field_and_an_ideal_pi_shows_ti_and_not_ki() {
         let enums: Map<String, Value> = [
             ("structure".to_string(), json!(structure)),
             ("form".to_string(), json!(form)),
+            ("clamp".to_string(), json!("fixed")),
         ]
         .into_iter()
         .collect();
@@ -187,6 +213,6 @@ fn a_pd_shows_no_integral_field_and_an_ideal_pi_shows_ti_and_not_ki() {
     }
     assert_eq!(
         shown("p", "parallel"),
-        ["structure", "form", "kp", "clamp_lo", "clamp_hi"]
+        ["structure", "form", "kp", "clamp", "clamp_lo", "clamp_hi"]
     );
 }

@@ -256,7 +256,24 @@ fn param_from_field(field: &FieldSpec, out: &mut Vec<ParamCapability>) {
         }
         // A `Guarded` field is only emitted when its guard parameter says so, but the parameter
         // it wraps is still one a user can set — so the guard is unwrapped rather than skipped.
-        FieldSpec::Guarded { inner, .. } => param_from_field(inner, out),
+        //
+        // The guard parameter is read too: it decides which fields the card carries. A selector
+        // that only guards (`control.pid`'s `clamp`, #257) would otherwise be offered and
+        // reported read by nothing. Reported once, against the first field it guards, and not
+        // at all when another field spec already reports it.
+        FieldSpec::Guarded { param, inner, .. } => {
+            if !out.iter().any(|p| p.param == *param) {
+                if let Some(field) = guarded_field(inner) {
+                    out.push(ParamCapability {
+                        param: (*param).to_string(),
+                        field: field.to_string(),
+                        required: false,
+                        form: ParamForm::Scalar,
+                    });
+                }
+            }
+            param_from_field(inner, out)
+        }
         // Every parameter `control.pid`'s gains are computed from. Only `kp` is read on every
         // card; which of the rest are read depends on `structure` and `form`, so they are
         // reported as optional -- each is required by some combination and read by no other.
@@ -288,6 +305,23 @@ fn param_from_field(field: &FieldSpec, out: &mut Vec<ParamCapability>) {
         | FieldSpec::PrevRef { .. }
         | FieldSpec::OptionalRef { .. }
         | FieldSpec::Outputs { .. } => {}
+    }
+}
+
+/// The card field a guarded spec writes, for reporting its guard against it.
+fn guarded_field(inner: &FieldSpec) -> Option<&'static str> {
+    match inner {
+        FieldSpec::Param { field, .. }
+        | FieldSpec::ParamUnless { field, .. }
+        | FieldSpec::ParamOr { field, .. }
+        | FieldSpec::ParamList { field, .. }
+        | FieldSpec::Ref { field, .. }
+        | FieldSpec::Refs { field, .. }
+        | FieldSpec::RefsIndexed { field, .. }
+        | FieldSpec::OptionalRef { field, .. }
+        | FieldSpec::Literal { field, .. } => Some(field),
+        FieldSpec::Guarded { inner, .. } => guarded_field(inner),
+        _ => None,
     }
 }
 

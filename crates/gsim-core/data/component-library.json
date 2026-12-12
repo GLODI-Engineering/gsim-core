@@ -855,6 +855,26 @@
             "label": "",
             "offset": 20,
             "side": "left"
+          },
+          {
+            "id": "clamp_hi",
+            "kind": {
+              "dims": "scalar",
+              "domain": "signal"
+            },
+            "label": "hi",
+            "offset": 30,
+            "side": "top"
+          },
+          {
+            "id": "clamp_lo",
+            "kind": {
+              "dims": "scalar",
+              "domain": "signal"
+            },
+            "label": "lo",
+            "offset": 30,
+            "side": "bottom"
           }
         ],
         "outputs": [
@@ -978,21 +998,44 @@
           }
         },
         {
+          "choices": [
+            "fixed",
+            "signal"
+          ],
+          "default": "fixed",
+          "description": "Where the output clamp comes from. fixed: the clamp_lo and clamp_hi parameters. signal: the clamp_lo and clamp_hi pins, both wired, so the limit can follow a signal such as the DC bus. Either way the integrator stops winding up at the clamp.",
+          "label": "Clamp",
+          "name": "clamp",
+          "type": "enum"
+        },
+        {
           "default": -1e+30,
           "label": "Output clamp low",
           "name": "clamp_lo",
-          "type": "number"
+          "type": "number",
+          "visible_when": {
+            "clamp": [
+              "fixed"
+            ]
+          }
         },
         {
           "default": 1e+30,
           "label": "Output clamp high",
           "name": "clamp_hi",
-          "type": "number"
+          "type": "number",
+          "visible_when": {
+            "clamp": [
+              "fixed"
+            ]
+          }
         }
       ],
       "port_sigs": {
         "in": "inherit",
-        "out": "from(in)"
+        "out": "from(in)",
+        "clamp_lo": "inherit",
+        "clamp_hi": "inherit"
       },
       "fidelities": [
         {
@@ -1108,18 +1151,38 @@
               "unit": "rad/s"
             },
             {
+              "choices": [
+                "fixed",
+                "signal"
+              ],
+              "default": "fixed",
+              "doc": "Where the output clamp comes from. fixed: the clamp_lo and clamp_hi parameters. signal: the clamp_lo and clamp_hi pins, both wired, so the limit can follow a signal such as the DC bus. Either way the integrator stops winding up at the clamp.",
+              "id": "clamp",
+              "type": "enum"
+            },
+            {
               "default": -1e+30,
               "doc": "Output clamp, low. The integrator stops winding up here.",
               "id": "clamp_lo",
               "type": "number",
-              "unit": "1"
+              "unit": "1",
+              "visible_when": {
+                "clamp": [
+                  "fixed"
+                ]
+              }
             },
             {
               "default": 1e+30,
               "doc": "Output clamp, high. The integrator stops winding up here.",
               "id": "clamp_hi",
               "type": "number",
-              "unit": "1"
+              "unit": "1",
+              "visible_when": {
+                "clamp": [
+                  "fixed"
+                ]
+              }
             }
           ],
           "ports": [
@@ -1138,6 +1201,22 @@
               "label": "u",
               "offset": 20,
               "side": "right"
+            },
+            {
+              "direction": "in",
+              "id": "clamp_hi",
+              "kind": "signal",
+              "label": "hi",
+              "offset": 30,
+              "side": "top"
+            },
+            {
+              "direction": "in",
+              "id": "clamp_lo",
+              "kind": "signal",
+              "label": "lo",
+              "offset": 30,
+              "side": "bottom"
             }
           ],
           "tier": "ideal"
