@@ -193,6 +193,32 @@ impl Validator {
                         ));
                     }
                 }
+                "anyOf" => {
+                    let any = value
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|sub| self.is_valid(sub, instance, path));
+                    if !any {
+                        out.push(format!("{path}: must match at least one schema in anyOf"));
+                    }
+                }
+                "not" => {
+                    if self.is_valid(value, instance, path) {
+                        out.push(format!("{path}: must not match the schema in not"));
+                    }
+                }
+                // Each property name, as a string instance, is held to the subschema.
+                "propertyNames" => {
+                    if let Value::Object(o) = instance {
+                        for name in o.keys() {
+                            let key = Value::String(name.clone());
+                            if !self.is_valid(value, &key, path) {
+                                out.push(format!("{path}: property name '{name}' is not allowed"));
+                            }
+                        }
+                    }
+                }
                 "if" => {
                     let branch = if self.is_valid(value, instance, path) {
                         "then"

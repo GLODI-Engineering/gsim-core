@@ -5,9 +5,9 @@ One file from the repository that owns the `.gsim_sch` format, copied here **byt
 | | |
 |---|---|
 | Source | `GLODI-Engineering/omni-schematics`, `packages/schemas/definitions/model/gsim_sch.schema.json` |
-| Commit | `bcd1b60234377f8f987fabf501849034f88c49e5` (omni-schematics#375), the last commit to touch the file as of `56098fd88d9cbf6fb7e4d2102f32ebb0e5058d1a` on 2026-12-12 |
-| SHA-256 | `52bfb3e808e9c738de6ca2991f67d71b2c59dfa5f9d3f671f4ea70449965a9cf` |
-| Issue here | gsim-core#262 |
+| Commit | `c4912a15188cb3917d9433f3240061057186f2ea` (omni-schematics#511), the last commit to touch the file, omni-schematics main on 2026-12-12. It and #508 added `simulation.rules` and `simulation.measurements`, with the `Rule` and `Measurement` definitions. First copied at `bcd1b60` (omni-schematics#375) |
+| SHA-256 | `e14a2038c994ab7ad408b2718429f5efead3a9ee441aa63d0b8cb70f25a286cd` |
+| Issue here | gsim-core#262 (first copy), gsim-core#282 (re-copy) |
 
 ## Why it is here
 
@@ -21,6 +21,8 @@ own values was refused when it was opened.
 `tests/every_catalogue_type_is_a_valid_block_262.rs` writes one block of every catalogue type,
 with the catalogue's paradigm, domain, first tier and parameter defaults, saves the document
 through `GsimSchDocument::to_json_pretty`, and validates the saved text against this file.
+`tests/a_sheet_with_measurements_and_rules_is_a_valid_document_282.rs` does the same for a
+sheet that carries both sheet lists.
 
 ## Why it is copied and not fetched
 

@@ -1063,7 +1063,112 @@
         },
         "output": {
           "$ref": "#/$defs/OutputOptions"
+        },
+        "measurements": {
+          "description": "Measurements the run makes, in the order declared. gsim-core writes each entry as one kind=measure card after the circuit, and general-simulator writes its results to the run's .log under the entry's name. See the format spec, section 13.7.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Measurement"
+          }
+        },
+        "rules": {
+          "description": "Run-time rules, in the order declared. gsim-core writes each entry as one kind=rule card after the circuit and the measurements, and general-simulator checks it while the run goes, writing what fires to the run's event stream. See the format spec, section 13.8.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Rule"
+          }
         }
+      }
+    },
+    "Rule": {
+      "description": "One run-time rule: a name, a type, and the engine's own fields for that type under the engine's names (target, max, min, severity, action, hold, switches, ...). Each other key is a field name, lower case letters, digits and '_'; its value is one card token: a number, a string with no spaces or '=', true or false, or a non-empty list of numbers and strings, which the card comma-joins. gsim-core checks the type and the target (bad-rule); general-simulator checks every other field.",
+      "type": "object",
+      "required": ["name", "type"],
+      "properties": {
+        "name": {
+          "description": "The rule's name on its card and in the event stream: one token, a letter then letters, digits or underscores. Unique within the list, compared without case.",
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+        },
+        "type": {
+          "description": "The engine's rule type.",
+          "type": "string",
+          "enum": [
+            "above",
+            "below",
+            "outside",
+            "inside",
+            "forbidden_state",
+            "required_path",
+            "switch_timing",
+            "rate_of_change",
+            "body_diode",
+            "commutation_order",
+            "per_period",
+            "efficiency",
+            "zvs",
+            "loss_closure"
+          ]
+        }
+      },
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*$|^name$|^type$",
+        "not": { "const": "kind" }
+      },
+      "additionalProperties": {
+        "anyOf": [
+          { "type": "number" },
+          { "type": "string", "pattern": "^[^\\s=]+$" },
+          { "type": "boolean" },
+          {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "anyOf": [{ "type": "number" }, { "type": "string", "pattern": "^[^\\s=,]+$" }]
+            }
+          }
+        ]
+      }
+    },
+    "Measurement": {
+      "description": "One measurement: a name, a type, and the engine's own fields for that type under the engine's names (out, from, to, at, fundamental, harmonics, ...). Which fields a type takes, their forms and which are required are published by gsim-core's capabilities().measurements and checked at compile time (bad-measurement, unknown-measured-signal); this schema checks only the shape.",
+      "type": "object",
+      "required": ["name", "type"],
+      "properties": {
+        "name": {
+          "description": "The result's key in the .log and the card's name: one token, a letter then letters, digits or underscores. Unique within the list.",
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+        },
+        "type": {
+          "description": "The engine's measurement type. THD is four's NAME_thd_percent result.",
+          "type": "string",
+          "enum": [
+            "max",
+            "min",
+            "max_at",
+            "min_at",
+            "pp",
+            "avg",
+            "rms",
+            "integ",
+            "deriv",
+            "find",
+            "when",
+            "trig_targ",
+            "freq",
+            "on_time",
+            "off_time",
+            "four",
+            "err1",
+            "err2",
+            "error"
+          ]
+        }
+      },
+      "additionalProperties": {
+        "description": "A field of the type: a number, a whole number, a signal name (V(net), I(device), or a signal block's output), an occurrence (a positive whole number or \"last\"), or one of a choice.",
+        "anyOf": [{ "type": "number" }, { "type": "string" }]
       }
     },
     "SubcktPort": {
