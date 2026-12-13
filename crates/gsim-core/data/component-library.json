@@ -896,7 +896,12 @@
             },
             "label": "hi",
             "offset": 30,
-            "side": "top"
+            "side": "top",
+            "visible_when": {
+              "clamp": [
+                "signal"
+              ]
+            }
           },
           {
             "id": "clamp_lo",
@@ -906,7 +911,12 @@
             },
             "label": "lo",
             "offset": 30,
-            "side": "bottom"
+            "side": "bottom",
+            "visible_when": {
+              "clamp": [
+                "signal"
+              ]
+            }
           }
         ],
         "outputs": [
@@ -1240,7 +1250,12 @@
               "kind": "signal",
               "label": "hi",
               "offset": 30,
-              "side": "top"
+              "side": "top",
+              "visible_when": {
+                "clamp": [
+                  "signal"
+                ]
+              }
             },
             {
               "direction": "in",
@@ -1248,7 +1263,12 @@
               "kind": "signal",
               "label": "lo",
               "offset": 30,
-              "side": "bottom"
+              "side": "bottom",
+              "visible_when": {
+                "clamp": [
+                  "signal"
+                ]
+              }
             }
           ],
           "tier": "ideal"
@@ -1295,7 +1315,12 @@
             },
             "label": "hi",
             "offset": 30,
-            "side": "top"
+            "side": "top",
+            "visible_when": {
+              "clamp": [
+                "signal"
+              ]
+            }
           },
           {
             "id": "clamp_lo",
@@ -1305,7 +1330,12 @@
             },
             "label": "lo",
             "offset": 30,
-            "side": "bottom"
+            "side": "bottom",
+            "visible_when": {
+              "clamp": [
+                "signal"
+              ]
+            }
           }
         ],
         "outputs": [
@@ -1539,7 +1569,12 @@
               "kind": "signal",
               "label": "hi",
               "offset": 30,
-              "side": "top"
+              "side": "top",
+              "visible_when": {
+                "clamp": [
+                  "signal"
+                ]
+              }
             },
             {
               "direction": "in",
@@ -1547,7 +1582,12 @@
               "kind": "signal",
               "label": "lo",
               "offset": 30,
-              "side": "bottom"
+              "side": "bottom",
+              "visible_when": {
+                "clamp": [
+                  "signal"
+                ]
+              }
             }
           ],
           "tier": "ideal"
