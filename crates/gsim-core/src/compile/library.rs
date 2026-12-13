@@ -83,6 +83,19 @@
 //! and in every tier. The editor's `block-metadata.schema.json` declares the same field
 //! (GLODI-Engineering/omni-schematics#464), and CI validates this
 //! catalogue against it.
+//!
+//! ## A port can carry the same condition (#296)
+//!
+//! A port declaration, in a component's `ports` or in a tier's, may carry `visible_when` with
+//! the same grammar. Its keys name parameters of the list beside it: the component's `params`
+//! for its `ports`, the tier's `params` for the tier's `ports`. A port's condition is the same in
+//! every list that declares the port. `control.pid` and `control.discrete_pid` use it for their
+//! clamp pins, `{"clamp": ["signal"]}`, so the pins are drawn only when the clamp follows them.
+//!
+//! What hiding means for a port: with its condition false, the port is absent. A front end does
+//! not draw it and flags a wire still landing on it rather than dropping the wire (the editor
+//! keeps the wire, so switching back reconnects it). The compiler does not read such a wire:
+//! `a_fixed_clamp_does_not_read_its_hidden_pins_296` holds that for the PID.
 
 use std::sync::OnceLock;
 
@@ -745,20 +758,54 @@ mod tests {
     /// Every way a component's `visible_when` declarations break the grammar the module doc
     /// states, as one line each. Takes the components rather than reading [`library`] so that
     /// the guard can be shown failing on a broken copy.
+    ///
+    /// A parameter's condition names a parameter of its own list. A port's condition names a
+    /// parameter of the list beside it: the component's `params` for its `ports`, a tier's
+    /// `params` for that tier's `ports` (#296).
     fn visible_when_violations(components: &[Component]) -> Vec<String> {
-        let name_of = |param: &serde_json::Value| -> Option<String> {
-            param
-                .get("name")
-                .or_else(|| param.get("id"))
+        let name_of = |item: &serde_json::Value| -> Option<String> {
+            item.get("name")
+                .or_else(|| item.get("id"))
                 .and_then(|n| n.as_str())
                 .map(str::to_string)
         };
+        let empty: Vec<serde_json::Value> = Vec::new();
         let mut wrong = Vec::new();
         for c in components {
-            // Each list a parameter can be declared in, with where it is.
-            let mut lists: Vec<(String, &Vec<serde_json::Value>)> = Vec::new();
+            let own_params = c
+                .presentation
+                .get("params")
+                .and_then(|p| p.as_array())
+                .unwrap_or(&empty);
+            // Each list a condition can be declared in: where it is, what it is ("parameter" or
+            // "port"), its items, and the parameters a condition there may name.
+            type Lists<'a> = Vec<(
+                String,
+                &'static str,
+                Vec<&'a serde_json::Value>,
+                &'a Vec<serde_json::Value>,
+            )>;
+            let mut lists: Lists = Vec::new();
             if let Some(list) = c.presentation.get("params").and_then(|p| p.as_array()) {
-                lists.push(("params".to_string(), list));
+                lists.push((
+                    "params".to_string(),
+                    "parameter",
+                    list.iter().collect(),
+                    list,
+                ));
+            }
+            let groups = c.presentation.get("ports");
+            let own_ports: Vec<&serde_json::Value> = ["inputs", "outputs"]
+                .iter()
+                .filter_map(|g| {
+                    groups
+                        .and_then(|ports| ports.get(*g))
+                        .and_then(|l| l.as_array())
+                })
+                .flatten()
+                .collect();
+            if !own_ports.is_empty() {
+                lists.push(("ports".to_string(), "port", own_ports, own_params));
             }
             for tier in c
                 .presentation
@@ -768,35 +815,58 @@ mod tests {
                 .flatten()
             {
                 let name = tier.get("tier").and_then(|t| t.as_str()).unwrap_or("?");
+                let tier_params = tier
+                    .get("params")
+                    .and_then(|p| p.as_array())
+                    .unwrap_or(&empty);
                 if let Some(list) = tier.get("params").and_then(|p| p.as_array()) {
-                    lists.push((format!("fidelity {name}"), list));
+                    lists.push((
+                        format!("fidelity {name}"),
+                        "parameter",
+                        list.iter().collect(),
+                        list,
+                    ));
+                }
+                if let Some(list) = tier.get("ports").and_then(|p| p.as_array()) {
+                    lists.push((
+                        format!("fidelity {name} ports"),
+                        "port",
+                        list.iter().collect(),
+                        tier_params,
+                    ));
                 }
             }
-            // The condition each parameter carries, per list, to compare the lists afterwards.
-            let mut conditions: BTreeMap<String, Vec<(String, Option<&serde_json::Value>)>> =
-                BTreeMap::new();
-            for (origin, list) in &lists {
-                for param in list.iter() {
-                    let Some(name) = name_of(param) else { continue };
-                    let condition = param.get("visible_when");
+            // The condition each item carries, per list, to compare the lists afterwards.
+            type Seen<'a> =
+                BTreeMap<(&'static str, String), Vec<(String, Option<&'a serde_json::Value>)>>;
+            let mut conditions: Seen = BTreeMap::new();
+            for (origin, what, items, controllers) in &lists {
+                for item in items {
+                    let Some(name) = name_of(item) else { continue };
+                    let condition = item.get("visible_when");
                     conditions
-                        .entry(name.clone())
+                        .entry((what, name.clone()))
                         .or_default()
                         .push((origin.clone(), condition));
                     let Some(condition) = condition else { continue };
-                    let here = format!("{} @ {origin}: '{name}'", c.id);
+                    let here = if *what == "port" {
+                        format!("{} @ {origin}: port '{name}'", c.id)
+                    } else {
+                        format!("{} @ {origin}: '{name}'", c.id)
+                    };
                     let Some(terms) = condition.as_object().filter(|t| !t.is_empty()) else {
                         wrong.push(format!("{here}: visible_when is not a non-empty object"));
                         continue;
                     };
                     for (key, allowed) in terms {
-                        let Some(controller) =
-                            list.iter().find(|p| name_of(p).as_deref() == Some(key))
+                        let Some(controller) = controllers
+                            .iter()
+                            .find(|p| name_of(p).as_deref() == Some(key))
                         else {
                             wrong.push(format!("{here}: depends on '{key}', not declared here"));
                             continue;
                         };
-                        if key == &name {
+                        if *what == "parameter" && key == &name {
                             wrong.push(format!("{here}: depends on itself"));
                         }
                         if controller.get("type").and_then(|t| t.as_str()) != Some("enum") {
@@ -834,12 +904,17 @@ mod tests {
                     }
                 }
             }
-            for (name, found) in conditions {
+            for ((what, name), found) in conditions {
                 let (first_origin, first) = &found[0];
+                let label = if what == "port" {
+                    format!("port '{name}'")
+                } else {
+                    format!("'{name}'")
+                };
                 for (origin, condition) in &found[1..] {
                     if condition != first {
                         wrong.push(format!(
-                            "{}: '{name}' is visible_when {first:?} in {first_origin} and \
+                            "{}: {label} is visible_when {first:?} in {first_origin} and \
                              {condition:?} in {origin}",
                             c.id
                         ));
@@ -886,6 +961,56 @@ mod tests {
                 .iter()
                 .any(|w| w.starts_with("control.pid: 'ki' is visible_when")),
             "{wrong:?}"
+        );
+    }
+
+    /// A port's condition is held to the same grammar, against the parameters beside it, and
+    /// says the same in the component's `ports` and in each tier's (#296).
+    #[test]
+    fn a_ports_visibility_condition_is_held_like_a_parameters() {
+        let mut components: Vec<Component> = library().to_vec();
+        let pid = components
+            .iter_mut()
+            .find(|c| c.id == "control.pid")
+            .expect("the library has a PID");
+        let hi = pid.presentation["ports"]["inputs"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|p| p["id"] == "clamp_hi")
+            .expect("a PID declares the clamp_hi pin");
+        hi["visible_when"]["clamp"] = serde_json::json!(["signl"]);
+        let wrong = visible_when_violations(&components);
+        assert!(
+            wrong.iter().any(|w| w.starts_with(
+                "control.pid @ ports: port 'clamp_hi': 'clamp' has no choice 'signl'"
+            )),
+            "{wrong:?}"
+        );
+        assert!(
+            wrong
+                .iter()
+                .any(|w| w.starts_with("control.pid: port 'clamp_hi' is visible_when")),
+            "{wrong:?}"
+        );
+
+        let mut components: Vec<Component> = library().to_vec();
+        let pid = components
+            .iter_mut()
+            .find(|c| c.id == "control.pid")
+            .expect("the library has a PID");
+        let lo = pid.presentation["ports"]["inputs"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|p| p["id"] == "clamp_lo")
+            .expect("a PID declares the clamp_lo pin");
+        lo["visible_when"] = serde_json::json!({"mode": ["signal"]});
+        let wrong = visible_when_violations(&components);
+        assert!(
+            wrong.iter().any(|w| w
+                == "control.pid @ ports: port 'clamp_lo': depends on 'mode', not declared here"),
+            "a port condition naming a parameter the component lacks is caught: {wrong:?}"
         );
     }
 

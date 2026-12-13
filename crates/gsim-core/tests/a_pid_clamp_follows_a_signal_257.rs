@@ -135,12 +135,63 @@ fn the_catalogue_draws_the_two_clamp_pins_and_hides_the_values_they_replace() {
         .map(|p| p["id"].as_str().unwrap())
         .collect();
     assert_eq!(inputs, ["in", "clamp_hi", "clamp_lo"]);
+    for p in pid["ports"]["inputs"].as_array().unwrap() {
+        let expected = match p["id"].as_str().unwrap() {
+            "clamp_hi" | "clamp_lo" => json!({"clamp": ["signal"]}),
+            _ => Value::Null,
+        };
+        assert_eq!(p["visible_when"], expected, "{}", p["id"]);
+    }
     for p in pid["params"].as_array().unwrap() {
         match p["name"].as_str().unwrap() {
             "clamp" => assert_eq!(p["choices"], json!(["fixed", "signal"])),
             "clamp_lo" | "clamp_hi" => assert_eq!(p["visible_when"], json!({"clamp": ["fixed"]})),
             _ => {}
         }
+    }
+}
+
+/// The clamp pins are drawn only while the clamp follows them (#296), on both PIDs and in every
+/// list that declares them.
+#[test]
+fn the_clamp_pins_are_shown_only_for_a_signal_clamp_296() {
+    let lib: Value = serde_json::from_str(include_str!("../data/component-library.json"))
+        .expect("the catalogue is JSON");
+    for id in ["control.pid", "control.discrete_pid"] {
+        let pid = lib["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["id"] == id)
+            .expect(id);
+        let mut lists = vec![pid["ports"]["inputs"].as_array().unwrap()];
+        for tier in pid["fidelities"].as_array().unwrap() {
+            lists.push(tier["ports"].as_array().unwrap());
+        }
+        let mut found = 0;
+        for list in lists {
+            for p in list {
+                if matches!(p["id"].as_str(), Some("clamp_hi" | "clamp_lo")) {
+                    assert_eq!(p["visible_when"], json!({"clamp": ["signal"]}), "{id}");
+                    found += 1;
+                }
+            }
+        }
+        assert!(found >= 4, "{id}: {found} clamp pin declarations");
+    }
+}
+
+/// With the clamp fixed the pins are hidden, and a wire a sheet still has on them is not read:
+/// the card is the fixed pair, the same as with the pins unwired (#296).
+#[test]
+fn a_fixed_clamp_does_not_read_its_hidden_pins_296() {
+    for clamp in [None, Some("fixed")] {
+        let out = compiled(&integrating_pid(clamp, constant_hi(), BOTH));
+        assert_eq!(
+            card(&out),
+            "ctl kind=pid kp=0 ki=10 kd=0 n=100 clamp_lo=-1 clamp_hi=0.5 in=e",
+            "{clamp:?}"
+        );
     }
 }
 
