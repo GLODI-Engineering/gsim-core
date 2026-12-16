@@ -123,8 +123,8 @@ pub struct TypeCapability {
     pub node_ports: Vec<String>,
     /// Ports drawn as electrical terminals that stamp **nothing** into the MNA system.
     ///
-    /// A `converter.phys2sig`'s `in` says which node to read and is carried as `node=<net>`; a
-    /// `converter.sig2phys`'s `out` says what the block drives and is read back by name. Both
+    /// A `converter.phys2sig`'s `in` says which node to read and is carried as `node=<net>`; an
+    /// `ideal.switch`'s `g` is read off its net for the source that drives it (#244). Both
     /// are terminals a user wires and neither is a position on a card, so a consumer comparing
     /// drawn terminals against [`Self::node_ports`] has to subtract these or it reports a
     /// correct component as a defect (#149).
@@ -754,9 +754,8 @@ mod tests {
         assert_eq!(phys2sig.unstamped_ports, vec!["in".to_string()]);
         assert!(phys2sig.node_ports.is_empty(), "it stamps no card position");
 
-        // The named driver: drawn so a wire can say what it drives, read back by name.
-        let sig2phys = of("converter.sig2phys");
-        assert_eq!(sig2phys.unstamped_ports, vec!["out".to_string()]);
+        // The gate: drawn so a wire can say what drives it, read off its net (#244).
+        assert_eq!(of("ideal.switch").unstamped_ports, vec!["g".to_string()]);
 
         // And an ordinary device declares none, so the field is not a licence everything holds.
         assert!(of("passive.resistor").unstamped_ports.is_empty());

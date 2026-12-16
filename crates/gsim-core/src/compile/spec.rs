@@ -547,15 +547,10 @@ pub struct TypeSpec {
     ///
     /// Drawn as an electrical terminal, resolved through
     /// [`crate::compile::nets::NetScope`] like any other, and contributing no position to this
-    /// element's card. Two shapes have this property, and #90 and #91 are one each:
+    /// element's card. Two shapes have this property:
     ///
     /// * **A measurement.** `converter.phys2sig`'s `in` says *which* node to read, and the card
     ///   carries that as `node=<net>` (#91).
-    /// * **A named driver.** `converter.sig2phys`'s `out` is referenced *by name* — a source's
-    ///   value field, a switch's `gate=`/`ctrl=` — so the wire says what it drives and the
-    ///   consumer reads it from the other end. `general-mna` is explicit that the block "has no
-    ///   terminals and stamps nothing into the MNA system, so a net sharing its name is merely
-    ///   undriven, and KCL solves it to a silently wrong `0` rather than failing" (#90).
     /// * **A gate.** `ideal.switch`'s `g` is an electrical terminal of a device with no gate
     ///   model, so it is no position on the card: the compiler reads the gate's net and names
     ///   the `source.voltage.signal` driving it as `ctrl=` (#244, [`FieldSpec::GateDrive`]).
@@ -568,8 +563,14 @@ pub struct TypeSpec {
     /// component — and an exemption stops checking it at all.
     ///
     /// Being unstamped is not a licence to be wired to anything: see
-    /// [`crate::compile::CompileError::Sig2PhysDrivesANode`] for what a named driver sharing a net with a real
-    /// terminal costs.
+    /// [`crate::compile::CompileError::MeasuresANetNothingStampsInto`] for a measurement on a net
+    /// no real terminal sits on.
+    ///
+    /// A third shape existed until 0.21.0: a **named driver**, `converter.sig2phys`, whose `out`
+    /// stamped nothing and was read by name. A driver that stamps nothing leaves its net undriven,
+    /// which is why it was refused on a real node (#90) and then retired altogether (#287). No
+    /// port may be both unstamped and an output again:
+    /// `no_type_has_an_unstamped_output` holds that.
     pub unstamped_ports: &'static [&'static str],
     pub tail: ElementTail,
     /// `Some` => emit a `kind=` block card.
@@ -875,6 +876,16 @@ pub struct SubElement {
 /// place the next retired parameter goes (gsim-core#185): `docs/contract/l4-diagnostics.md`
 /// records this as the one stated exception to "a fixture records what a producer can emit today".
 pub const RETIRED_PARAMS: &[(&str, &str, &[&str])] = &[];
+
+/// The type a sheet drew `converter.sig2phys` as before 0.21.0.
+///
+/// The raw converter stamped nothing and was read by name, so it was the one component that let
+/// a signal cross into the circuit without owning the crossing. It is out of the library and the
+/// registry since gsim-core#287, and a sheet that still draws it is refused as
+/// [`super::CompileError::Sig2PhysRetired`], which says what to draw instead, rather than as an
+/// unknown type. Its library aliases (`sig2phys`, `s2p`) were palette search words: neither is a
+/// dotted type, so no block can carry one.
+pub const RETIRED_SIG2PHYS: &str = "converter.sig2phys";
 
 macro_rules! rc {
     ($type_name:literal, $letter:literal, $ports:expr, $value:literal) => {
@@ -1753,27 +1764,6 @@ pub const REGISTRY: &[TypeSpec] = &[
         ..TypeSpec::empty("ideal.diode")
     },
     // -- converters ---------------------------------------------------------
-    TypeSpec {
-        kind: Some(KindSpec {
-            kind: KindName::Fixed("sig2phys"),
-            fields: &[
-                FieldSpec::Param {
-                    field: "domain",
-                    param: "domain",
-                    required: true,
-                },
-                FieldSpec::Ref {
-                    field: "in",
-                    port: "in",
-                },
-            ],
-        }),
-        output_ports: &["out"],
-        // Drawn as an electrical terminal so a user can point this at what it drives; stamps
-        // nothing, because the consumer reads it by name (#90).
-        unstamped_ports: &["out"],
-        ..TypeSpec::empty("converter.sig2phys")
-    },
     TypeSpec {
         kind: Some(KindSpec {
             kind: KindName::Fixed("phys2sig"),
@@ -2969,6 +2959,27 @@ mod tests {
         // A switch instance conventionally named DEV/DEVA/DEVB already starts with 'D'.
         assert_eq!(element_name("DEV", 'D'), "DEV");
         assert_eq!(element_name("sw1", 'D'), "Dsw1");
+    }
+
+    #[test]
+    fn no_type_has_an_unstamped_output() {
+        // A driver that stamps nothing leaves its net undriven, and the one that did,
+        // `converter.sig2phys`, is retired (#90, #287). `refuse_unstamped_ports_that_mean_nothing`
+        // checks only the measurement shape, so a new one would go unchecked.
+        for spec in REGISTRY {
+            for port in spec.unstamped_ports {
+                assert!(
+                    !spec.output_ports.contains(port),
+                    "{}.{port} is unstamped and an output",
+                    spec.type_name
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_retired_converter_resolves_to_nothing() {
+        assert!(lookup(RETIRED_SIG2PHYS).is_none());
     }
 
     #[test]

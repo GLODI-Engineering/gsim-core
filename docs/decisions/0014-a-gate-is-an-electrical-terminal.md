@@ -53,3 +53,21 @@ The compiler code is `compile::resolve_gate_drives`.
   such model exists, so both are refused until one does.
 - Gates wired gate to gate now share one drive, because they share a net. Before, that wire was
   a reference to an input, and the compiler refused it as `ref-not-an-output`.
+
+## Amendment, 2026-12-17: the converter is refused (#287)
+
+The release after this decision, 0.21.0, ends the one-release grace. `converter.sig2phys` is out
+of the component library and the compiler's registry, and a sheet that draws it is refused as
+`sig2phys-retired`, wherever it is drawn. The
+message names the gate pattern above and both signal-controlled sources. The deprecated branches
+of `resolve_gate_drives` and their note are deleted.
+
+Dropping it from the catalogue, rather than keeping a catalogue entry the compiler always
+refuses, follows `docs/decisions/0007`: the library holds what the engine compiles, and there is
+no shown-but-unsupported state. The refusal by name is what keeps an old sheet from getting a
+bare `unknown-type`.
+<!-- anchored: crates/gsim-core/src/compile/spec.rs :: pub const RETIRED_SIG2PHYS -->
+
+`sig2phys-drives-a-node` (#90) is gone with it. It refused a driver that stamps nothing wired
+onto a real node, and the converter was the only such driver. `spec::tests` holds that no type
+declares an unstamped output again.

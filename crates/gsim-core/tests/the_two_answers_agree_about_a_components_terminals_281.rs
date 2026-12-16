@@ -37,7 +37,8 @@ use serde_json::{json, Map};
 /// terminal it has instead of being skipped entirely.
 ///
 /// An exemption stops checking a whole component, which is why emptying this was part of the
-/// fix rather than a tidy-up after it.
+/// fix rather than a tidy-up after it. The converter itself is out of the catalogue since
+/// 0.21.0 (#287).
 const EXEMPT: &[(&str, &str)] = &[];
 
 /// Whether a catalogue port carries an electrical domain, the same test the editor's gate makes

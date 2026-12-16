@@ -247,7 +247,7 @@ struct SignalPort {
 ///
 /// A port carrying `domain_from` is skipped: its domain is a parameter's value, so it is not
 /// knowably a signal port. A port whose `kind.domain` is not `signal` is skipped too --
-/// `converter.sig2phys`'s `out` is `physical-electrical`, and an acausal connection has no
+/// `source.voltage.signal`'s `p` is `physical-electrical`, and an acausal connection has no
 /// width.
 fn signal_ports(component: &Component) -> Vec<SignalPort> {
     fn is_signal(port: &Value) -> bool {

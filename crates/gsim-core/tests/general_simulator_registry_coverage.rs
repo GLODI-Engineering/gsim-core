@@ -118,38 +118,13 @@ fn compile_one(type_name: &str, contract: &ComponentContract) -> Result<String, 
             let mut p = Map::new();
             p.insert("value".to_string(), Value::from(1.0));
             add(&mut b, &drv, "source.const", Paradigm::SignalFlow, p);
-            if paradigm == Paradigm::PhysicalNetwork {
-                // A `physical-network` block's control pin (an ideal switch's `g`) is declared
-                // `kind: "signal"` but lives on the electrical side of the paradigm boundary --
-                // the document model requires a converter in between, exactly as a real
-                // switching-converter schematic wires it.
-                let conv = format!("conv{i}");
-                let mut cp = Map::new();
-                cp.insert("domain".to_string(), Value::from("voltage"));
-                add(&mut b, &conv, "converter.sig2phys", Paradigm::Converter, cp);
-                b.connect(
-                    Endpoint::new(&drv, "out"),
-                    Endpoint::new(&conv, "in"),
-                    "signal",
-                    ConnectOptions::default(),
-                )
-                .unwrap_or_else(|e| panic!("{type_name}: wiring {conv}.in: {e}"));
-                b.connect(
-                    Endpoint::new(&conv, "out"),
-                    Endpoint::new("dut", &port.id),
-                    "physical-electrical",
-                    ConnectOptions::default(),
-                )
-                .unwrap_or_else(|e| panic!("{type_name}: wiring {}: {e}", port.id));
-            } else {
-                b.connect(
-                    Endpoint::new(&drv, "out"),
-                    Endpoint::new("dut", &port.id),
-                    "signal",
-                    ConnectOptions::default(),
-                )
-                .unwrap_or_else(|e| panic!("{type_name}: wiring {}: {e}", port.id));
-            }
+            b.connect(
+                Endpoint::new(&drv, "out"),
+                Endpoint::new("dut", &port.id),
+                "signal",
+                ConnectOptions::default(),
+            )
+            .unwrap_or_else(|e| panic!("{type_name}: wiring {}: {e}", port.id));
         } else if gate.is_some_and(|(g, _)| g == port.id) {
             // A gate is an electrical pin driven by a signal-controlled voltage source across
             // it and the reference terminal, which is grounded below (#244).

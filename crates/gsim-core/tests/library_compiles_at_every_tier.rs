@@ -120,9 +120,8 @@ fn compile_at_tier(
     };
 
     // The catalogue's own paradigm, not only the id: a signal-controlled source
-    // (`source.voltage.signal`) is a converter too -- its signal input `u` takes a signal-flow
-    // wire directly, and putting a `converter.sig2phys` in front of it would test a sheet
-    // nobody should draw.
+    // (`source.voltage.signal`) is a converter too: its signal input `u` takes a signal-flow
+    // wire directly.
     let converter =
         registry_type.starts_with("converter.") || catalogue_paradigm == Some("converter");
     let physical = ports.iter().any(|p| p.kind != "signal");
@@ -155,38 +154,13 @@ fn compile_at_tier(
             let mut p = Map::new();
             p.insert("value".to_string(), Value::from(1.0));
             add(&mut b, &drv, "source.const", Paradigm::SignalFlow, p);
-            if paradigm == Paradigm::PhysicalNetwork {
-                // A physical-network block's control pin (an ideal switch's `g`) is declared
-                // signal-kind but sits on the electrical side of the paradigm boundary, so the
-                // document model requires a converter between the two -- exactly as a real
-                // switching-converter sheet wires it.
-                let conv = format!("conv{i}");
-                let mut cp = Map::new();
-                cp.insert("domain".to_string(), Value::from("voltage"));
-                add(&mut b, &conv, "converter.sig2phys", Paradigm::Converter, cp);
-                b.connect(
-                    Endpoint::new(&drv, "out"),
-                    Endpoint::new(&conv, "in"),
-                    "signal",
-                    ConnectOptions::default(),
-                )
-                .map_err(|e| CompileError::UnknownTarget(format!("wiring {conv}.in: {e}")))?;
-                b.connect(
-                    Endpoint::new(&conv, "out"),
-                    Endpoint::new("dut", &port.id),
-                    "physical-electrical",
-                    ConnectOptions::default(),
-                )
-                .map_err(|e| CompileError::UnknownTarget(format!("wiring {}: {e}", port.id)))?;
-            } else {
-                b.connect(
-                    Endpoint::new(&drv, "out"),
-                    Endpoint::new("dut", &port.id),
-                    "signal",
-                    ConnectOptions::default(),
-                )
-                .map_err(|e| CompileError::UnknownTarget(format!("wiring {}: {e}", port.id)))?;
-            }
+            b.connect(
+                Endpoint::new(&drv, "out"),
+                Endpoint::new("dut", &port.id),
+                "signal",
+                ConnectOptions::default(),
+            )
+            .map_err(|e| CompileError::UnknownTarget(format!("wiring {}: {e}", port.id)))?;
         } else if gate.is_some_and(|(g, _)| g == port.id) {
             // A gate is an electrical pin driven the one way the ideal switch can read
             // (#244): a signal-controlled voltage source across the gate and the reference

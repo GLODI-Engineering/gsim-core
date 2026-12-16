@@ -132,7 +132,7 @@
         "ref-not-an-output",
         "retired-param",
         "routing-kind-unsupported",
-        "sig2phys-drives-a-node",
+        "sig2phys-retired",
         "subsystem-bad-param",
         "subsystem-boundary-missing",
         "subsystem-bus-type-clash",
@@ -267,8 +267,8 @@
         "routing-kind-unsupported": [
           "Connect it through a named net instead."
         ],
-        "sig2phys-drives-a-node": [
-          "To drive a voltage or a current into the circuit, draw a source.voltage.signal or a source.current.signal between the two nets and wire the signal '{converter}' reads to its 'u' input. A switch's gate is driven the same way, by a source.voltage.signal across its gate and source terminals."
+        "sig2phys-retired": [
+          "Delete it and draw a source.voltage.signal or a source.current.signal in its place, with the signal it read wired to the source's 'u' input. To drive a switch gate, put the source.voltage.signal's p on the gate and its n on the switch's source terminal."
         ],
         "subsystem-bad-param": [
           "Correct the declaration of '{name}' in the subsystem's parameters."

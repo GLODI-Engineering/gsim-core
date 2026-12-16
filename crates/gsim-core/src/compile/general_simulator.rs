@@ -2279,10 +2279,10 @@ mod tests {
         );
         add(
             &mut b,
-            "GATE",
-            "converter.sig2phys",
+            "VG",
+            "source.voltage.signal",
             Paradigm::Converter,
-            json!({"domain": "voltage"}),
+            json!({}),
         );
         add(
             &mut b,
@@ -2298,12 +2298,13 @@ mod tests {
             Paradigm::PhysicalNetwork,
             json!({}),
         );
-        elec(&mut b, "GATE", "out", "DEV", "g");
+        elec(&mut b, "VG", "p", "DEV", "g");
+        elec(&mut b, "VG", "n", "gnd", "gnd");
         elec(&mut b, "DEV", "d", "gnd", "gnd");
         elec(&mut b, "DEV", "s", "gnd", "gnd");
         b.connect(
             Endpoint::new("MOD", "out"),
-            Endpoint::new("GATE", "in"),
+            Endpoint::new("VG", "u"),
             "signal",
             ConnectOptions::default(),
         )
@@ -2319,15 +2320,16 @@ mod tests {
             out.netlist.contains(
                 "DEV kind=ideal_switch r_on=0.04 body_g_breakdown=0 \
                  body_v_breakdown=-1000000 body_g_off=1e-6 body_v_f=0.6 body_g_on=100 \
-                 gate=block ctrl=GATE"
+                 gate=block ctrl=VG_u"
             ),
             "{}",
             out.netlist
         );
-        // The sig2phys reads the const block by name -- a block reference, never a net.
+        // The gate source's companion reads the const block by name -- a block reference,
+        // never a net -- and the switch's `ctrl=` names that companion (#244).
         assert!(
             out.netlist
-                .contains("GATE kind=sig2phys domain=voltage in=MOD"),
+                .contains("VG_u kind=sig2phys domain=voltage in=MOD"),
             "{}",
             out.netlist
         );
@@ -2357,10 +2359,10 @@ mod tests {
         );
         add(
             &mut b,
-            "drv",
-            "converter.sig2phys",
+            "Vdrv",
+            "source.voltage.signal",
             Paradigm::Converter,
-            json!({"domain": "voltage"}),
+            json!({}),
         );
         add(
             &mut b,
@@ -2376,12 +2378,13 @@ mod tests {
             Paradigm::PhysicalNetwork,
             json!({}),
         );
-        elec(&mut b, "drv", "out", "lega_high", "g");
+        elec(&mut b, "Vdrv", "p", "lega_high", "g");
+        elec(&mut b, "Vdrv", "n", "gnd", "gnd");
         elec(&mut b, "lega_high", "d", "gnd", "gnd");
         elec(&mut b, "lega_high", "s", "gnd", "gnd");
         b.connect(
             Endpoint::new("one", "out"),
-            Endpoint::new("drv", "in"),
+            Endpoint::new("Vdrv", "u"),
             "signal",
             ConnectOptions::default(),
         )
@@ -3256,10 +3259,10 @@ mod tests {
         );
         add(
             &mut b,
-            "GATE",
-            "converter.sig2phys",
+            "VG",
+            "source.voltage.signal",
             Paradigm::Converter,
-            json!({"domain": "voltage"}),
+            json!({}),
         );
         add(
             &mut b,
@@ -3275,10 +3278,11 @@ mod tests {
             Paradigm::PhysicalNetwork,
             json!({}),
         );
-        elec(&mut b, "GATE", "out", "DEV", "g");
+        elec(&mut b, "VG", "p", "DEV", "g");
+        elec(&mut b, "VG", "n", "gnd", "gnd");
         elec(&mut b, "DEV", "d", "gnd", "gnd");
         elec(&mut b, "DEV", "s", "gnd", "gnd");
-        sig(&mut b, "MOD", "out", "GATE", "in");
+        sig(&mut b, "MOD", "out", "VG", "u");
 
         let out = compile(&b.into_model(), "general-simulator").unwrap();
         assert!(
@@ -3736,11 +3740,12 @@ mod tests {
         compile(&b.into_model(), "general-simulator").map(|out| out.netlist)
     }
 
-    /// The deprecated gate drive of #90, with or without a gate resistor.
+    /// A gate driven by a `source.voltage.signal` across `g` and `s`, with or without a gate
+    /// resistor.
     ///
-    /// Without the resistor the converter's output reaches only the switch's `g`, which stamps
-    /// nothing. With it, the gate net also holds a resistor terminal, a position on a card,
-    /// which the ideal switch has no gate model for (#244).
+    /// Without the resistor this is the one gate drive the ideal switch can read. With it, the
+    /// gate net also holds a resistor terminal, a position on a card, which the ideal switch has
+    /// no gate model for (#244).
     fn gate_drive_model(with_gate_resistor: bool) -> crate::document::Model {
         let mut b = ModelBuilder::new("m", "Gate drive", 10);
         add(
@@ -3753,10 +3758,10 @@ mod tests {
         );
         add(
             &mut b,
-            "GATE",
-            "converter.sig2phys",
+            "VG",
+            "source.voltage.signal",
             Paradigm::Converter,
-            json!({"domain": "voltage"}),
+            json!({}),
         );
         add(
             &mut b,
@@ -3772,8 +3777,9 @@ mod tests {
             Paradigm::PhysicalNetwork,
             json!({}),
         );
-        sig(&mut b, "MOD", "out", "GATE", "in");
-        elec(&mut b, "GATE", "out", "DSW", "g");
+        sig(&mut b, "MOD", "out", "VG", "u");
+        elec(&mut b, "VG", "p", "DSW", "g");
+        elec(&mut b, "VG", "n", "gnd", "gnd");
         elec(&mut b, "DSW", "d", "gnd", "gnd");
         elec(&mut b, "DSW", "s", "gnd", "gnd");
         if with_gate_resistor {
@@ -3784,7 +3790,7 @@ mod tests {
                 Paradigm::PhysicalNetwork,
                 json!({"R": 10}),
             );
-            elec(&mut b, "GATE", "out", "Rg", "p");
+            elec(&mut b, "VG", "p", "Rg", "p");
             elec(&mut b, "Rg", "n", "gnd", "gnd");
         }
         b.into_model()
@@ -3794,68 +3800,22 @@ mod tests {
         compile(&gate_drive_model(with_gate_resistor), "general-simulator").map(|out| out.netlist)
     }
 
-    #[test]
-    fn the_refusal_is_about_a_stamping_terminal_not_about_company() {
-        // The boundary of #90's rule: a sig2phys's output on a physical net with no card
-        // terminal on it. Without this, "refuse any company at all" passes every other test
-        // here.
-        //
-        // #144 gave this circuit its own refusal -- nothing stamps into that net, so the
-        // phys2sig on the other end measures a node the solver does not have. So the claim is
-        // no longer "it compiles" but the sharper one it always stood for: **not refused as a
-        // driver**. If #90's rule widened to any company, this would come back as
-        // `Sig2PhysDrivesANode` and the discrimination would be gone.
-        let mut b = ModelBuilder::new("m", "Two unstamped ports", 10);
-        add(
-            &mut b,
-            "GATE",
-            "converter.sig2phys",
-            Paradigm::Converter,
-            json!({"domain": "voltage"}),
-        );
-        add(
-            &mut b,
-            "MOD",
-            "source.const",
-            Paradigm::SignalFlow,
-            json!({"value": 1.0}),
-        );
-        add(
-            &mut b,
-            "SENSE",
-            "converter.phys2sig",
-            Paradigm::Converter,
-            json!({}),
-        );
-        sig(&mut b, "MOD", "out", "GATE", "in");
-        elec(&mut b, "GATE", "out", "SENSE", "in");
-        match compile(&b.into_model(), "general-simulator") {
-            Err(CompileError::MeasuresANetNothingStampsInto { block, .. }) => {
-                assert_eq!(
-                    block, "SENSE",
-                    "the measurement is what is wrong here, not the driver"
-                );
-            }
-            Err(CompileError::Sig2PhysDrivesANode { .. }) => {
-                panic!("#90's rule refused company rather than a stamping terminal")
-            }
-            other => panic!("expected the measurement's refusal, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn a_sig2phys_wired_into_a_real_node_is_refused_by_name() {
-        // #90. `Rg`'s terminal is a position on a card and the converter stamps nothing, so
-        // this net has no driver -- and KCL solves an undriven net to a silently wrong 0
-        // rather than failing. No gate is on this net, so it is #90's refusal, not a gate's.
-        let mut b = ModelBuilder::new("m", "Converter onto a node", 10);
-        add(
-            &mut b,
-            "GATE",
-            "converter.sig2phys",
-            Paradigm::Converter,
-            json!({"domain": "voltage"}),
-        );
+    /// One `converter.sig2phys` beside an otherwise valid circuit, wired by `wire` (none, onto a
+    /// resistor's node, or onto a switch gate).
+    fn a_sheet_drawing_a_sig2phys(wire: Option<(&str, &str)>) -> crate::document::Model {
+        let mut b = ModelBuilder::new("m", "Retired converter", 10);
+        b.add_block(NewBlockSpec {
+            r#type: "converter.sig2phys".to_string(),
+            paradigm: Paradigm::Converter,
+            domain: "physical-electrical".to_string(),
+            id: Some("GATE".to_string()),
+            params: json!({"domain": "voltage"})
+                .as_object()
+                .cloned()
+                .unwrap_or_default(),
+            ..Default::default()
+        })
+        .unwrap();
         add(
             &mut b,
             "MOD",
@@ -3872,30 +3832,55 @@ mod tests {
         );
         add(
             &mut b,
+            "DSW",
+            "ideal.switch",
+            Paradigm::PhysicalNetwork,
+            json!({"r_on": 0.01, "body_g_breakdown": 0.0, "body_v_breakdown": -500.0,
+                   "body_g_off": 1e-9, "body_v_f": 0.5, "body_g_on": 200.0}),
+        );
+        add(
+            &mut b,
             "gnd",
             "routing.ground",
             Paradigm::PhysicalNetwork,
             json!({}),
         );
         sig(&mut b, "MOD", "out", "GATE", "in");
-        elec(&mut b, "GATE", "out", "Rg", "p");
         elec(&mut b, "Rg", "n", "gnd", "gnd");
-        let err = compile(&b.into_model(), "general-simulator")
-            .expect_err("a net nothing drives must not compile");
-        match &err {
-            CompileError::Sig2PhysDrivesANode {
-                converter, block, ..
-            } => {
-                assert_eq!(converter, "GATE");
-                assert_eq!(block, "Rg");
-            }
-            other => panic!("wrong error: {other:?}"),
+        elec(&mut b, "DSW", "d", "gnd", "gnd");
+        elec(&mut b, "DSW", "s", "gnd", "gnd");
+        if let Some((block, port)) = wire {
+            elec(&mut b, "GATE", "out", block, port);
         }
-        // The message has to name the converter, not just the resistor: the resistor is
-        // blameless and the converter is the thing the user has to move.
-        let message = err.to_string();
-        assert!(message.contains("GATE"), "{message}");
-        assert!(message.contains("Rg"), "{message}");
+        b.into_model()
+    }
+
+    #[test]
+    fn a_sig2phys_is_refused_wherever_it_is_drawn() {
+        // #287. Unwired, onto a real node (#90's case), and onto a switch gate (#244's
+        // deprecated drive): each is the same refusal, naming the block and what to draw.
+        for wire in [None, Some(("Rg", "p")), Some(("DSW", "g"))] {
+            let err = compile(&a_sheet_drawing_a_sig2phys(wire), "general-simulator")
+                .expect_err("a sig2phys must not compile");
+            assert_eq!(
+                err,
+                CompileError::Sig2PhysRetired {
+                    block: "GATE".to_string(),
+                    type_name: "converter.sig2phys".to_string(),
+                },
+                "{wire:?}"
+            );
+            let message = err.to_string();
+            for needle in [
+                "GATE",
+                "source.voltage.signal",
+                "source.current.signal",
+                "gate",
+                "source terminal",
+            ] {
+                assert!(message.contains(needle), "{needle}: {message}");
+            }
+        }
     }
 
     #[test]
@@ -3919,27 +3904,19 @@ mod tests {
     }
 
     #[test]
-    fn a_sig2phys_driving_a_switch_gate_still_compiles() {
-        // The deprecated gesture keeps compiling for one release (#244). The gate is an
-        // electrical terminal now, so the wire makes a net holding the converter's output and
-        // the gate; neither stamps, so #90's rule has nothing to refuse, and the gate resolver
-        // reads the converter off the net and names it as `ctrl=`, with a note.
+    fn a_gate_source_across_the_gate_and_its_source_terminal_compiles() {
+        // The one gate drive the ideal switch reads (#244): `ctrl=` names the source's own
+        // companion, and nothing about it is a note.
         let out = compile(&gate_drive_model(false), "general-simulator")
             .unwrap_or_else(|e| panic!("{e}"));
         let netlist = out.netlist;
         assert!(netlist.contains("DSW 0 0 idealswitchmodel"), "{netlist}");
-        assert!(netlist.contains("ctrl=GATE"), "{netlist}");
+        assert!(netlist.contains("ctrl=VG_u"), "{netlist}");
         assert!(
-            netlist.contains("GATE kind=sig2phys domain=voltage in=MOD"),
+            netlist.contains("VG_u kind=sig2phys domain=voltage in=MOD"),
             "{netlist}"
         );
-        assert!(
-            out.notes
-                .iter()
-                .any(|n| n.contains("deprecated") && n.contains("source.voltage.signal")),
-            "{:?}",
-            out.notes
-        );
+        assert!(out.notes.is_empty(), "{:?}", out.notes);
     }
 
     #[test]
@@ -4838,18 +4815,13 @@ mod tests {
             json!({"v1": 0.0, "v2": 1.0, "td": 0.0, "tr": 1e-9, "tf": 1e-9, "pw": 5e-6,
                    "per": 1e-5}),
         );
-        b.add_block(NewBlockSpec {
-            r#type: "converter.sig2phys".to_string(),
-            paradigm: Paradigm::Converter,
-            domain: "physical-electrical".to_string(),
-            id: Some("GATE".to_string()),
-            params: json!({"domain": "physical-electrical"})
-                .as_object()
-                .cloned()
-                .unwrap_or_default(),
-            ..Default::default()
-        })
-        .unwrap();
+        add(
+            &mut b,
+            "VG",
+            "source.voltage.signal",
+            Paradigm::Converter,
+            json!({}),
+        );
         for id in ["DS1A", "DS1B"] {
             add(
                 &mut b,
@@ -4881,20 +4853,22 @@ mod tests {
             Paradigm::PhysicalNetwork,
             json!({}),
         );
-        // The two poles back to back, the way a bidirectional switch is drawn, in series with
-        // a load across the rail so no terminal is left floating.
-        elec(&mut b, "DS1A", "d", "DS1B", "s");
+        // The two poles back to back with a common source, the way a bidirectional switch is
+        // drawn, in series with a load across the rail so no terminal is left floating. The
+        // common source is what lets one gate source drive both gates.
+        elec(&mut b, "DS1A", "s", "DS1B", "s");
         elec(&mut b, "Vdc", "p", "DS1B", "d");
-        elec(&mut b, "DS1A", "s", "Rload", "p");
+        elec(&mut b, "DS1A", "d", "Rload", "p");
         elec(&mut b, "Rload", "n", "gnd", "gnd");
         elec(&mut b, "Vdc", "n", "gnd", "gnd");
-        sig(&mut b, "PWM", "out", "GATE", "in");
-        elec(&mut b, "GATE", "out", "DS1B", "g");
+        sig(&mut b, "PWM", "out", "VG", "u");
+        elec(&mut b, "VG", "n", "DS1B", "s");
+        elec(&mut b, "VG", "p", "DS1B", "g");
         if chain_gate_to_gate {
             // The second pole takes its drive off the first pole's gate, not off the driver.
             elec(&mut b, "DS1B", "g", "DS1A", "g");
         } else {
-            elec(&mut b, "GATE", "out", "DS1A", "g");
+            elec(&mut b, "VG", "p", "DS1A", "g");
         }
         b
     }
@@ -4908,7 +4882,7 @@ mod tests {
         let netlist = compile(&shared_gate_bridge(true).into_model(), "general-simulator")
             .unwrap_or_else(|e| panic!("{e}"))
             .netlist;
-        assert_eq!(netlist.matches("ctrl=GATE").count(), 2, "{netlist}");
+        assert_eq!(netlist.matches("ctrl=VG_u").count(), 2, "{netlist}");
         assert!(!netlist.contains("ctrl=DS1B"), "{netlist}");
     }
 
@@ -4919,7 +4893,7 @@ mod tests {
             .netlist;
         // Both poles follow the driver, which is what the sheet meant either way.
         assert_eq!(
-            netlist.matches("ctrl=GATE").count(),
+            netlist.matches("ctrl=VG_u").count(),
             2,
             "both gates should name the driver:\n{netlist}"
         );

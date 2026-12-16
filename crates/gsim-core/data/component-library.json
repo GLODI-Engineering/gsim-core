@@ -3573,102 +3573,6 @@
       "compiles_to": "sensor.voltage"
     },
     {
-      "id": "converter.sig2phys",
-      "name": "converter.sig2phys",
-      "aliases": [
-        "sig2phys",
-        "s2p",
-        "signal to physical"
-      ],
-      "ports": {
-        "inputs": [
-          {
-            "id": "in",
-            "kind": {
-              "dims": "scalar",
-              "domain": "signal"
-            },
-            "label": "",
-            "offset": 20,
-            "side": "left"
-          }
-        ],
-        "outputs": [
-          {
-            "id": "out",
-            "kind": {
-              "domain": "physical-electrical"
-            },
-            "label": "",
-            "offset": 20,
-            "side": "right"
-          }
-        ]
-      },
-      "params": [
-        {
-          "choices": [
-            "voltage",
-            "current"
-          ],
-          "default": "voltage",
-          "description": "Whether the signal drives a voltage or a current.",
-          "label": "Domain",
-          "name": "domain",
-          "type": "enum"
-        }
-      ],
-      "port_sigs": {
-        "in": "[1]"
-      },
-      "fidelities": [
-        {
-          "doc": "Deprecated, and refused from the next release: binds a switch gate by name. To drive a gate, a voltage or a current from a signal, draw a source.voltage.signal or a source.current.signal.",
-          "params": [
-            {
-              "choices": [
-                "voltage",
-                "current"
-              ],
-              "default": "voltage",
-              "doc": "Whether the signal drives a voltage or a current.",
-              "id": "domain",
-              "type": "enum"
-            }
-          ],
-          "ports": [
-            {
-              "direction": "in",
-              "id": "in",
-              "kind": "signal",
-              "label": "",
-              "offset": 20,
-              "side": "left"
-            },
-            {
-              "direction": "out",
-              "id": "out",
-              "kind": "physical-electrical",
-              "label": "",
-              "offset": 20,
-              "side": "right"
-            }
-          ],
-          "tier": "ideal"
-        }
-      ],
-      "behavior": {
-        "causality": "causal",
-        "domain": "mixed",
-        "equation_template": "converter.sig2phys",
-        "state_count": 0
-      },
-      "paradigm": "converter",
-      "domain": "mixed",
-      "version": 1,
-      "compiles_to": "converter.sig2phys"
-    },
-    {
       "id": "extensibility.cscript",
       "name": "extensibility.cscript",
       "aliases": [
@@ -10030,7 +9934,7 @@
       },
       "fidelities": [
         {
-          "doc": "Signal-controlled current source: the current through the source from p to n follows the signal at u, in amperes, so a positive u leaves the source at n and returns at p (the SPICE convention for I). Ports: p (+) and n (-) are the electrical terminals; u is the signal input. This is how a signal drives a current into a circuit: a converter.sig2phys wired straight to an electrical node is refused. SPICE element I whose value is a kind=sig2phys domain=current block fed by u.",
+          "doc": "Signal-controlled current source: the current through the source from p to n follows the signal at u, in amperes, so a positive u leaves the source at n and returns at p (the SPICE convention for I). Ports: p (+) and n (-) are the electrical terminals; u is the signal input. This is how a signal drives a current into a circuit. SPICE element I whose value is a kind=sig2phys domain=current block fed by u.",
           "params": [],
           "ports": [
             {
@@ -12210,7 +12114,7 @@
       },
       "fidelities": [
         {
-          "doc": "Signal-controlled voltage source: the voltage from p to n follows the signal at u, in volts. Ports: p (+) and n (-) are the electrical terminals; u is the signal input, and its value is the voltage V(p) - V(n) at every step. This is how a signal drives a voltage into a circuit: a converter.sig2phys wired straight to an electrical node is refused. SPICE element V whose value is a kind=sig2phys domain=voltage block fed by u.",
+          "doc": "Signal-controlled voltage source: the voltage from p to n follows the signal at u, in volts. Ports: p (+) and n (-) are the electrical terminals; u is the signal input, and its value is the voltage V(p) - V(n) at every step. This is how a signal drives a voltage into a circuit, and how a switch gate is driven: p on the gate, n on the switch's source terminal. SPICE element V whose value is a kind=sig2phys domain=voltage block fed by u.",
           "params": [],
           "ports": [
             {

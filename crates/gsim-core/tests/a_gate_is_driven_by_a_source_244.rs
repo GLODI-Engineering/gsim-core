@@ -5,9 +5,10 @@
 //! `s`. A `source.voltage.signal` with `p` on the gate and `n` on `s` compiles to
 //! `ctrl=<source>_u`, the source's own companion, so the engine's gate rule (`ctrl=` names a
 //! voltage-domain sig2phys) is met with no extra block and no lag. Anything the ideal switch
-//! cannot represent is refused with what to draw. A `converter.sig2phys` on the gate keeps
-//! compiling for one release, with a note. With `GSIM_SIMULATOR` set, the last test runs a buck
-//! both ways and checks the two runs agree sample for sample.
+//! cannot represent is refused with what to draw. A `converter.sig2phys` on the gate kept
+//! compiling for one release, with a note; since 0.21.0 it is refused like the converter
+//! anywhere else (#287). With `GSIM_SIMULATOR` set, the last test runs the buck. The run that
+//! compared it sample for sample with the converter drive is recorded in #288.
 
 use gsim_core::compile::{compile, CompileError, CompileOutput, GateProblem};
 use gsim_core::diagnostic::Diagnostic;
@@ -111,7 +112,7 @@ fn driven_by_a_source() -> Model {
     )
 }
 
-/// The deprecated drive: a raw converter wired to the gate, by a wire of `kind`.
+/// The drive retired in 0.21.0 (#287): a raw converter wired to the gate, by a wire of `kind`.
 fn driven_by_a_converter(kind: &str) -> Model {
     buck(
         vec![block(
@@ -254,8 +255,9 @@ fn two_drivers_on_one_gate_are_refused() {
 }
 
 #[test]
-fn a_converter_and_a_source_on_one_gate_are_two_drivers() {
-    // Not #90's "converter on a stamped node": the gate is the subject.
+fn a_converter_beside_a_source_on_one_gate_is_refused_as_retired() {
+    // Before #287 this was two drivers. The converter is refused wherever it is drawn now, so
+    // that is the answer, before the gate is read at all.
     let model = buck(
         vec![
             block("VG", "source.voltage.signal", json!({})),
@@ -269,8 +271,11 @@ fn a_converter_and_a_source_on_one_gate_are_two_drivers() {
             e("VG.n", "DSW.s"),
         ],
     );
-    let (_, got) = problem(&model);
-    assert!(matches!(got, GateProblem::TwoDrivers { .. }), "{got:?}");
+    let err = compile(&model, "general-simulator").expect_err("a converter must not compile");
+    assert!(
+        matches!(&err, CompileError::Sig2PhysRetired { block, .. } if block == "GATE"),
+        "{err:?}"
+    );
 }
 
 #[test]
@@ -354,21 +359,41 @@ fn a_signal_wired_straight_to_the_gate_is_refused() {
 }
 
 #[test]
-fn the_deprecated_converter_still_compiles_with_a_note_by_either_wire() {
+fn the_retired_converter_on_a_gate_is_refused_by_either_wire() {
+    // #287: the drive that compiled for one release with a note. The refusal names the gate
+    // pattern and both signal-controlled sources, so an old sheet is told what to draw.
     for kind in ["physical-electrical", "signal"] {
-        let out = compiled(&driven_by_a_converter(kind));
-        assert!(out.netlist.contains("ctrl=GATE"), "{kind}: {}", out.netlist);
-        assert_eq!(out.notes.len(), 1, "{kind}: {:?}", out.notes);
-        let note = &out.notes[0];
-        assert!(note.contains("deprecated"), "{note}");
-        assert!(note.contains("p on 'DSW.g' and its n on 'DSW.s'"), "{note}");
+        let err = compile(&driven_by_a_converter(kind), "general-simulator")
+            .expect_err("the retired converter must not compile");
+        assert_eq!(
+            err,
+            CompileError::Sig2PhysRetired {
+                block: "GATE".into(),
+                type_name: "converter.sig2phys".into(),
+            },
+            "{kind}"
+        );
+        let message = err.to_string();
+        assert!(
+            message.contains("source.voltage.signal with its p on the gate and its n on the switch's source terminal"),
+            "{message}"
+        );
+        assert!(message.contains("source.current.signal"), "{message}");
+        let diagnostic = Diagnostic::from_compile_error(&err);
+        assert_eq!(diagnostic.code, "sig2phys-retired");
+        let hint = diagnostic.hint.unwrap_or_default();
+        assert!(
+            hint.contains("put the source.voltage.signal's p on the gate and its n on the switch's source terminal"),
+            "{hint}"
+        );
     }
 }
 
-/// With `GSIM_SIMULATOR` set: the two drives give the same run, sample for sample, so the new
-/// one adds no lag; and the buck regulates to the duty times the input.
+/// With `GSIM_SIMULATOR` set: the buck driven through its gate source regulates to the duty
+/// times the input. That this drive adds no lag was shown against the converter drive, sample
+/// for sample, while both compiled (#288).
 #[test]
-fn the_engine_runs_the_new_drive_exactly_as_it_ran_the_old_one() {
+fn the_engine_runs_the_gate_source_drive() {
     let Ok(simulator) = std::env::var("GSIM_SIMULATOR") else {
         eprintln!("GSIM_SIMULATOR not set -- the engine half of #244 is not run");
         return;
@@ -402,30 +427,10 @@ fn the_engine_runs_the_new_drive_exactly_as_it_ran_the_old_one() {
         (header, rows)
     };
     let (new_header, new_rows) = run("source", &driven_by_a_source());
-    let (old_header, old_rows) = run("converter", &driven_by_a_converter("physical-electrical"));
-    let col = |header: &[String], name: &str| {
-        header
-            .iter()
-            .position(|h| h == name)
-            .unwrap_or_else(|| panic!("no {name} in {header:?}"))
-    };
-    let (vn, vo) = (col(&new_header, "V(VOUT)"), col(&old_header, "V(VOUT)"));
-    let (in_, io) = (col(&new_header, "I(Lf)"), col(&old_header, "I(Lf)"));
-    assert_eq!(new_rows.len(), old_rows.len());
-    for (a, b) in new_rows.iter().zip(&old_rows) {
-        assert!(
-            (a[vn] - b[vo]).abs() < 1e-9,
-            "V(VOUT) {} vs {}",
-            a[vn],
-            b[vo]
-        );
-        assert!(
-            (a[in_] - b[io]).abs() < 1e-9,
-            "I(Lf) {} vs {}",
-            a[in_],
-            b[io]
-        );
-    }
+    let vn = new_header
+        .iter()
+        .position(|h| h == "V(VOUT)")
+        .unwrap_or_else(|| panic!("no V(VOUT) in {new_header:?}"));
     // The last millisecond, after the LC settles: duty 0.5 of 24 V, less the switch and diode
     // drops.
     let tail = &new_rows[new_rows.len() * 4 / 5..];

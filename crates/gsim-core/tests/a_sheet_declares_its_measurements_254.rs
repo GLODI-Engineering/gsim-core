@@ -67,11 +67,11 @@ fn sheet() -> ModelBuilder {
             json!({"freq": 1000.0}),
         ),
         (
-            "GATE",
-            "converter.sig2phys",
+            "VG",
+            "source.voltage.signal",
             Paradigm::Converter,
             "physical-electrical",
-            json!({"domain": "voltage"}),
+            json!({}),
         ),
         (
             "SW",
@@ -114,8 +114,9 @@ fn sheet() -> ModelBuilder {
         (("C1", "n"), ("gnd", "gnd"), e),
         (("Vac", "n"), ("gnd", "gnd"), e),
         (("K", "out"), ("PWM", "in"), "signal"),
-        (("PWM", "main"), ("GATE", "in"), "signal"),
-        (("GATE", "out"), ("SW", "g"), e),
+        (("PWM", "main"), ("VG", "u"), "signal"),
+        (("VG", "p"), ("SW", "g"), e),
+        (("VG", "n"), ("gnd", "gnd"), e),
         (("SW", "d"), ("C1", "p"), e),
         (("SW", "s"), ("gnd", "gnd"), e),
         (("K", "out"), ("Vs", "u"), "signal"),
@@ -159,7 +160,7 @@ fn the_deck_produces_node_voltages_element_currents_and_signal_blocks_only() {
         "K",
         "PWM",
         "PWM_comp",
-        "GATE",
+        "VG_u",
         "Vs_u",
     ] {
         assert!(
@@ -168,10 +169,8 @@ fn the_deck_produces_node_voltages_element_currents_and_signal_blocks_only() {
             out.netlist
         );
     }
-    // A device's `kind=` card is no column: its current is its element card's. Nor is a net no
-    // card stamps (#290): the gate net joins only `GATE.out` and `SW.g`, both of which stamp
-    // nothing, so the engine has no node for it.
-    for name in ["SW", "DSW", "V(0)", "I(SW)", "V(n_GATE_out)"] {
+    // A device's `kind=` card is no column: its current is its element card's.
+    for name in ["SW", "DSW", "V(0)", "I(SW)"] {
         assert!(
             !produced.contains(name),
             "{name} should not be produced: {produced:?}"
@@ -179,18 +178,35 @@ fn the_deck_produces_node_voltages_element_currents_and_signal_blocks_only() {
     }
 }
 
-/// #290: the unstamped gate net is still in the map, so a front end finds the wire, and it is
-/// absent from the deck, which is why it is no column.
+/// #290: a net is a column only if the deck has a node for it, and every drawn net stays in the
+/// map either way, so a front end finds the wire.
+///
+/// The case #290 was found on, a `converter.sig2phys`'s `out` on a switch gate, no longer
+/// compiles (#287): this sheet's gate net is driven by `VG`, whose card stamps it. So the
+/// statement is checked over every net rather than on that one.
 #[test]
-fn a_net_no_card_stamps_is_mapped_but_not_produced() {
+fn a_net_is_produced_exactly_when_the_deck_has_a_node_for_it() {
     let out = compile(&sheet().into_model(), "general-simulator").unwrap();
-    assert!(
-        out.provenance.nets.iter().any(|n| n.net == "n_GATE_out"),
-        "{:?}",
-        out.provenance.nets
-    );
-    assert!(!out.netlist.contains("n_GATE_out"), "{}", out.netlist);
-    assert!(!out.provenance.produced.contains("V(n_GATE_out)"));
+    let in_the_deck = |net: &str| out.netlist.split_whitespace().any(|token| token == net);
+    let gate = out
+        .provenance
+        .nets
+        .iter()
+        .find(|n| n.ports.iter().any(|p| p.blocks == ["SW"] && p.port == "g"))
+        .expect("the gate net is mapped");
+    assert!(in_the_deck(&gate.net), "{}", out.netlist);
+    for net in &out.provenance.nets {
+        if net.net == "0" {
+            continue;
+        }
+        assert_eq!(
+            out.provenance.produced.contains(&format!("V({})", net.net)),
+            in_the_deck(&net.net),
+            "{}\n{}",
+            net.net,
+            out.netlist
+        );
+    }
 }
 
 #[test]
