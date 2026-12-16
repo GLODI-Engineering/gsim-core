@@ -190,9 +190,9 @@ pub fn build(ctx: &CompileContext<'_>) -> Result<Provenance, CompileError> {
     let mut elements = elements;
     elements.sort_by(|a, b| a.element.cmp(&b.element));
     // Only a net some card stamps is a node of the engine's, so only that one is a column
-    // (#290). A net that joins only terminals that stamp nothing -- a `converter.sig2phys`'s
-    // `out` wired to a switch gate -- is still in the map, for the front end to find, but the
-    // engine never sees it.
+    // (#290). A net that joins only terminals that stamp nothing is still in the map, for the
+    // front end to find, but the engine never sees it. #290 found one, a `converter.sig2phys`'s
+    // `out` on a switch gate; that converter is retired (#287).
     produced.extend(
         nets.keys()
             .filter(|n| *n != "0" && stamped.contains(*n))
@@ -901,9 +901,9 @@ mod tests {
         add_as(
             &mut b,
             "GATE",
-            "converter.sig2phys",
+            "source.voltage.signal",
             Paradigm::Converter,
-            json!({"domain": "voltage"}),
+            json!({}),
         );
         add_as(
             &mut b,
@@ -913,12 +913,13 @@ mod tests {
             json!({"value": 1.0}),
         );
         add(&mut b, "gnd", "routing.ground", json!({}));
-        elec(&mut b, "GATE", "out", "DEV", "g");
+        elec(&mut b, "GATE", "p", "DEV", "g");
+        elec(&mut b, "GATE", "n", "gnd", "gnd");
         elec(&mut b, "DEV", "d", "gnd", "gnd");
         elec(&mut b, "DEV", "s", "gnd", "gnd");
         b.connect(
             Endpoint::new("MOD", "out"),
-            Endpoint::new("GATE", "in"),
+            Endpoint::new("GATE", "u"),
             "signal",
             ConnectOptions::default(),
         )

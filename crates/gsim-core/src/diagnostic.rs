@@ -276,7 +276,7 @@ pub const HINTS: &[(Stage, &str, &[&str])] = &[
     (Stage::Compile, "ref-not-an-output", &["Fan out from the driving block's own output port instead of chaining from another consumer's input."]),
     (Stage::Compile, "retired-param", &["Set '{param}' to {accepted|or}."]),
     (Stage::Compile, "routing-kind-unsupported", &["Connect it through a named net instead."]),
-    (Stage::Compile, "sig2phys-drives-a-node", &["To drive a voltage or a current into the circuit, draw a source.voltage.signal or a source.current.signal between the two nets and wire the signal '{converter}' reads to its 'u' input. A switch's gate is driven the same way, by a source.voltage.signal across its gate and source terminals."]),
+    (Stage::Compile, "sig2phys-retired", &["Delete it and draw a source.voltage.signal or a source.current.signal in its place, with the signal it read wired to the source's 'u' input. To drive a switch gate, put the source.voltage.signal's p on the gate and its n on the switch's source terminal."]),
     (Stage::Compile, "subsystem-bad-param", &["Correct the declaration of '{name}' in the subsystem's parameters."]),
     (Stage::Compile, "subsystem-boundary-missing", &["Point port '{port}' at a hierarchy.inport or hierarchy.outport inside the subsystem, or add one with id '{boundary_block}'."]),
     (Stage::Compile, "subsystem-bus-type-clash", &["Declare the same members in the same order, or rename one of them."]),
@@ -646,21 +646,11 @@ fn compile_known(e: &CompileError) -> Known {
             at_port(block, port),
             fields([("net", json!(net))]),
         ),
-        // Two blocks, and `converter` repeated in `fields` so a consumer can tell which of them
-        // is which. `port` belongs to the second.
-        CompileError::Sig2PhysDrivesANode {
-            converter,
-            net,
-            block,
-            port,
-        } => known(
-            "sig2phys-drives-a-node",
-            Where {
-                blocks: vec![converter.clone(), block.clone()],
-                port: Some(port.clone()),
-                ..Where::default()
-            },
-            fields([("converter", json!(converter)), ("net", json!(net))]),
+        // `type` is the block's type as the sheet spells it, `spec::RETIRED_SIG2PHYS`.
+        CompileError::Sig2PhysRetired { block, type_name } => known(
+            "sig2phys-retired",
+            at_block(block),
+            fields([("type", json!(type_name))]),
         ),
         // `net` is this crate's name for the gate's net, so it is in `fields`; it is omitted
         // for a gate on no net. `problem` says which case, and picks the hint.
@@ -1589,11 +1579,9 @@ mod tests {
                 port: s("p"),
                 net: s("n1"),
             },
-            CompileError::Sig2PhysDrivesANode {
-                converter: s("cv"),
-                net: s("n1"),
-                block: s("R1"),
-                port: s("p"),
+            CompileError::Sig2PhysRetired {
+                block: s("GATE"),
+                type_name: s("converter.sig2phys"),
             },
             CompileError::GateDrive {
                 switch: s("SW"),

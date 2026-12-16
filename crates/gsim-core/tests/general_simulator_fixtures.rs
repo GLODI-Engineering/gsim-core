@@ -16,8 +16,9 @@
 //!   row, outputs = row count of `c`) — a structurally different variadic pattern from Sum.
 //! - `logic.gate` — enum-selector-driven arity (`op == "not"` forces exactly one input
 //!   regardless of `n_operands`), using `if()` inside a `for_each` source.
-//! - `converter.sig2phys` / `converter.phys2sig` — added after `general-mna` renamed
-//!   `Sig2Voltage`/`Sig2Current` -> `Sig2Phys`/`Probe` -> `Phys2Sig` (2026-09-02..04 commits).
+//! - `converter.phys2sig` — added after `general-mna` renamed `Probe` -> `Phys2Sig`
+//!   (2026-09-02..04 commits), beside a `converter.sig2phys` fixture that left with the
+//!   component in 0.21.0 (#287).
 //!   `phys2sig` has a real mutually-exclusive-parameter (`node` XOR `branch`) validation rule
 //!   and, faithfully, **zero input ports** (it reads circuit state directly, never wired) —
 //!   the first fixture with an empty `ports:` list.
@@ -252,21 +253,6 @@ fn logic_gate_arity_depends_on_the_op_enum_not_just_n_operands() {
     assert!(validate_parameters(&c, &params(json!({"op": "xor"}))).is_empty());
     assert_eq!(
         validate_parameters(&c, &params(json!({"op": "maybe"}))).len(),
-        1
-    );
-}
-
-#[test]
-fn sig2phys_bridges_signal_to_a_physical_electrical_port() {
-    let c = load("converter.sig2phys");
-    let evaluated = evaluate_component(&c, &params(json!({"domain": "current"}))).unwrap();
-    assert_eq!(evaluated.ports.len(), 2);
-    assert_eq!(evaluated.ports[0].kind, "signal");
-    assert_eq!(evaluated.ports[1].kind, "physical-electrical");
-
-    assert!(validate_parameters(&c, &params(json!({"domain": "voltage"}))).is_empty());
-    assert_eq!(
-        validate_parameters(&c, &params(json!({"domain": "amps"}))).len(),
         1
     );
 }

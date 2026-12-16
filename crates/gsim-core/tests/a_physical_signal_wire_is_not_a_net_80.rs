@@ -25,8 +25,9 @@
 //!
 //! `ModelBuilder::connect(..., "physical-signal")` accepts it (and `port_compat`'s own tests
 //! do exactly that), and omni-schematics' `tests/fixtures/gsim_sch/comprehensive.gsim_sch`
-//! carries such a wire between a `sig2phys` and a `phys2sig` converter. This is not a
-//! hypothetical spelling.
+//! carried such a wire between a `sig2phys` and a `phys2sig` converter. This is not a
+//! hypothetical spelling. The `sig2phys` converter is retired since 0.21.0 (#287), so the wire
+//! here feeds a `source.voltage.signal`'s input instead.
 
 use gsim_core::compile::{compile, CompileOutput};
 use gsim_core::document::{ConnectOptions, Endpoint, Model, ModelBuilder, NewBlockSpec, Paradigm};
@@ -112,17 +113,38 @@ fn sheet_with_a_physical_signal_wire() -> Model {
     )
     .unwrap();
 
-    // The pair under test. `sig2phys` drives a node from a signal, `phys2sig` reads one back
-    // out; the wire between them is causal, and what travels along it is a block *name*, not a
-    // node.
+    // The pair under test. `phys2sig` reads a node out into a signal, and the signal-controlled
+    // source drives a node from one; the wire between them is causal, and what travels along it
+    // is a block *name*, not a node.
     add(
         &mut b,
-        "s2p",
-        "converter.sig2phys",
+        "Vs",
+        "source.voltage.signal",
         Paradigm::Converter,
         "physical-electrical",
-        params(&[("domain", json!("voltage"))]),
+        Map::new(),
     );
+    add(
+        &mut b,
+        "Rs",
+        "passive.resistor",
+        Paradigm::PhysicalNetwork,
+        "physical-electrical",
+        params(&[("R", json!(100.0))]),
+    );
+    for (from, to) in [
+        (("Vs", "p"), ("Rs", "p")),
+        (("Rs", "n"), ("gnd", "gnd")),
+        (("Vs", "n"), ("gnd", "gnd")),
+    ] {
+        b.connect(
+            Endpoint::new(from.0, from.1),
+            Endpoint::new(to.0, to.1),
+            "physical-electrical",
+            ConnectOptions::default(),
+        )
+        .unwrap();
+    }
     add(
         &mut b,
         "p2s",
@@ -133,7 +155,7 @@ fn sheet_with_a_physical_signal_wire() -> Model {
     );
     b.connect(
         Endpoint::new("p2s", "out"),
-        Endpoint::new("s2p", "in"),
+        Endpoint::new("Vs", "u"),
         "physical-signal",
         ConnectOptions::default(),
     )
@@ -148,7 +170,7 @@ fn compiled() -> CompileOutput {
 }
 
 /// The endpoints of the causal wire, which must appear in no net whatsoever.
-const CAUSAL_ENDPOINTS: [(&str, &str); 2] = [("p2s", "out"), ("s2p", "in")];
+const CAUSAL_ENDPOINTS: [(&str, &str); 2] = [("p2s", "out"), ("Vs", "u")];
 
 #[test]
 fn the_causal_wire_puts_its_endpoints_on_no_net_at_all() {
@@ -176,8 +198,8 @@ fn the_causal_wire_puts_its_endpoints_on_no_net_at_all() {
 
 #[test]
 fn the_causal_wire_travels_as_a_block_name_instead() {
-    // The positive half of the same statement: `sig2phys` names the block it reads from in a
-    // `field=value` token, which is what the target grammar has for a causal connection. This
+    // The positive half of the same statement: the source's `kind=sig2phys` companion names the
+    // block it reads from in a `field=value` token, which is what the target grammar has for a causal connection. This
     // held before #80 was fixed as well -- the emitter never used the invented net for this
     // token -- so it is a control on the shape, not a guard on the defect.
     let out = compiled();

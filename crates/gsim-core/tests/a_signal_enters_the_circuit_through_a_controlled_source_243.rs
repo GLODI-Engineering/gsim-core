@@ -4,8 +4,8 @@
 //! `general-simulator` lets a signal set a source in exactly one way: a `V`/`I` card whose value
 //! is a bare symbol naming a declared `kind=sig2phys` block of the matching domain. Until this
 //! change no component compiled to that form. The only converter a sheet could draw,
-//! `converter.sig2phys`, is refused when wired onto a real node (#90), and the refusal's hint sent
-//! the user to a gesture nothing offered.
+//! `converter.sig2phys`, was refused when wired onto a real node (#90), and the refusal's hint sent
+//! the user to a gesture nothing offered. Since 0.21.0 it is refused wherever it is drawn (#287).
 //!
 //! `source.voltage.signal` and `source.current.signal` are that form, drawn as the classic
 //! three-port controlled source: `p`, `n`, and a signal input `u`. Each compiles to
@@ -299,9 +299,8 @@ fn an_unwired_signal_input_is_refused() {
 
 #[test]
 fn a_signal_flow_block_wires_straight_into_the_input() {
-    // The reason the paradigm is `converter`. A physical-network block's signal port (an ideal
-    // switch's `g`) refuses a wire from a signal-flow block as cross-paradigm, which is why a
-    // gate needs a `converter.sig2phys` in front of it. The source *is* the conversion, so the
+    // The reason the paradigm is `converter`: `connect` refuses a wire from a signal-flow block
+    // to a physical-network block as cross-paradigm. The source *is* the conversion, so the
     // signal goes in directly, and so does the electrical side.
     let mut b = ModelBuilder::new("m", "Controlled source", 10);
     let mut add = |id: &str, t: &str, paradigm: Paradigm, params: Value| {
@@ -366,9 +365,9 @@ fn a_signal_flow_block_wires_straight_into_the_input() {
 
 #[test]
 fn a_converter_wired_into_a_node_is_pointed_at_the_sources() {
-    // #90's refusal is unchanged; what changed is that the hint now names something a user can
-    // draw. Before, it said to reference the converter "as a source value", which no
-    // component offered.
+    // #90 refused this as a net nothing drives, and this change made its hint name something a
+    // user can draw. Since #287 the converter is refused wherever it is drawn, and the hint
+    // still names both sources.
     let model = sheet(
         vec![
             block(
@@ -397,13 +396,12 @@ fn a_converter_wired_into_a_node_is_pointed_at_the_sources() {
             wire("w3", ("Rload", "n"), ("gnd", "gnd"), "physical-electrical"),
         ],
     );
-    let err = compile(&model, "general-simulator").expect_err("a net nothing drives");
+    let err = compile(&model, "general-simulator").expect_err("a retired converter");
     assert!(
-        matches!(err, CompileError::Sig2PhysDrivesANode { .. }),
+        matches!(&err, CompileError::Sig2PhysRetired { block, .. } if block == "DRV"),
         "{err:?}"
     );
     let hint = err.hint().expect("a hint");
     assert!(hint.contains("source.voltage.signal"), "{hint}");
     assert!(hint.contains("source.current.signal"), "{hint}");
-    assert!(hint.contains("'DRV'"), "{hint}");
 }

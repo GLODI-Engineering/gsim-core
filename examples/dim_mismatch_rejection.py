@@ -10,7 +10,7 @@ one -- surfaced here as `gsim_py.connect`'s optional sixth argument, a
 Two rejections are proven end to end, each a distinct keyword-prefixed `ValueError`:
 
     port-dim-mismatch     a 3-wide constant driving a 1-wide gain input
-    port-kind-mismatch    a `signal` wire onto a converter's `physical-electrical` port
+    port-kind-mismatch    a `signal` wire onto a controlled source's `physical-electrical` port
 
 Both were *accepted* before this registry existed, and both are still accepted when the
 registry is not supplied -- which this script also asserts, because "the fallback is preserved"
@@ -18,8 +18,8 @@ is a claim that deserves a test rather than a sentence. `port-compat.ts`'s rules
 `crates/gsim-core/src/document/port_compat.rs`; this file is the end-to-end proof of the two
 that needed contracts.
 
-The circuit is a textbook-generic signal chain (a constant, a gain, a signal-to-physical
-converter) driving a single resistor to ground. Nothing here is modeled on any real design.
+The circuit is a textbook-generic signal chain (a constant, a gain, a signal-controlled
+voltage source) driving a single resistor to ground. Nothing here is modeled on any real design.
 
 Run it:
 
@@ -85,18 +85,19 @@ CONTRACTS = {
         ],
         "geometry": {"bbox": [40, 30], "primitives": []},
     },
-    "converter.sig2phys": {
-        "name": "converter.sig2phys",
-        "label": "Sig2Phys",
-        "parameters": [{"name": "domain", "type": "enum", "default": "voltage"}],
+    "source.voltage.signal": {
+        "name": "source.voltage.signal",
+        "label": "Signal-controlled voltage source",
+        "parameters": [],
         # The two sides genuinely differ in kind -- which is why a block-wide `domain` field
         # can never judge either of them, and why this block only became checkable with a
         # contract.
         "ports": [
-            {"id": "in", "side": "left", "kind": "signal", "direction": "in"},
-            {"id": "out", "side": "right", "kind": "physical-electrical", "direction": "out"},
+            {"id": "u", "side": "left", "kind": "signal", "direction": "in"},
+            {"id": "p", "side": "top", "kind": "physical-electrical", "direction": "inout"},
+            {"id": "n", "side": "bottom", "kind": "physical-electrical", "direction": "inout"},
         ],
-        "geometry": {"bbox": [50, 30], "primitives": []},
+        "geometry": {"bbox": [50, 40], "primitives": []},
     },
     "passive.resistor": {
         "name": "passive.resistor",
@@ -168,16 +169,12 @@ def build():
     # A scalar constant to drive it, so the "correct wiring" half has a valid chain.
     model = add(model, "C1", "source.const", "signal-flow", "signal", (0, 80),
                 {"value": [1.0]})
-    # The signal/physical boundary, and a resistor to ground on the far side.
-    model = add(model, "S2P", "converter.sig2phys", "converter", "physical-electrical", (160, 80),
-                {"domain": "voltage"})
+    # The signal/physical boundary, and a resistor to ground on the far side. The source owns
+    # the crossing: its `u` takes the signal and its `p`/`n` stamp into the circuit.
+    model = add(model, "VS", "source.voltage.signal", "converter", "physical-electrical", (160, 80))
     model = add(model, "R1", "passive.resistor", "physical-network", "physical-electrical", (240, 80),
                 {"R": R})
     model = add(model, "gnd", "routing.ground", "routing", "physical-electrical", (240, 160))
-    # Something that actually drives the resistor. The converter does not: see
-    # `check_the_wire_is_accepted_and_the_circuit_is_refused` below.
-    model = add(model, "Vdc", "source.voltage.dc", "physical-network", "physical-electrical", (160, 160),
-                {"V": 5.0})
     return model
 
 
@@ -204,8 +201,8 @@ def check_dim_mismatch(model):
     assert msg.startswith("port-dim-mismatch: "), msg
 
     # A port whose contract declares no `dim` at all is unknown, not scalar -- so a 3-wide
-    # signal reaching the converter's dimensionless input is not rejected on width.
-    connect(model, ("K3", "out"), ("S2P", "in"), "signal")
+    # signal reaching the source's dimensionless input is not rejected on width.
+    connect(model, ("K3", "out"), ("VS", "u"), "signal")
 
     # ...and with no registry supplied, the very first rejection above simply does not happen.
     connect(model, ("C3", "out"), ("K1", "in"), "signal", contracts=None)
@@ -213,86 +210,78 @@ def check_dim_mismatch(model):
 
 
 def check_kind_mismatch_on_a_bridging_block(model):
-    """A `signal` wire onto the converter's `physical-electrical` output.
+    """A `signal` wire onto the controlled source's `physical-electrical` terminal.
 
-    A converter has genuinely different kinds on its two sides, so its block-wide `domain`
-    names at most one of them and the pre-registry check deliberately said nothing about
-    either port. Only the contract can tell these two ports apart.
+    A controlled source has genuinely different kinds on its two sides, so its block-wide
+    `domain` names at most one of them and the pre-registry check deliberately said nothing
+    about either port. Only the contract can tell these ports apart.
     """
-    msg = rejects(model, ("K1", "out"), ("S2P", "out"), "signal")
+    msg = rejects(model, ("K1", "out"), ("VS", "p"), "signal")
     assert msg.startswith("port-kind-mismatch: "), msg
-    assert "'S2P.out' is declared 'physical-electrical'" in msg, msg
+    assert "'VS.p' is declared 'physical-electrical'" in msg, msg
     assert "as a 'signal' wire" in msg, msg
     print("port-kind-mismatch  ->", msg)
 
     # The same wire onto the port that *is* signal-kind is accepted.
-    connect(model, ("K1", "out"), ("S2P", "in"), "signal")
+    connect(model, ("K1", "out"), ("VS", "u"), "signal")
 
     # And without the registry the bad one is accepted too -- the fallback is unchanged.
-    connect(model, ("K1", "out"), ("S2P", "out"), "signal", contracts=None)
+    connect(model, ("K1", "out"), ("VS", "p"), "signal", contracts=None)
     print("                       (accepted without a registry, as before)")
 
 
-def check_the_wire_is_accepted_and_the_circuit_is_refused(model):
+def check_the_signal_enters_through_the_source(model):
     """The two rules answer different questions, and this is where that is visible.
 
-    `connect` asks whether a wire is *port-compatible*: `S2P.out` is declared
-    `physical-electrical`, so a physical wire onto it is correct and is accepted -- which is
-    the counterpart of the rejection proved just above.
+    `connect` asks whether a wire is *port-compatible*. The **compiler** asks what circuit the
+    wires draw. Here they agree: the gain drives the source's `u`, the source's `p` and `n`
+    stamp across the resistor, and the deck compiles.
 
-    The **compiler** asks what circuit that draws, and the answer is one with a node nothing
-    drives. A `converter.sig2phys` is referenced by name -- a source's value field, a switch's
-    `gate=`/`ctrl=` -- and stamps nothing into the MNA system, so a net it is wired into has no
-    driver and KCL solves it to a silently wrong 0 rather than failing. gsim-core#90.
-
-    This example used to end by compiling exactly that circuit and calling it "the correct
-    wiring", which is how the defect survived: both ends of the wire are acausal by
-    declaration, so no port rule can see it.
+    This example used to end on a `converter.sig2phys` wired onto the resistor: a wire `connect`
+    accepted and a circuit the compiler refused, because the converter stamps nothing and the
+    node had no driver (gsim-core#90). Since gsim-core#287 the converter is refused wherever it
+    is drawn, and the last lines below show that refusal.
     """
     model = connect(model, ("C1", "out"), ("K1", "in"), "signal")
-    model = connect(model, ("K1", "out"), ("S2P", "in"), "signal")
-    accepted = connect(model, ("S2P", "out"), ("R1", "p"), "physical-electrical")
-    accepted = connect(accepted, ("R1", "n"), ("gnd", "gnd"), "physical-electrical")
-    assert len(json.loads(accepted)["wires"]) == 4
+    model = connect(model, ("K1", "out"), ("VS", "u"), "signal")
+    model = connect(model, ("VS", "p"), ("R1", "p"), "physical-electrical")
+    model = connect(model, ("R1", "n"), ("gnd", "gnd"), "physical-electrical")
+    model = connect(model, ("VS", "n"), ("gnd", "gnd"), "physical-electrical")
+    assert len(json.loads(model)["wires"]) == 5
 
-    # It round-trips through real schema validation: the document is well-formed, and the
-    # wire is the right kind. Neither of those is a statement about the circuit.
-    gsim_py.load_document(json.dumps({"schema_version": 2, "model": json.loads(accepted)}))
+    # It round-trips through real schema validation: the document is well-formed, and each
+    # wire is the right kind.
+    gsim_py.load_document(json.dumps({"schema_version": 2, "model": json.loads(model)}))
 
-    dropped = accepted
     for block in ("C3", "K3"):
-        dropped = json.dumps(json.loads(gsim_py.remove_block(dropped, block)))
-    try:
-        json.loads(gsim_py.compile(dropped, "general-simulator"))
-    except ValueError as e:
-        assert "sig2phys-drives-a-node" in str(e), str(e)
-        assert "S2P" in str(e), str(e)
-        print()
-        print("the wire is accepted, and the circuit it draws is refused:")
-        print(f"  {e}")
-    else:
-        raise AssertionError("a sig2phys wired into a real node must not compile")
-
-    # And the chain that does not drive the resistor through the converter compiles: Vdc
-    # drives it, and the converter is left for something to read by name.
-    good = connect(model, ("Vdc", "p"), ("R1", "p"), "physical-electrical", contracts=None)
-    good = connect(good, ("R1", "n"), ("gnd", "gnd"), "physical-electrical", contracts=None)
-    good = connect(good, ("Vdc", "n"), ("gnd", "gnd"), "physical-electrical", contracts=None)
-    for block in ("C3", "K3"):
-        good = json.dumps(json.loads(gsim_py.remove_block(good, block)))
-    netlist = json.loads(gsim_py.compile(good, "general-simulator"))["netlist"]
+        model = json.dumps(json.loads(gsim_py.remove_block(model, block)))
+    netlist = json.loads(gsim_py.compile(model, "general-simulator"))["netlist"]
     lines = netlist.splitlines()
     assert any(line.startswith("R1 ") for line in lines), netlist
-    assert any("kind=gain" in line for line in lines), netlist
+    assert any(line.startswith("VS ") for line in lines), netlist
+    assert "VS_u kind=sig2phys domain=voltage in=K1" in lines, netlist
     print()
-    print("the correct wiring, built with the registry active, compiles:")
+    print("the signal enters through the source, built with the registry active, and compiles:")
     print(netlist)
+
+    # A sheet that still draws the retired converter is refused, and told what to draw.
+    retired = add(model, "S2P", "converter.sig2phys", "converter", "physical-electrical",
+                  (160, 160), {"domain": "voltage"})
+    try:
+        json.loads(gsim_py.compile(retired, "general-simulator"))
+    except ValueError as e:
+        assert "sig2phys-retired" in str(e), str(e)
+        assert "S2P" in str(e), str(e)
+        print("a sheet that still draws converter.sig2phys is refused:")
+        print(f"  {e}")
+    else:
+        raise AssertionError("converter.sig2phys must not compile")
 
 
 def main():
     check_dim_mismatch(build())
     check_kind_mismatch_on_a_bridging_block(build())
-    check_the_wire_is_accepted_and_the_circuit_is_refused(build())
+    check_the_signal_enters_through_the_source(build())
     print()
     print("both contract-backed rejections raised the right Python error, both are absent "
           "without a registry, and the valid wiring still compiles")

@@ -648,7 +648,7 @@ mod tests {
             &mut b,
             "conv1",
             Paradigm::Converter,
-            "converter.sig2phys",
+            "converter.phys2sig",
             "electrical",
         );
         add(
@@ -658,7 +658,7 @@ mod tests {
             "thermal.mass",
             "thermal",
         );
-        connect(&mut b, ("conv1", "out"), ("th1", "a"), "physical-thermal").unwrap();
+        connect(&mut b, ("conv1", "in"), ("th1", "a"), "physical-thermal").unwrap();
     }
 
     // -- fan-in-on-signal ----------------------------------------------------

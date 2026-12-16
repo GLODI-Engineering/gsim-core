@@ -85,11 +85,11 @@ fn buck() -> Model {
             json!({"freq": 50000.0}),
         ),
         (
-            "GATE",
-            "converter.sig2phys",
+            "VG",
+            "source.voltage.signal",
             Paradigm::Converter,
             e,
-            json!({"domain": "voltage"}),
+            json!({}),
         ),
     ];
     for (id, t, paradigm, domain, params) in blocks {
@@ -116,8 +116,9 @@ fn buck() -> Model {
         (("Ib", "p"), ("gnd", "gnd"), e),
         (("Ib", "n"), ("C1", "p"), e),
         (("K", "out"), ("PWM", "in"), "signal"),
-        (("PWM", "main"), ("GATE", "in"), "signal"),
-        (("GATE", "out"), ("SW", "g"), e),
+        (("PWM", "main"), ("VG", "u"), "signal"),
+        (("VG", "p"), ("SW", "g"), e),
+        (("VG", "n"), ("SW", "s"), e),
     ] {
         b.connect(
             Endpoint::new(a.0, a.1),

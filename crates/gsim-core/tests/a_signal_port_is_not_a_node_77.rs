@@ -61,6 +61,14 @@
 //! The deprecated converter is read off the net by `compile::resolve_gate_drives`, and a gate
 //! resistor on that net is refused there (`gate-drive`) rather than becoming the undriven node
 //! this file's "what this does not fix" describes.
+//!
+//! # Amended by #287: the converter is retired
+//!
+//! `converter.sig2phys` is refused wherever it is drawn since 0.21.0, so the sheet below drives
+//! the gate the way #244 asks, with a `source.voltage.signal` across `g` and `s`, and the wire
+//! under test is the source's `p` onto the gate. What still must hold: the gate net reaches no
+//! card but the source's own, the switch reads its drive by name (the source's companion), and
+//! no node comes from a signal port.
 
 use gsim_core::compile::{compile, CompileOutput};
 use gsim_core::document::{ConnectOptions, Endpoint, Model, ModelBuilder, NewBlockSpec, Paradigm};
@@ -104,9 +112,9 @@ fn switch_params() -> Map<String, Value> {
     ])
 }
 
-/// The gate-drive crossing exactly as `examples/buck_state_space_pi.py` draws it: a constant
-/// through a `sig2phys`, then a wire spelled `physical-electrical` onto the switch's `g` pin,
-/// which the library declares `signal`.
+/// The gate-drive crossing as `examples/buck_state_space_pi.py` draws it since #244: a constant
+/// into a `source.voltage.signal`, whose `p` is wired onto the switch's `g` pin and `n` onto its
+/// `s`.
 ///
 /// A real circuit hangs off it so the netlist is non-trivial and no assertion below can be met
 /// by the document simply failing to compile.
@@ -170,27 +178,34 @@ fn sheet_whose_gate_wire_is_spelled_physical() -> Model {
     );
     add(
         &mut b,
-        "GATE",
-        "converter.sig2phys",
+        "VG",
+        "source.voltage.signal",
         Paradigm::Converter,
         "physical-electrical",
-        params(&[("domain", json!("voltage"))]),
+        Map::new(),
     );
     b.connect(
         Endpoint::new("MOD", "out"),
-        Endpoint::new("GATE", "in"),
+        Endpoint::new("VG", "u"),
         "signal",
         ConnectOptions::default(),
     )
     .unwrap();
     // The wire under test, spelled as the committed example spells it.
     b.connect(
-        Endpoint::new("GATE", "out"),
+        Endpoint::new("VG", "p"),
         Endpoint::new("DSW", "g"),
         "physical-electrical",
         ConnectOptions::default(),
     )
     .expect("the committed buck example draws exactly this, so it has to stay drawable");
+    b.connect(
+        Endpoint::new("VG", "n"),
+        Endpoint::new("DSW", "s"),
+        "physical-electrical",
+        ConnectOptions::default(),
+    )
+    .unwrap();
 
     b.into_model()
 }
@@ -214,39 +229,41 @@ fn nets_of(out: &CompileOutput, block: &str, port: &str) -> Vec<String> {
 }
 
 #[test]
-fn a_gate_net_of_ports_that_stamp_nothing_reaches_no_card() {
-    // Since #244 the gate is electrical, so this wire makes a net: the converter's output and
-    // the gate, neither of which is a position on any card. The net is in the provenance, as
-    // every drawn net is, and its name must still reach no card -- a node there would be the
-    // undriven node #90 and #77 were about.
+fn the_gate_net_reaches_no_card_but_its_sources() {
+    // Since #244 the gate is electrical, so this wire makes a net: the source's `p` and the
+    // gate. The gate is no position on the switch's card, so the only card the net may reach is
+    // the source's own `V` card, which drives it.
     let out = compiled(&sheet_whose_gate_wire_is_spelled_physical());
     let gate = nets_of(&out, "DSW", "g");
-    assert_eq!(gate, nets_of(&out, "GATE", "out"), "one wire, one net");
-    for net in &gate {
+    assert_eq!(gate, nets_of(&out, "VG", "p"), "one wire, one net");
+    assert_eq!(gate.len(), 1, "{gate:?}");
+    for line in out.netlist.lines() {
+        let on_it = line
+            .split_whitespace()
+            .any(|token| token == gate[0].as_str());
         assert!(
-            !out.netlist
-                .split_whitespace()
-                .any(|token| token == net.as_str()),
-            "the gate net {net} reached the deck:\n{}",
+            !on_it || line.starts_with("VG "),
+            "the gate net {} reached a card other than its source's: {line}\n{}",
+            gate[0],
             out.netlist
         );
     }
 }
 
 #[test]
-fn the_gate_still_travels_as_the_converter_block_name() {
+fn the_gate_still_travels_as_a_block_name() {
     // The control, so the assertions above cannot be satisfied by a compiler that has stopped
     // connecting the gate at all. What crosses the boundary is a name, which is the whole of
     // #77's first ask.
     let out = compiled(&sheet_whose_gate_wire_is_spelled_physical());
     assert!(
-        out.netlist.contains("gate=block ctrl=GATE"),
-        "the switch no longer reads its gate from the converter:\n{}",
+        out.netlist.contains("gate=block ctrl=VG_u"),
+        "the switch no longer reads its gate from the source's companion:\n{}",
         out.netlist
     );
     assert!(
         out.netlist
-            .contains("GATE kind=sig2phys domain=voltage in=MOD"),
+            .contains("VG_u kind=sig2phys domain=voltage in=MOD"),
         "the crossing is not emitted as a crossing:\n{}",
         out.netlist
     );
@@ -294,7 +311,7 @@ fn no_element_card_carries_a_node_that_came_from_a_signal_port() {
     }
 
     // And the signal chain is there, as `field=` references to block names.
-    for reference in ["in=MOD", "ctrl=GATE"] {
+    for reference in ["in=MOD", "ctrl=VG_u"] {
         assert!(
             out.netlist.contains(reference),
             "{reference} missing from:\n{}",

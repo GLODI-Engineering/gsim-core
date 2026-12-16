@@ -66,10 +66,9 @@ pub enum CompileError {
     /// A measurement's sense port is on a net **no device stamps into**, so there is no node
     /// in the MNA system for it to read.
     ///
-    /// The mirror of [`Self::Sig2PhysDrivesANode`]. That one is a driver whose output is absent
-    /// from the circuit; this is a measurement whose *subject* is. Both compile to numbers that
-    /// mean nothing: §9 picks a reference heuristically, so such a net is simply named `0` and
-    /// the probe reports the reference rail however it was drawn (#144).
+    /// The measurement compiles to numbers that mean nothing: §9 picks a reference
+    /// heuristically, so such a net is simply named `0` and the probe reports the reference rail
+    /// however it was drawn (#144).
     ///
     /// A probe wired to the reference net of a **real** circuit is not this: that net carries
     /// the terminals of whatever is tied to ground, so it is a node the solver has, and reading
@@ -79,27 +78,20 @@ pub enum CompileError {
         port: String,
         net: String,
     },
-    /// A named driver's output shares a net with a real terminal, so the solver has a node
-    /// nothing drives.
+    /// The sheet draws `converter.sig2phys`, [`spec::RETIRED_SIG2PHYS`] (gsim-core#287).
     ///
-    /// `converter.sig2phys` is referenced *by name* — a source's value field, a switch's
-    /// `gate=`/`ctrl=` — and stamps nothing into the MNA system. A wire from its output to
-    /// something that *is* a card position therefore invents a net with no driver, which KCL
-    /// solves to a silently wrong `0` rather than refusing: the drawn gate drive is simply
-    /// absent from the circuit and the run reports numbers anyway (#90).
-    ///
-    /// Wiring it to a port that is itself unstamped is not this: a switch's `g` stamps nothing
-    /// either, and a converter on a gate is the deprecated gate drive that
-    /// `resolve_gate_drives` still reads, with a note, for one release (#244).
-    ///
-    /// What the user meant by such a wire is a source, and a source is what the hint offers:
-    /// `source.voltage.signal` / `source.current.signal` compile to the engine's block-driven
-    /// `V`/`I` form, the converter included (gsim-core#243).
-    Sig2PhysDrivesANode {
-        converter: String,
-        net: String,
+    /// The raw converter stamped nothing and was read by name, so it let a signal cross into
+    /// the circuit without any component owning the crossing: wired onto a real node it left
+    /// that node undriven (#90), and on a switch gate it was the last such crossing (#244). A
+    /// signal now enters the circuit only through `source.voltage.signal` or
+    /// `source.current.signal`, and a gate is driven by a `source.voltage.signal` with `p` on
+    /// the gate and `n` on the switch's source terminal. Refused wherever it is drawn, rather
+    /// than reported as an unknown type, so that a sheet saved before 0.21.0 is told what to
+    /// draw instead.
+    Sig2PhysRetired {
         block: String,
-        port: String,
+        /// The block's type, as the sheet spells it.
+        type_name: String,
     },
     /// A gated device's gate net holds something the ideal switch cannot read as a gate drive
     /// (gsim-core#244).
@@ -702,14 +694,9 @@ impl std::fmt::Display for CompileError {
                 f,
                 "block '{block}' measures net '{net}' through its '{port}' port, but no device stamps into that net -- there is no node there for the solver to report, so the measurement would quietly read the reference rail instead"
             ),
-            CompileError::Sig2PhysDrivesANode {
-                converter,
-                net,
-                block,
-                port,
-            } => write!(
+            CompileError::Sig2PhysRetired { block, type_name } => write!(
                 f,
-                "converter '{converter}' is wired into net '{net}', which '{block}.{port}' stamps into -- but a sig2phys drives nothing it is wired to, it is read by name, so that net would have no driver and the solver would quietly report it as 0 V"
+                "block '{block}' is a {type_name}, which is no longer compiled: a signal enters the circuit only through a source.voltage.signal or a source.current.signal, and a switch gate is driven by a source.voltage.signal with its p on the gate and its n on the switch's source terminal"
             ),
             CompileError::GateDrive {
                 switch,
@@ -1609,6 +1596,14 @@ fn build_scope<'a>(
     parents: &hierarchy::Parents,
     notes: &mut Vec<String>,
 ) -> Result<Scope<'a>, CompileError> {
+    // First, before its ports are checked against a library that no longer has it: a retired
+    // converter is refused by name, with what to draw instead (#287).
+    if let Some(block) = blocks.iter().find(|b| b.r#type == spec::RETIRED_SIG2PHYS) {
+        return Err(CompileError::Sig2PhysRetired {
+            block: block.id.clone(),
+            type_name: block.r#type.clone(),
+        });
+    }
     check_ports(blocks, wires, model)?;
     let refs = reference_endpoints(blocks, wires, model);
     let scope_label = def.map(|d| d.id.as_str()).unwrap_or("<top level>");
@@ -1668,33 +1663,24 @@ fn build_scope<'a>(
     // `field=` shape picks the substitution up for free and a bundle nothing can resolve fails
     // compilation whether or not a target would have read it.
     scope.bus_source = bus::resolve_scope(&scope, model)?;
-    // Gate lowering reads the nets and the two tables above, and runs before the unstamped-port
-    // check so that a converter and a source on one gate are reported as two drivers rather
-    // than as a converter on a stamped node.
-    scope.gate_drive = resolve_gate_drives(&scope, notes)?;
+    // Gate lowering reads the nets and the two tables above.
+    scope.gate_drive = resolve_gate_drives(&scope)?;
     refuse_unstamped_ports_that_mean_nothing(&scope, &refs)?;
     Ok(scope)
 }
 
 /// The type whose `p` terminal drives a gate (gsim-core#244).
 const GATE_SOURCE: &str = "source.voltage.signal";
-/// The raw converter a gate still accepts for one release, with a deprecation note.
-const DEPRECATED_GATE_DRIVER: &str = "converter.sig2phys";
 
 /// Resolves every gated device's `ctrl=` in a scope (gsim-core#244).
 ///
 /// A gate is a physical-electrical port referenced to the device's low terminal. The one drive
 /// the ideal switch can represent is a `source.voltage.signal` with `p` on the gate and `n` on
 /// that terminal (on ground when the terminal is), and `ctrl=` then names the source's own
-/// companion `<Vs>_u`, so the engine's gate rule is met with no extra block and no lag. Two
-/// shapes from before the rule still compile for one release, each with a note: a
-/// `converter.sig2phys` wired to the gate, by either kind of wire. A gate wired to its
-/// subcircuit's boundary keeps the boundary port's name, as every other reference does.
-/// Everything else is a [`CompileError::GateDrive`] saying what to draw instead.
-fn resolve_gate_drives(
-    scope: &Scope<'_>,
-    notes: &mut Vec<String>,
-) -> Result<BTreeMap<String, String>, CompileError> {
+/// companion `<Vs>_u`, so the engine's gate rule is met with no extra block and no lag. A gate
+/// wired to its subcircuit's boundary keeps the boundary port's name, as every other reference
+/// does. Everything else is a [`CompileError::GateDrive`] saying what to draw instead.
+fn resolve_gate_drives(scope: &Scope<'_>) -> Result<BTreeMap<String, String>, CompileError> {
     let mut drives = BTreeMap::new();
     for block in scope.blocks {
         let Some((port, reference)) = spec::lookup(&block.r#type).and_then(spec::gate_drive) else {
@@ -1702,46 +1688,18 @@ fn resolve_gate_drives(
         };
         let here = Endpoint::new(&block.id, port);
         let name = match scope.nets.net_of(&here) {
-            Some(net) => gate_on_a_net(scope, block, port, reference, net, notes)?,
-            None => gate_by_reference(scope, block, port, notes)?,
+            Some(net) => gate_on_a_net(scope, block, port, reference, net)?,
+            None => gate_by_reference(scope, block, port)?,
         };
         drives.insert(block.id.clone(), name);
     }
     Ok(drives)
 }
 
-fn deprecated_gate_note(switch: &str, converter: &str, port: &str, reference: &str) -> String {
-    format!(
-        "block '{switch}': its gate is driven by converter.sig2phys '{converter}', which is \
-         deprecated and will be refused in the next release -- draw a source.voltage.signal \
-         with its p on '{switch}.{port}' and its n on '{switch}.{reference}', and wire the signal \
-         '{converter}' reads to its 'u' input"
-    )
-}
-
 /// A gate on no net: wired, if at all, by a signal wire.
-fn gate_by_reference(
-    scope: &Scope<'_>,
-    block: &Block,
-    port: &str,
-    notes: &mut Vec<String>,
-) -> Result<String, CompileError> {
+fn gate_by_reference(scope: &Scope<'_>, block: &Block, port: &str) -> Result<String, CompileError> {
     let peer = scope.resolved_peer(&block.id, port)?;
     if scope.def.is_some_and(|def| def.id == peer.block) {
-        return scope.ref_name(&block.id, port);
-    }
-    let peer_type = scope.block(&peer.block).map(|b| b.r#type.as_str());
-    if peer_type == Some(DEPRECATED_GATE_DRIVER) {
-        let reference = spec::lookup(&block.r#type)
-            .and_then(spec::gate_drive)
-            .map(|(_, reference)| reference)
-            .unwrap_or("s");
-        notes.push(deprecated_gate_note(
-            &block.id,
-            &peer.block,
-            port,
-            reference,
-        ));
         return scope.ref_name(&block.id, port);
     }
     Err(CompileError::GateDrive {
@@ -1760,7 +1718,6 @@ fn gate_on_a_net(
     port: &str,
     reference: &str,
     net: &str,
-    notes: &mut Vec<String>,
 ) -> Result<String, CompileError> {
     let refuse = |problem| CompileError::GateDrive {
         switch: block.id.clone(),
@@ -1794,9 +1751,7 @@ fn gate_on_a_net(
         let Some(other_spec) = spec::lookup(&other.r#type) else {
             continue;
         };
-        let is_driver = (other.r#type == GATE_SOURCE && other_port == "p")
-            || (other.r#type == DEPRECATED_GATE_DRIVER && other_port == "out");
-        if is_driver {
+        if other.r#type == GATE_SOURCE && other_port == "p" {
             drivers.push(endpoint);
         } else if spec::gate_drive(other_spec).is_some_and(|(gate, _)| gate == other_port) {
             // Another device's gate on the same drive: each is checked on its own.
@@ -1840,19 +1795,6 @@ fn gate_on_a_net(
     let source = scope
         .block(&driver.block)
         .expect("driver came from this scope");
-    if source.r#type == DEPRECATED_GATE_DRIVER {
-        notes.push(deprecated_gate_note(&block.id, &source.id, port, reference));
-        return scope
-            .outputs
-            .name_of(&source.id, &driver.port)
-            .map(str::to_string)
-            .ok_or_else(|| CompileError::RefNotAnOutput {
-                block: block.id.clone(),
-                port: port.to_string(),
-                peer_block: source.id.clone(),
-                peer_port: driver.port.clone(),
-            });
-    }
     let source_net = scope.nets.net_of(&Endpoint::new(&source.id, "n"));
     let reference_net = scope.nets.net_of(&Endpoint::new(&block.id, reference));
     if source_net.is_none() || source_net != reference_net {
@@ -1869,65 +1811,44 @@ fn gate_on_a_net(
     ))
 }
 
-/// How a component uses one of its [`spec::TypeSpec::unstamped_ports`].
-///
-/// Both shapes are drawn as electrical terminals and stamp nothing, and each has an opposite
-/// failure: a driver must not share a net with a real terminal (#90), and a measurement must
-/// not sit on a net without one (#144). Which a port is, is read off the spec — a field that
-/// resolves the net reads it, an output port is driven by name — rather than from the component
-/// name, which is what the first version of #90's check matched on.
-enum UnstampedUse {
-    /// A field carries the net this port sits on, e.g. `node=<net>`.
-    ReadsTheNet,
-    /// Whatever this drives names the block instead, e.g. a switch's `ctrl=`.
-    DrivenByName,
-}
-
-fn unstamped_use(spec: &spec::TypeSpec, port: &str) -> Option<UnstampedUse> {
-    let reads_the_net = spec
-        .kind
+/// Whether a field carries the net `port` sits on, e.g. `node=<net>`: the measurement shape of
+/// an unstamped port.
+fn reads_the_net(spec: &spec::TypeSpec, port: &str) -> bool {
+    spec.kind
         .as_ref()
         .map(|kind| kind.fields)
         .unwrap_or(&[])
         .iter()
-        .any(|field| matches!(field, spec::FieldSpec::NetOrParam { port: p, .. } if *p == port));
-    if reads_the_net {
-        return Some(UnstampedUse::ReadsTheNet);
-    }
-    spec.output_ports
-        .contains(&port)
-        .then_some(UnstampedUse::DrivenByName)
+        .any(|field| matches!(field, spec::FieldSpec::NetOrParam { port: p, .. } if *p == port))
 }
 
-/// Refuses the two ways an unstamped port can sit on a net and mean nothing (#90, #144).
-///
-/// A **driver** wired onto a net a real terminal also sits on: it stamps nothing, so that node
-/// has no driver at all and KCL solves it to a silently wrong `0` — the drawn gate drive absent
-/// from the circuit while the run reports numbers anyway.
-///
-/// A **measurement** on a net no real terminal sits on: there is no node there to read, so §9's
-/// heuristic names it and the probe reports the reference rail however it was drawn.
+/// Refuses a measurement on a net no real terminal sits on (#144): there is no node there to
+/// read, so §9's heuristic names it and the probe reports the reference rail however it was
+/// drawn.
 ///
 /// What makes a terminal "real" is [`spec::TypeSpec::node_ports`] — a position on a card. A port
-/// that is itself unstamped is neither: a switch's `g` is read off its net by
+/// that is itself unstamped is not: a switch's `g` is read off its net by
 /// `resolve_gate_drives`, which runs first, and never becomes a node of its own.
 ///
-/// The **declared reference** counts as a node for the measurement rule even with no device on
-/// it. Node 0 exists because something says so — a ground block, or a `nets[]` entry marked
-/// `is_reference` — so a probe wired to the rail reads a node the solver really has. A net that
-/// merely *became* the reference does not count: §9 picks the largest net when nothing declares
-/// one, which is how a probe on an island of unstamped ports came to report `node=0` and look
-/// like a measurement (#144).
+/// The **declared reference** counts as a node even with no device on it. Node 0 exists because
+/// something says so — a ground block, or a `nets[]` entry marked `is_reference` — so a probe
+/// wired to the rail reads a node the solver really has. A net that merely *became* the
+/// reference does not count: §9 picks the largest net when nothing declares one, which is how a
+/// probe on an island of unstamped ports came to report `node=0` and look like a measurement
+/// (#144).
+///
+/// This also refused the opposite shape until 0.21.0, a driver that stamps nothing wired onto a
+/// real node (#90). The one such driver, `converter.sig2phys`, is retired (#287), and
+/// `spec::tests::no_type_has_an_unstamped_output` keeps a new one from appearing unchecked.
 fn refuse_unstamped_ports_that_mean_nothing(
     scope: &Scope<'_>,
     declared_reference: &[Endpoint],
 ) -> Result<(), CompileError> {
-    let stamps_into = |endpoint: &Endpoint| -> Option<(String, String)> {
-        let block = scope.block(&endpoint.block)?;
-        let spec = spec::lookup(&block.r#type)?;
-        spec.node_ports
-            .contains(&endpoint.port.as_str())
-            .then(|| (block.id.clone(), endpoint.port.clone()))
+    let stamps_into = |endpoint: &Endpoint| -> bool {
+        scope
+            .block(&endpoint.block)
+            .and_then(|block| spec::lookup(&block.r#type))
+            .is_some_and(|spec| spec.node_ports.contains(&endpoint.port.as_str()))
     };
 
     for block in scope.blocks {
@@ -1935,13 +1856,12 @@ fn refuse_unstamped_ports_that_mean_nothing(
             continue;
         };
         for port in spec.unstamped_ports {
-            let Some(use_of_it) = unstamped_use(spec, port) else {
+            if !reads_the_net(spec, port) {
                 continue;
-            };
+            }
             let here = Endpoint::new(&block.id, *port);
-            // Not wired is not an error for either shape: a measurement may name its node in a
-            // parameter (#91's fallback), and a driver that reaches only a `ctrl=` reference
-            // never lands on a physical net at all.
+            // Not wired is not an error: a measurement may name its node in a parameter (#91's
+            // fallback).
             let Some(net) = scope.nets.net_of(&here) else {
                 continue;
             };
@@ -1952,30 +1872,16 @@ fn refuse_unstamped_ports_that_mean_nothing(
                 .filter(|(endpoint, other_net)| *other_net == net && **endpoint != here)
                 .map(|(endpoint, _)| endpoint)
                 .collect();
-            let stamping = on_this_net
-                .iter()
-                .find_map(|endpoint| stamps_into(endpoint));
+            let stamped = on_this_net.iter().any(|endpoint| stamps_into(endpoint));
             let is_the_declared_reference = on_this_net
                 .iter()
                 .any(|endpoint| declared_reference.contains(endpoint));
-
-            match (use_of_it, stamping) {
-                (UnstampedUse::DrivenByName, Some((on_block, on_port))) => {
-                    return Err(CompileError::Sig2PhysDrivesANode {
-                        converter: block.id.clone(),
-                        net: net.to_string(),
-                        block: on_block,
-                        port: on_port,
-                    })
-                }
-                (UnstampedUse::ReadsTheNet, None) if !is_the_declared_reference => {
-                    return Err(CompileError::MeasuresANetNothingStampsInto {
-                        block: block.id.clone(),
-                        port: (*port).to_string(),
-                        net: net.to_string(),
-                    })
-                }
-                _ => {}
+            if !stamped && !is_the_declared_reference {
+                return Err(CompileError::MeasuresANetNothingStampsInto {
+                    block: block.id.clone(),
+                    port: (*port).to_string(),
+                    net: net.to_string(),
+                });
             }
         }
     }
