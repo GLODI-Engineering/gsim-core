@@ -3,7 +3,7 @@
 Changes that need action from someone who uses `gsim-core`, `gsim-py` or `gsim-wasm`. The full
 history is in `docs/journal/`, and each release's notes are on its GitHub release.
 
-## 0.22.0 (unreleased)
+## 0.22.0 (2026-12-19)
 
 ### Breaking: a voltage sensor pin on a net nothing stamps into is refused (#299)
 
