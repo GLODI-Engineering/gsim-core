@@ -380,3 +380,138 @@ fn an_entry_and_its_line_compile_to_the_same_deck() {
     };
     assert_eq!(deck(entries), deck(Value::Array(read_back)), "{lines:?}");
 }
+
+/// gsim-core#301: the three comparison measures take a window, like every other measurement.
+///
+/// They did not, and the asymmetry was ours rather than the engine's: general-simulator#303
+/// made `err1`, `err2` and `error` honour `from=`/`to=`/`td=` in 0.20.1 -- before that they
+/// accepted the fields and read the whole run anyway -- while this catalogue still offered
+/// `err1`/`err2` only `out`, `ref`, `minval`, `ymin`, `ymax` and `error` only `out`, `ref`,
+/// `norm`. A sheet could not ask for a windowed comparison at all, so the editor could not
+/// offer one.
+#[test]
+fn a_comparison_measure_takes_a_window() {
+    for r#type in ["err1", "err2", "error"] {
+        let entry = json!([{
+            "name": "E", "type": r#type, "out": "V(n_C1_p)", "ref": "V(n_R1_p)",
+            "from": 2e-5, "to": 1e-4, "td": 1e-5
+        }]);
+        let netlist = compile(&with_measurements(entry), "general-simulator")
+            .unwrap_or_else(|e| panic!("{type} with a window must compile: {e}"))
+            .netlist;
+        let card = netlist
+            .lines()
+            .find(|l| l.starts_with("E kind=measure"))
+            .unwrap_or_else(|| panic!("no card for {type} in:\n{netlist}"));
+        // The numbers are written in the deck's own grammar, not as they were typed, so the
+        // assertion is on the field and its value and not on a spelling: `1e-4` comes out
+        // `0.0001`.
+        for field in ["from=2e-5", "to=0.0001", "td=1e-5"] {
+            assert!(
+                card.contains(field),
+                "{type}'s card must carry {field}: {card}"
+            );
+        }
+    }
+}
+
+/// The window reaches the card through the ordinary text form too, so a measurement typed as a
+/// line and the same measurement built in the inspector are still the same deck (#301).
+#[test]
+fn a_windowed_comparison_survives_the_text_form() {
+    let entry = json!({
+        "name": "E", "type": "err2", "out": "V(n_C1_p)", "ref": "V(n_R1_p)",
+        "from": 2e-5, "to": 1e-4
+    });
+    let line = gsim_core::measurements::to_text(&entry).unwrap();
+    // The text form uses the editor's engineering suffixes -- `u` for micro -- where the deck
+    // writes a plain number. Both are the same quantity, which is what the deck comparison
+    // below actually proves; this only checks the window survived into the line at all.
+    assert!(
+        line.contains("from=20u") && line.contains("to=100u"),
+        "{line}"
+    );
+    let produced = produced_signals(&sheet().into_model(), "general-simulator")
+        .unwrap()
+        .into_iter()
+        .collect();
+    let read_back =
+        Value::Object(gsim_core::measurements::from_text(&line, Some(&produced)).unwrap());
+    let deck = |m: Value| {
+        compile(&with_measurements(json!([m])), "general-simulator")
+            .unwrap()
+            .netlist
+    };
+    assert_eq!(deck(entry), deck(read_back), "{line}");
+}
+
+/// #301's own "done when": a compiled sheet with a windowed `err2` gives the same number as the
+/// solver asked directly. With an engine at hand (`GSIM_SIMULATOR=/path/to/general-simulator`,
+/// 0.20.1 or later) this runs it.
+///
+/// The comparison is deliberately between two cards on **one deck and one run**, not between two
+/// circuits: the compiled card and a card written by hand with the same window, side by side.
+/// That isolates the only thing in question -- whether what gsim-core writes for a windowed
+/// comparison says to the engine what the sheet's author meant -- from anything about the
+/// circuit, and it cannot disagree because two runs integrated differently.
+///
+/// A third card, the same comparison with no window at all, is there to prove the window is
+/// doing something: a test where the windowed and unwindowed answers coincide would pass just as
+/// happily against an engine that ignored the fields, which is what 0.20.0 and earlier did.
+#[test]
+fn a_windowed_comparison_measures_what_the_sheet_asked() {
+    let Some(simulator) = std::env::var_os("GSIM_SIMULATOR") else {
+        eprintln!("GSIM_SIMULATOR not set: the windowed comparison was not run through an engine");
+        return;
+    };
+    let (from, to) = (5e-3, 1.5e-2);
+    let out = compile(
+        &with_measurements(json!([
+            {"name": "Ewin", "type": "err2", "out": "V(n_C1_p)", "ref": "V(n_R1_p)",
+             "from": from, "to": to},
+            {"name": "Eall", "type": "err2", "out": "V(n_C1_p)", "ref": "V(n_R1_p)"},
+        ])),
+        "general-simulator",
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    // The hand-written twin of `Ewin`, appended to the very same deck.
+    let netlist = format!(
+        "{}\nEhand kind=measure type=err2 out=V(n_C1_p) ref=V(n_R1_p) from={from} to={to}\n",
+        out.netlist.trim_end()
+    );
+    let dir = std::env::temp_dir().join(format!("gsim-core-301-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let deck = dir.join("windowed.cir");
+    std::fs::write(&deck, &netlist).unwrap();
+    let run = std::process::Command::new(simulator)
+        .arg(&deck)
+        .args(["--mode", "transient", "--tfinal", "2e-2", "--dt", "1e-5"])
+        .output()
+        .expect("the engine runs");
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    // `kind=measure` results go to `<netlist stem>.log`, whatever --format says.
+    let log = std::fs::read_to_string(deck.with_extension("log")).expect("the engine wrote a log");
+    std::fs::remove_dir_all(&dir).ok();
+    let value = |name: &str| -> f64 {
+        log.lines()
+            .find_map(|l| l.strip_prefix(&format!("{name} = ")))
+            .unwrap_or_else(|| panic!("no {name} in the log:\n{log}"))
+            .trim()
+            .parse()
+            .unwrap_or_else(|e| panic!("{name}: {e}"))
+    };
+    let (compiled, by_hand, whole_run) = (value("Ewin"), value("Ehand"), value("Eall"));
+    assert!(
+        (compiled - by_hand).abs() <= 1e-12 * by_hand.abs().max(1.0),
+        "the compiled card and the hand-written one must agree: {compiled} vs {by_hand}"
+    );
+    assert!(
+        (compiled - whole_run).abs() > 1e-6 * whole_run.abs().max(1.0),
+        "the window must change the answer, or this test proves nothing: \
+         windowed {compiled}, whole run {whole_run}"
+    );
+}
