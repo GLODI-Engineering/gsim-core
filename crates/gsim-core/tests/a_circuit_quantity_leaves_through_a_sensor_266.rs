@@ -199,6 +199,77 @@ fn an_unwired_voltage_sensor_terminal_is_refused() {
     assert!(refusal.to_string().contains("VR"), "{refusal}");
 }
 
+/// gsim-core#299: a voltage sensor pin on a net no card stamps is refused, as `phys2sig`'s `in`
+/// already was (#144).
+///
+/// Both pins compile to `kind=phys2sig node=<net>`, so a pin on an island of unstamped terminals
+/// reads a node the engine does not have: §9 names the net heuristically, the card comes out
+/// `node=0`, and the sensor reports the reference rail however it was drawn. Until #299 the
+/// refusal looked only at a `kind=` spec's `NetOrParam` fields, and a sensor has none -- its
+/// cards come from `spec.sensor` -- so it skipped both pins and this sheet compiled.
+///
+/// The sheet: `VR.p` is taken off the resistor and wired to a second voltage sensor's `p`, which
+/// is an island of two unstamped terminals and nothing else. Every other terminal is left where
+/// the working sheet has it, so the refusal is the only thing that changed.
+#[test]
+fn a_voltage_sensor_pin_on_a_net_nothing_stamps_is_refused() {
+    let mut model = series_rl(json!([]));
+    model.wires.retain(|w| w.id != "w6");
+    let island: Value = json!([block(
+        "VX",
+        "sensor.voltage",
+        "converter",
+        "mixed",
+        json!({})
+    ),]);
+    model
+        .blocks
+        .push(serde_json::from_value(island[0].clone()).unwrap());
+    for w in [
+        wire("w9", ("VR", "p"), ("VX", "p"), PE),
+        wire("w10", ("VX", "n"), ("R1", "n"), PE),
+    ] {
+        model.wires.push(serde_json::from_value(w).unwrap());
+    }
+    let refusal = compile(&model, "general-simulator")
+        .expect_err("a voltage sensor pin on a net nothing stamps must not compile");
+    let message = refusal.to_string();
+    assert!(
+        message.contains("VR") || message.contains("VX"),
+        "the refusal must name the sensor whose pin it is: {message}"
+    );
+    assert!(
+        message.contains("no device stamps into that net"),
+        "the refusal must be #144's, not some other failure: {message}"
+    );
+    assert!(message.contains("reference rail"), "{message}");
+}
+
+/// The shape #299's refusal must not catch: a voltage sensor measuring a node against the
+/// reference rail, which is what most sheets draw.
+///
+/// The rail is a node the solver really has -- every terminal tied to ground sits on it -- so
+/// `node=0` on that pin is a true reading rather than §9's heuristic. The declared-reference
+/// exception itself lives in the caller and is tested once for every shape that reaches it
+/// (`a_probe_deliberately_wired_to_ground_still_compiles`); what this test adds is that a
+/// sensor pin now reaches that caller at all, and comes out the far side compiling.
+#[test]
+fn a_voltage_sensor_measuring_against_the_rail_still_compiles() {
+    let mut model = series_rl(json!([]));
+    for w in model.wires.iter_mut() {
+        if w.id == "w7" {
+            w.to.block = "gnd".to_string();
+            w.to.port = "gnd".to_string();
+        }
+    }
+    let out = compile(&model, "general-simulator").unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        out.netlist.contains("VR_n kind=phys2sig node=0"),
+        "the pin on the rail reads node 0: {}",
+        out.netlist
+    );
+}
+
 /// With an engine at hand (`GSIM_SIMULATOR=/path/to/general-simulator`), the sensors read what
 /// the circuit's own columns say: the current sensor equals the branch current `I(VIs)`, and the
 /// voltage sensor equals `V(n_Is_n) - V(n_L1_p)`, both one step late, as every `phys2sig` is.
