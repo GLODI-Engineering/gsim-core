@@ -1811,15 +1811,32 @@ fn gate_on_a_net(
     ))
 }
 
-/// Whether a field carries the net `port` sits on, e.g. `node=<net>`: the measurement shape of
-/// an unstamped port.
+/// Whether `port` carries the net it sits on into a card, e.g. `node=<net>`: the measurement
+/// shape of an unstamped port, and so the shape the #144 refusal applies to.
+///
+/// Two spellings say it, which is the whole reason this is a function rather than one `matches!`.
+/// A `kind=` spec says it with a [`spec::FieldSpec::NetOrParam`] field — `converter.phys2sig`'s
+/// `in` is the one in practice. A **voltage sensor** says it with
+/// [`spec::Sensor::Voltage`] instead: `emit_sensor` writes `<card>_p kind=phys2sig node=<net>`
+/// and `<card>_n` likewise from `spec.sensor`, so neither pin is a field of a `kind=` spec and
+/// reading only the fields missed both (#299). Its pins read a node exactly as a `phys2sig`
+/// does, so a pin on a net nothing stamps is the same silent wrongness, and nothing about the
+/// refusal needed changing once the shape was recognised.
+///
+/// A **current sensor** is not here and must not be: it stamps a 0 V source, so its pins are
+/// [`spec::TypeSpec::node_ports`] rather than unstamped ones, and `stamps_into` already counts
+/// them as real terminals.
 fn reads_the_net(spec: &spec::TypeSpec, port: &str) -> bool {
-    spec.kind
+    let a_kind_field_carries_it = spec
+        .kind
         .as_ref()
         .map(|kind| kind.fields)
         .unwrap_or(&[])
         .iter()
-        .any(|field| matches!(field, spec::FieldSpec::NetOrParam { port: p, .. } if *p == port))
+        .any(|field| matches!(field, spec::FieldSpec::NetOrParam { port: p, .. } if *p == port));
+    let a_voltage_sensor_pin_reads_it =
+        matches!(spec.sensor, Some(spec::Sensor::Voltage)) && spec.unstamped_ports.contains(&port);
+    a_kind_field_carries_it || a_voltage_sensor_pin_reads_it
 }
 
 /// Refuses a measurement on a net no real terminal sits on (#144): there is no node there to
