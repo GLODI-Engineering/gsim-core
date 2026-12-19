@@ -217,6 +217,14 @@ macro_rules! relative_error {
                     false,
                     "Ignore samples whose |reference| is above this.",
                 ),
+                // A comparison windows like any other measurement (#301). The engine compares
+                // sample by sample rather than integrating, so until general-simulator#303 it
+                // accepted `from=`/`to=` and read the whole run anyway; 0.20.1 honours them,
+                // and `in_window` applies `max(from, td)` as the lower end exactly as a
+                // reduction does.
+                FROM,
+                TO,
+                TD,
             ],
             at_most_one_of: &[],
             one_of: &[],
@@ -452,6 +460,10 @@ pub const KINDS: &[MeasureKind] = &[
                 false,
                 "Which norm; l2 when left out.",
             ),
+            // See the note in `relative_error!`: the same window, for the same reason (#301).
+            FROM,
+            TO,
+            TD,
         ],
         at_most_one_of: &[],
         one_of: &[],
