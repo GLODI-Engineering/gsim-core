@@ -3,7 +3,45 @@
 Changes that need action from someone who uses `gsim-core`, `gsim-py` or `gsim-wasm`. The full
 history is in `docs/journal/`, and each release's notes are on its GitHub release.
 
-## 0.21.0 (unreleased)
+## 0.22.0 (unreleased)
+
+### Breaking: a voltage sensor pin on a net nothing stamps into is refused (#299)
+
+`sensor.voltage` writes its two cards from its sensor shape rather than from a `kind=` field, and
+the refusal that catches a measurement of a net no device stamps into (#144) only ever looked at
+`kind=` fields. So one of the two shapes it was written for went straight through. A sheet with a
+sensor pin on an island **stops compiling**:
+
+```text
+block 'VR' measures net 'n_VR_p' through its 'p' port, but no device stamps into that net --
+there is no node there for the solver to report, so the measurement would quietly read the
+reference rail instead
+```
+
+This is a refusal where there was none, so it is listed as breaking -- but what it replaces is
+worse than a failure. Compiled on 0.21.0, that sheet runs, exits 0, warns about nothing, and
+reports the pin as 0 at every step, so the sensor reads the negation of its other pin: a smooth,
+plausible, wrong waveform.
+
+**Migration.** Wire the pin to the reference rail, or to a net a device stamps into. A sensor
+measuring against the rail compiles exactly as before.
+
+### `err1`, `err2` and `error` take a window (#301)
+
+The three comparison measures now accept `from=`, `to=` and `td=`, like every other measure kind.
+`general-simulator` has honoured those fields since its 0.20.1 (#303); only the catalogue was
+missing them, so a sheet could not ask for a windowed comparison through the editor. The lower
+bound is `max(from, td)` and both ends are inclusive, which is the engine's own rule.
+
+Additive: an existing card is unchanged. A consumer that generates its own capability catalogue
+from this crate needs to regenerate it -- omni-schematics did so in its #615.
+
+### The `.gsim_sch` key order declares a block's `label_pin` (#306)
+
+`data/gsim-sch-canonical-form/key-order.json` is re-copied from the contract and now carries
+`label_pin`. A consumer that copies that file should re-copy it.
+
+## 0.21.0 (2026-12-17)
 
 ### Breaking: `converter.sig2phys` is refused wherever it is drawn (#287)
 
