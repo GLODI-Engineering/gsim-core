@@ -124,6 +124,7 @@
         "ic",
         "ratings",
         "label",
+        "label_pin",
         "comment_before",
         "comment_after",
         "subckt_ref",
@@ -132,6 +133,7 @@
         "subsystem"
       ],
       "children": {
+        "label_pin": "LabelPin",
         "subsystem": "SubsystemModel"
       }
     },
@@ -212,6 +214,13 @@
         "kind",
         "name",
         "value"
+      ],
+      "children": {}
+    },
+    "LabelPin": {
+      "keys": [
+        "side",
+        "offset"
       ],
       "children": {}
     },
