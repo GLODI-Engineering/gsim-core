@@ -12355,7 +12355,7 @@
           "description": "Path to the capture, in classic CSV: comma-separated, a decimal point, column names on line 1, one sample per line. Resolved from the directory the simulation is run in.",
           "label": "File",
           "name": "path",
-          "type": "string"
+          "type": "path"
         },
         {
           "default": [
@@ -12447,7 +12447,7 @@
               "default": "",
               "doc": "Path to the capture, in classic CSV: comma-separated, a decimal point, column names on line 1, one sample per line. Resolved from the directory the simulation is run in.",
               "id": "path",
-              "type": "string"
+              "type": "path"
             },
             {
               "default": [

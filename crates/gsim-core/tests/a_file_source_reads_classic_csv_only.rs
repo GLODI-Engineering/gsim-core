@@ -104,4 +104,23 @@ fn the_catalogue_no_longer_offers_skip_or_delim() {
             .contains("classic CSV"),
         "the path doc names the format"
     );
+    // #107: the capture is a file, and the catalogue says so rather than leaving an editor to
+    // recognise one component by name. Both places the type is declared, because a front end
+    // asks the tier first and the component's own `params` as a fallback -- the rule
+    // `a_parameter_is_declared_one_type_everywhere_it_appears` already enforces in general, and
+    // this is the one component the rule would not notice if both were wrong together.
+    assert_eq!(
+        path["type"], "path",
+        "the capture's path is typed `path`, not `string`"
+    );
+    let tier_path = entry["fidelities"][0]["params"]
+        .as_array()
+        .expect("fidelity params")
+        .iter()
+        .find(|p| p["id"] == "path")
+        .expect("the ideal tier declares path");
+    assert_eq!(
+        tier_path["type"], "path",
+        "the tier agrees with the component"
+    );
 }
