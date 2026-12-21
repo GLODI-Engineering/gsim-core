@@ -3,6 +3,35 @@
 Changes that need action from someone who uses `gsim-core`, `gsim-py` or `gsim-wasm`. The full
 history is in `docs/journal/`, and each release's notes are on its GitHub release.
 
+## 0.23.0 (2026-12-21)
+
+### The capture a file source reads is typed `path`, not `string` (#313)
+
+`source.file`'s `path` parameter now emits `"type": "path"`, in both places this catalogue
+declares it: the component's own `params`, keyed by `name`, and its `ideal` tier, keyed by `id`.
+A front end that asks the tier first and falls back to `params` reads the same answer either way,
+which `a_parameter_is_declared_one_type_everywhere_it_appears` enforces.
+
+The point is that an editor can offer to *find* a capture rather than ask for it to be spelled
+out, and can do so without knowing one component by name: the type says the value is a file.
+omni-schematics does this from its 0.24.0, which is why the type is here.
+
+Four other components declare a `path` and keep `string` on purpose --
+`extensibility.octblock`, `octfunc`, `pyblock` and `pyfunc`. Those are script files, not captures,
+and typing them is a decision for whoever wires a picker for them rather than a side effect of
+this.
+
+**Why minor and not patch.** Nothing a tool can see: no public item moved, and
+`cargo semver-checks` would call this a patch. The reason is the same one a new enum variant
+carries. A consumer that switches on a parameter's declared type now meets a value it has never
+met, and the typed unions generated from this catalogue -- omni-schematics generates its own from
+`block-metadata.schema.json` -- gain a member. A consumer that enumerated the old set stops
+matching.
+
+**Migration.** Regenerate any capability catalogue or type union derived from this crate. A
+consumer that treats an unknown type as text needs no change: a `path` is still a string in the
+document, and the netlist it emits is byte-for-byte what 0.22.0 emitted.
+
 ## 0.22.0 (2026-12-19)
 
 ### Breaking: a voltage sensor pin on a net nothing stamps into is refused (#299)
